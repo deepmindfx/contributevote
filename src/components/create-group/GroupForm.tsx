@@ -14,8 +14,14 @@ import {
   createGroupWithFee,
   saveUserBvn,
 } from "@/services/supabase/groupEnhancementService";
-import { compressBannerImage, formatByteSize, readFileAsDataUrl } from "@/lib/imageCompression";
-import { uploadGroupCoverImage } from "@/services/supabase/groupImageService";
+import {
+  compressBannerImage,
+  formatByteSize,
+  readFileAsDataUrl,
+  type CompressedBannerBlobResult,
+} from "@/lib/imageCompression";
+import { GROUP_COVER_MAX_INPUT_BYTES, uploadPreparedGroupCover } from "@/services/supabase/groupImageService";
+import { primeGroupCoverCache } from "@/hooks/useGroupCoverUrl";
 import { createGroupVirtualAccount, groupBankSupportLink } from "@/services/flutterwave/virtualAccounts";
 import {
   AlertDialog,
@@ -110,8 +116,9 @@ function AccountGroupForm({ owner }: { owner: string }) {
   const [showFeeConfirmation, setShowFeeConfirmation] = useState(false);
   const [bvnInput, setBvnInput] = useState("");
   const [verifyingBvn, setVerifyingBvn] = useState(false);
-  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [coverPrepared, setCoverPrepared] = useState<CompressedBannerBlobResult | null>(null);
   const [coverPreviewUrl, setCoverPreviewUrl] = useState<string | null>(null);
+  const [isCompressingCover, setIsCompressingCover] = useState(false);
   const coverSelection = useRef(0);
 
   useEffect(() => {
@@ -122,32 +129,30 @@ function AccountGroupForm({ owner }: { owner: string }) {
   const handleCoverSelect = async (file: File | null) => {
     const selection = ++coverSelection.current;
     if (!file) {
-      setCoverFile(null);
+      setCoverPrepared(null);
       setCoverPreviewUrl(null);
+      setIsCompressingCover(false);
       return;
     }
-    if (!file.type.startsWith("image/")) {
+    if (file.type && !file.type.startsWith("image/")) {
       toast.error("Please select an image file (JPG, PNG, or WebP).");
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error("Image must be smaller than 10 MB.");
+    if (file.size > GROUP_COVER_MAX_INPUT_BYTES) {
+      toast.error(`Image must be smaller than ${formatByteSize(GROUP_COVER_MAX_INPUT_BYTES)}.`);
       return;
     }
+    setIsCompressingCover(true);
     try {
       const compressed = await compressBannerImage(file, {
-        maxInputBytes: 10 * 1024 * 1024,
+        maxInputBytes: GROUP_COVER_MAX_INPUT_BYTES,
         maxWidth: 1600,
         maxHeight: 1200,
         targetMaxBytes: 320 * 1024,
       });
-      const baseName = file.name.replace(/\.[^.]+$/, "") || "group-cover";
-      const optimizedFile = new File([compressed.blob], `${baseName}.${compressed.ext}`, {
-        type: compressed.mimeType,
-      });
       const preview = await readFileAsDataUrl(compressed.blob);
       if (!mounted.current || coverSelection.current !== selection) return;
-      setCoverFile(optimizedFile);
+      setCoverPrepared(compressed);
       setCoverPreviewUrl(preview);
       if (compressed.originalBytes > compressed.compressedBytes) {
         toast.success(
@@ -157,6 +162,10 @@ function AccountGroupForm({ owner }: { owner: string }) {
     } catch (error) {
       if (mounted.current && coverSelection.current === selection) {
         toast.error(error instanceof Error ? error.message : "Could not process the selected cover photo.");
+      }
+    } finally {
+      if (mounted.current && coverSelection.current === selection) {
+        setIsCompressingCover(false);
       }
     }
   };
@@ -257,8 +266,9 @@ function AccountGroupForm({ owner }: { owner: string }) {
     setFormData(readDraft());
     setStep("goal");
     coverSelection.current++;
-    setCoverFile(null);
+    setCoverPrepared(null);
     setCoverPreviewUrl(null);
+    setIsCompressingCover(false);
   };
 
   const finishGroupCreation = (attempt: CreationAttempt) => {
@@ -290,6 +300,12 @@ function AccountGroupForm({ owner }: { owner: string }) {
           const parsed = new Date(`${raw}${suffix}`);
           return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : null;
         };
+        let coverReference: string | null = null;
+        if (coverPrepared) {
+          const uploaded = await uploadPreparedGroupCover(owner, coverPrepared);
+          coverReference = uploaded.coverReference;
+          primeGroupCoverCache(owner, coverReference, coverPreviewUrl);
+        }
         attempt = {
           owner,
           authorization: { expectedFee, requestId: crypto.randomUUID() },
@@ -305,7 +321,7 @@ function AccountGroupForm({ owner }: { owner: string }) {
             start_date: toSafeIso(formData.startDate, "T00:00:00"),
             end_date: toSafeIso(formData.endDate, "T23:59:59"),
             voting_threshold: formData.votingThreshold,
-            cover_image_url: coverFile ? await uploadGroupCoverImage(owner, coverFile) : null,
+            cover_image_url: coverReference,
           },
         };
         if (!mounted.current) return;
@@ -566,6 +582,7 @@ function AccountGroupForm({ owner }: { owner: string }) {
             formData={formData}
             handleChange={update}
             coverPreviewUrl={coverPreviewUrl}
+            isCompressingCover={isCompressingCover}
             onCoverSelect={handleCoverSelect}
             onContinue={() => moveToStep("settings")}
           />

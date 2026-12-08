@@ -103,6 +103,9 @@ export default function GroupCard({ group, lightSurface = false }: GroupCardProp
                 src={coverImageUrl}
                 alt={group.name}
                 loading="lazy"
+                onError={(e) => {
+                  e.currentTarget.hidden = true;
+                }}
                 className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-black/15" />
@@ -266,6 +269,9 @@ export default function GroupCard({ group, lightSurface = false }: GroupCardProp
               src={coverImageUrl}
               alt={group.name}
               loading="lazy"
+              onError={(e) => {
+                e.currentTarget.hidden = true;
+              }}
               className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-black/20" />

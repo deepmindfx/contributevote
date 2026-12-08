@@ -4,9 +4,19 @@ import CategoryIcon from "@/components/ui/CategoryIcon";
 import { cn } from "@/lib/utils";
 import { useGroupCoverUrl } from "@/hooks/useGroupCoverUrl";
 
-export function GroupCoverImage({ reference, ...imageProps }: Omit<ComponentProps<"img">, "src"> & { reference: string }) {
+export function GroupCoverImage({ reference, onError, ...imageProps }: Omit<ComponentProps<"img">, "src"> & { reference: string }) {
   const url = useGroupCoverUrl(reference);
-  return url ? <img {...imageProps} key={url} src={url} /> : null;
+  return url ? (
+    <img
+      {...imageProps}
+      key={url}
+      src={url}
+      onError={(event) => {
+        event.currentTarget.hidden = true;
+        onError?.(event);
+      }}
+    />
+  ) : null;
 }
 
 export function GroupCover({ url, name, category, className, children }: {

@@ -115,6 +115,7 @@ interface DetailsStepProps {
   formData: GroupDetails;
   handleChange: (field: keyof GroupDetails, value: string) => void;
   coverPreviewUrl?: string | null;
+  isCompressingCover?: boolean;
   onCoverSelect?: (file: File | null) => void;
   onContinue: () => void;
 }
@@ -123,6 +124,7 @@ export default function DetailsStep({
   formData,
   handleChange,
   coverPreviewUrl,
+  isCompressingCover = false,
   onCoverSelect,
   onContinue,
 }: DetailsStepProps) {
@@ -198,7 +200,8 @@ export default function DetailsStep({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
+                accept="image/*"
+                disabled={isCompressingCover}
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0] || null;
@@ -245,18 +248,21 @@ export default function DetailsStep({
               ) : (
                 <button
                   type="button"
+                  disabled={isCompressingCover}
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex w-full items-center gap-3.5 rounded-2xl border-2 border-dashed border-primary/25 bg-accent/25 px-4 py-4 text-left transition-all hover:border-primary/50 hover:bg-accent/45"
+                  className="flex w-full items-center gap-3.5 rounded-2xl border-2 border-dashed border-primary/25 bg-accent/25 px-4 py-4 text-left transition-all hover:border-primary/50 hover:bg-accent/45 disabled:cursor-wait disabled:opacity-70"
                 >
                   <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-primary/12 text-primary">
                     <ImagePlus className="h-5 w-5" />
                   </span>
                   <div className="min-w-0 flex-1">
                     <span className="block text-sm font-bold text-foreground">
-                      Add a group cover picture
+                      {isCompressingCover ? "Optimizing cover photo…" : "Add a group cover picture"}
                     </span>
                     <span className="mt-0.5 block text-xs text-muted-foreground">
-                      Upload a photo of your mosque, church, invention, event, or community cause (JPG/PNG/WebP).
+                      {isCompressingCover
+                        ? "Compressing in HD without losing clarity…"
+                        : "Upload any photo up to 25 MB (JPG, PNG, or WebP) — automatically optimized in HD."}
                     </span>
                   </div>
                 </button>
@@ -599,8 +605,12 @@ export default function DetailsStep({
               <span className="capitalize">{formData.frequency}</span>
             </span>
           </div>
-          <Button type="submit" className="h-12 w-full gap-2 rounded-xl font-semibold sm:w-auto sm:px-6">
-            Continue to settings <ArrowRight size={16} aria-hidden="true" />
+          <Button
+            type="submit"
+            disabled={isCompressingCover}
+            className="h-12 w-full gap-2 rounded-xl font-semibold sm:w-auto sm:px-6"
+          >
+            {isCompressingCover ? "Optimizing photo…" : "Continue to settings"} <ArrowRight size={16} aria-hidden="true" />
           </Button>
         </CardFooter>
       </form>

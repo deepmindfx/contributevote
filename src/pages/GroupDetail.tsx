@@ -54,7 +54,7 @@ import {
   VerifiedCrowdfunderBadge,
 } from '@/components/contribution/VerifiedCrowdfunderBadge';
 import { useVotingRights } from '@/hooks/useVotingRights';
-import { useGroupCoverUrl } from '@/hooks/useGroupCoverUrl';
+import { useGroupCoverUrl, primeGroupCoverCache } from '@/hooks/useGroupCoverUrl';
 import Header from '@/components/layout/Header';
 import BrandLoader from '@/components/ui/BrandLoader';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -116,7 +116,8 @@ export default function GroupDetail() {
 
     setIsUploadingCover(true);
     try {
-      const { coverReference, originalBytes, compressedBytes } = await uploadGroupCoverImageWithMeta(user.id, file);
+      const { coverReference, originalBytes, compressedBytes, previewDataUrl } = await uploadGroupCoverImageWithMeta(user.id, file);
+      primeGroupCoverCache(user.id, coverReference, previewDataUrl);
       await updateGroupCoverImage(group.id, coverReference);
       updateCachedGroup({ cover_image_url: coverReference });
       if (originalBytes > compressedBytes) {
@@ -297,7 +298,7 @@ export default function GroupDetail() {
       <input
         ref={coverInputRef}
         type="file"
-        accept="image/jpeg,image/png,image/webp,image/gif"
+        accept="image/*"
         className="hidden"
         onChange={handleCoverPhotoChange}
       />

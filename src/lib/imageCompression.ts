@@ -27,7 +27,7 @@ export interface CompressProfileImageOptions {
 }
 
 export interface CompressBannerImageOptions {
-  /** Maximum allowed source file size in bytes (default: 10 MB) */
+  /** Maximum allowed source file size in bytes (default: 25 MB) */
   maxInputBytes?: number;
   /** Maximum output width in pixels for Retina HD group header (default: 1600px) */
   maxWidth?: number;
@@ -40,6 +40,84 @@ export interface CompressBannerImageOptions {
 const DEFAULT_MAX_INPUT_BYTES = 5 * 1024 * 1024; // 5 MB
 const DEFAULT_MAX_DIMENSION = 640; // 640x640 Retina HD avatar
 const DEFAULT_TARGET_MAX_BYTES = 180 * 1024; // 180 KB
+const DEFAULT_BANNER_MAX_INPUT_BYTES = 25 * 1024 * 1024; // 25 MB source photo
+const DEFAULT_BANNER_MAX_OUTPUT_BYTES = 4.5 * 1024 * 1024; // Safely under 5 MB bucket limit
+const NEAR_LOSSLESS_QUALITY_STEPS = [0.94, 0.9, 0.85, 0.78] as const;
+const IMAGE_EXTENSION_PATTERN = /\.(jpe?g|png|webp|gif|avif|heic|heif|bmp)$/i;
+
+function isSupportedImageFile(file: File): boolean {
+  if (file.type && file.type.startsWith("image/")) return true;
+  if (!file.type && IMAGE_EXTENSION_PATTERN.test(file.name)) return true;
+  return false;
+}
+
+function dataUrlToBlob(dataUrl: string, fallbackMime = "image/jpeg"): Blob {
+  const [header, base64 = ""] = dataUrl.split(",");
+  const mimeMatch = header?.match(/data:([^;]+);/);
+  const mime = mimeMatch?.[1] || fallbackMime;
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mime });
+}
+
+/**
+ * Shared visually-lossless adaptive encoder used by both profile photos and group cover images.
+ * Encodes with high-quality WebP first (~35% smaller at identical visual fidelity), falling back to JPEG.
+ */
+async function encodeCanvasNearLossless(
+  canvas: HTMLCanvasElement,
+  targetMaxBytes: number,
+  maxOutputBytes?: number
+): Promise<{ blob: Blob; mimeType: string; ext: string }> {
+  const candidateMimes: Array<{ mime: string; ext: string }> = [
+    { mime: "image/webp", ext: "webp" },
+    { mime: "image/jpeg", ext: "jpg" },
+  ];
+  const extraFallbackSteps = maxOutputBytes ? [0.72, 0.65] : [];
+
+  let bestBlob: Blob | null = null;
+  let bestMime = "image/webp";
+  let bestExt = "webp";
+
+  for (const { mime, ext } of candidateMimes) {
+    let mimeSupported = false;
+    for (const quality of NEAR_LOSSLESS_QUALITY_STEPS) {
+      const blob = await canvasToBlob(canvas, mime, quality);
+      if (!blob || blob.type !== mime) {
+        break;
+      }
+      mimeSupported = true;
+      bestBlob = blob;
+      bestMime = mime;
+      bestExt = ext;
+      if (blob.size <= targetMaxBytes) {
+        break;
+      }
+    }
+    if (mimeSupported && bestBlob && maxOutputBytes && bestBlob.size > maxOutputBytes) {
+      for (const quality of extraFallbackSteps) {
+        const blob = await canvasToBlob(canvas, mime, quality);
+        if (!blob || blob.type !== mime) break;
+        bestBlob = blob;
+        if (blob.size <= maxOutputBytes) break;
+      }
+    }
+    if (mimeSupported && bestBlob) {
+      break;
+    }
+  }
+
+  if (bestBlob) {
+    return { blob: bestBlob, mimeType: bestMime, ext: bestExt };
+  }
+
+  const fallbackUrl = canvas.toDataURL("image/jpeg", 0.9);
+  const fallbackBlob = dataUrlToBlob(fallbackUrl, "image/jpeg");
+  return { blob: fallbackBlob, mimeType: "image/jpeg", ext: "jpg" };
+}
 
 export function formatByteSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -157,7 +235,7 @@ export async function compressProfileImage(
   const maxDimension = options.maxDimension ?? DEFAULT_MAX_DIMENSION;
   const targetMaxBytes = options.targetMaxBytes ?? DEFAULT_TARGET_MAX_BYTES;
 
-  if (!file.type.startsWith("image/")) {
+  if (!isSupportedImageFile(file)) {
     throw new Error("Please select a valid image file (JPG, PNG, or WebP).");
   }
 
@@ -194,43 +272,7 @@ export async function compressProfileImage(
   const canvas = renderHighQualitySquareCanvas(img, targetSize);
 
   // Adaptive near-lossless encoding passes (WebP preferred for transparency + 35% higher efficiency, JPEG fallback)
-  const qualitySteps = [0.94, 0.9, 0.85, 0.78];
-  const candidateMimes = ["image/webp", "image/jpeg"];
-
-  let bestBlob: Blob | null = null;
-  let bestMime = "image/webp";
-
-  for (const mime of candidateMimes) {
-    let mimeSupported = false;
-    for (const quality of qualitySteps) {
-      const blob = await canvasToBlob(canvas, mime, quality);
-      if (!blob || blob.type !== mime) {
-        break;
-      }
-      mimeSupported = true;
-      bestBlob = blob;
-      bestMime = mime;
-      if (blob.size <= targetMaxBytes) {
-        break;
-      }
-    }
-    if (mimeSupported && bestBlob) {
-      break;
-    }
-  }
-
-  if (!bestBlob) {
-    const fallbackUrl = canvas.toDataURL("image/jpeg", 0.9);
-    const approxBytes = Math.round((fallbackUrl.length * 3) / 4);
-    return {
-      dataUrl: fallbackUrl,
-      originalBytes: file.size,
-      compressedBytes: approxBytes,
-      width: targetSize,
-      height: targetSize,
-      mimeType: "image/jpeg",
-    };
-  }
+  const { blob: bestBlob, mimeType: bestMime } = await encodeCanvasNearLossless(canvas, targetMaxBytes);
 
   const dataUrl = await readFileAsDataUrl(bestBlob);
   return {
@@ -288,19 +330,19 @@ function renderHighQualityBannerCanvas(
 }
 
 /**
- * Compresses a group header / cover picture (up to 10 MB) using multi-step 2x progressive
- * downsampling and near-lossless WebP/JPEG encoding into a fast-loading HD Blob.
+ * Compresses a group header / cover picture (up to 25 MB) using the same multi-step 2x progressive
+ * downsampling and visually-lossless WebP/JPEG encoding pipeline used for profile pictures.
  */
 export async function compressBannerImage(
   file: File,
   options: CompressBannerImageOptions = {}
 ): Promise<CompressedBannerBlobResult> {
-  const maxInputBytes = options.maxInputBytes ?? 10 * 1024 * 1024;
+  const maxInputBytes = options.maxInputBytes ?? DEFAULT_BANNER_MAX_INPUT_BYTES;
   const maxWidth = options.maxWidth ?? 1600;
   const maxHeight = options.maxHeight ?? 1200;
   const targetMaxBytes = options.targetMaxBytes ?? 320 * 1024;
 
-  if (!file.type.startsWith("image/")) {
+  if (!isSupportedImageFile(file)) {
     throw new Error("Please select a valid image file (JPG, PNG, or WebP).");
   }
 
@@ -338,47 +380,11 @@ export async function compressBannerImage(
   const targetH = Math.max(1, Math.round(srcH * scale));
   const canvas = renderHighQualityBannerCanvas(img, targetW, targetH);
 
-  const qualitySteps = [0.92, 0.88, 0.82, 0.76];
-  const candidateMimes: Array<{ mime: string; ext: string }> = [
-    { mime: "image/webp", ext: "webp" },
-    { mime: "image/jpeg", ext: "jpg" },
-  ];
-
-  let bestBlob: Blob | null = null;
-  let bestMime = "image/webp";
-  let bestExt = "webp";
-
-  for (const { mime, ext } of candidateMimes) {
-    let mimeSupported = false;
-    for (const quality of qualitySteps) {
-      const blob = await canvasToBlob(canvas, mime, quality);
-      if (!blob || blob.type !== mime) {
-        break;
-      }
-      mimeSupported = true;
-      bestBlob = blob;
-      bestMime = mime;
-      bestExt = ext;
-      if (blob.size <= targetMaxBytes) {
-        break;
-      }
-    }
-    if (mimeSupported && bestBlob) {
-      break;
-    }
-  }
-
-  if (!bestBlob) {
-    return {
-      blob: file,
-      ext: "jpg",
-      mimeType: file.type || "image/jpeg",
-      originalBytes: file.size,
-      compressedBytes: file.size,
-      width: srcW,
-      height: srcH,
-    };
-  }
+  const { blob: bestBlob, mimeType: bestMime, ext: bestExt } = await encodeCanvasNearLossless(
+    canvas,
+    targetMaxBytes,
+    DEFAULT_BANNER_MAX_OUTPUT_BYTES
+  );
 
   return {
     blob: bestBlob,
