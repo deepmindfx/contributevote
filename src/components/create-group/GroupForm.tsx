@@ -22,6 +22,7 @@ import {
 } from "@/lib/imageCompression";
 import { GROUP_COVER_MAX_INPUT_BYTES, uploadPreparedGroupCover } from "@/services/supabase/groupImageService";
 import { primeGroupCoverCache } from "@/hooks/useGroupCoverUrl";
+import { normalizeGroupName } from "@/lib/groupName";
 import { createGroupVirtualAccount, groupBankSupportLink } from "@/services/flutterwave/virtualAccounts";
 import {
   AlertDialog,
@@ -120,6 +121,7 @@ function AccountGroupForm({ owner }: { owner: string }) {
   const [coverPreviewUrl, setCoverPreviewUrl] = useState<string | null>(null);
   const [isCompressingCover, setIsCompressingCover] = useState(false);
   const coverSelection = useRef(0);
+  const uploadedCoverRef = useRef<{ prepared: CompressedBannerBlobResult; reference: string } | null>(null);
 
   useEffect(() => {
     mounted.current = true;
@@ -128,6 +130,7 @@ function AccountGroupForm({ owner }: { owner: string }) {
 
   const handleCoverSelect = async (file: File | null) => {
     const selection = ++coverSelection.current;
+    uploadedCoverRef.current = null;
     if (!file) {
       setCoverPrepared(null);
       setCoverPreviewUrl(null);
@@ -266,6 +269,7 @@ function AccountGroupForm({ owner }: { owner: string }) {
     setFormData(readDraft());
     setStep("goal");
     coverSelection.current++;
+    uploadedCoverRef.current = null;
     setCoverPrepared(null);
     setCoverPreviewUrl(null);
     setIsCompressingCover(false);
@@ -302,15 +306,19 @@ function AccountGroupForm({ owner }: { owner: string }) {
         };
         let coverReference: string | null = null;
         if (coverPrepared) {
-          const uploaded = await uploadPreparedGroupCover(owner, coverPrepared);
-          coverReference = uploaded.coverReference;
-          primeGroupCoverCache(owner, coverReference, coverPreviewUrl);
+          if (uploadedCoverRef.current?.prepared === coverPrepared) {
+            coverReference = uploadedCoverRef.current.reference;
+          } else {
+            const uploaded = await uploadPreparedGroupCover(owner, coverPrepared);
+            coverReference = uploaded.coverReference;
+            uploadedCoverRef.current = { prepared: coverPrepared, reference: coverReference };
+          }
         }
         attempt = {
           owner,
           authorization: { expectedFee, requestId: crypto.randomUUID() },
           group: {
-            name: formData.name.trim(),
+            name: normalizeGroupName(formData.name),
             description: formData.description.trim(),
             target_amount: Number(formData.targetAmount),
             category: formData.category,
@@ -345,6 +353,10 @@ function AccountGroupForm({ owner }: { owner: string }) {
         }
         if (!result.group_id) throw new Error("Couldn’t confirm the group ID. Retry the same request.");
         groupId = result.group_id;
+        uploadedCoverRef.current = null;
+        if (attempt.group.cover_image_url && coverPreviewUrl) {
+          primeGroupCoverCache(owner, attempt.group.cover_image_url, coverPreviewUrl);
+        }
         attempt = { ...attempt, groupId };
         rememberAttempt(attempt);
       }
@@ -369,7 +381,7 @@ function AccountGroupForm({ owner }: { owner: string }) {
   };
 
   const submit = async () => {
-    if (!user || submitPending.current) return;
+    if (!user || submitPending.current || isCompressingCover) return;
 
     submitPending.current = true;
     setCheckingFee(true);

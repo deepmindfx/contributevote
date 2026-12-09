@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, Copy, ExternalLink, Share2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -23,11 +23,14 @@ interface ShareGroupButtonProps {
   groupDescription?: string | null;
   category?: string | null;
   coverUrl?: string | null;
+  coverLoading?: boolean;
   targetAmount: number;
   currentAmount: number;
   accountNumber?: string | null;
   bankName?: string | null;
   accountName?: string | null;
+  triggerClassName?: string;
+  triggerLabel?: string;
 }
 
 const themes: { id: GroupShareTheme; label: string; color: string }[] = [
@@ -37,19 +40,32 @@ const themes: { id: GroupShareTheme; label: string; color: string }[] = [
 ];
 
 export function ShareGroupButton({
-  groupId, shareSlug, groupName, groupDescription, category, coverUrl, targetAmount, currentAmount,
-  accountNumber, bankName, accountName,
+  groupId, shareSlug, groupName, groupDescription, category, coverUrl, coverLoading = false, targetAmount, currentAmount,
+  accountNumber, bankName, accountName, triggerClassName, triggerLabel = "Share",
 }: ShareGroupButtonProps) {
+  const checkboxId = useId();
   const [open, setOpen] = useState(false);
   const [format, setFormat] = useState<GroupShareFormat>("story");
   const [theme, setTheme] = useState<GroupShareTheme>("emerald");
   const [includeContributors, setIncludeContributors] = useState(true);
   const [copied, setCopied] = useState<"link" | "caption">();
+  const copyTimerRef = useRef<number>();
   const { data: contributors = [], isLoading: loadingContributors } = useShareGroupContributors(groupId, open);
+  const waitingForContributors = includeContributors && loadingContributors;
   const activeContributors = useMemo(
     () => (includeContributors && contributors.length > 0 ? contributors : undefined),
     [contributors, includeContributors]
   );
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) setCopied(undefined);
+  }, [open, groupId]);
   const link = GroupJoinService.generateShareLink(groupId, shareSlug);
   const artwork = useMemo<GroupShareArtwork>(() => ({
     kind: "poster", name: groupName, category: getCategoryLabel(category || "community"), coverUrl, joinLink: link,
@@ -68,10 +84,15 @@ export function ShareGroupButton({
   ].filter(Boolean).join("\n\n");
 
   const copy = async (field: "link" | "caption") => {
+    if (field === "caption" && waitingForContributors) return;
     try {
       await navigator.clipboard.writeText(field === "link" ? link : caption);
       setCopied(field);
-      window.setTimeout(() => setCopied((current) => current === field ? undefined : current), 2_000);
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(
+        () => setCopied((current) => (current === field ? undefined : current)),
+        2_000
+      );
       toast.success(field === "link" ? "Group link copied" : "Caption copied");
     } catch {
       toast.error("Couldn’t copy. Try again.");
@@ -85,6 +106,7 @@ export function ShareGroupButton({
   ];
 
   const shareText = async () => {
+    if (waitingForContributors) return;
     try {
       await navigator.share({ title: `${groupName} on CollectiPay`, text: caption });
     } catch (error) {
@@ -102,8 +124,13 @@ export function ShareGroupButton({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" size="sm" className="gap-2 rounded-xl font-semibold">
-          <Share2 size={16} aria-hidden="true" /> Share
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className={cn("gap-2 rounded-xl font-semibold", triggerClassName)}
+        >
+          <Share2 size={16} aria-hidden="true" /> {triggerLabel}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[92dvh] gap-4 overflow-y-auto sm:max-w-lg">
@@ -115,7 +142,7 @@ export function ShareGroupButton({
           </div>
         </DialogHeader>
         <label
-          htmlFor={`share-include-contributors-${groupId}`}
+          htmlFor={checkboxId}
           className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border bg-muted/30 px-3.5 py-2.5 transition-colors hover:bg-muted/50"
         >
           <div className="flex min-w-0 items-center gap-2.5">
@@ -132,7 +159,7 @@ export function ShareGroupButton({
             </div>
           </div>
           <Checkbox
-            id={`share-include-contributors-${groupId}`}
+            id={checkboxId}
             checked={includeContributors}
             onCheckedChange={(checked) => setIncludeContributors(checked === true)}
           />
@@ -162,7 +189,7 @@ export function ShareGroupButton({
                 ))}
               </div>
             </div>
-            <GroupSharePreview artwork={artwork} caption={caption} />
+            <GroupSharePreview artwork={artwork} caption={caption} loading={waitingForContributors || coverLoading} />
           </TabsContent>
           <TabsContent value="link" className="space-y-4 pt-2">
             <div className="space-y-1.5">
@@ -177,22 +204,36 @@ export function ShareGroupButton({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-medium">Caption</span>
-                <Button type="button" variant="ghost" size="sm" onClick={() => void copy("caption")} className="gap-1.5">
-                  {copied === "caption" ? <Check size={15} /> : <Copy size={15} />} Copy text
+                <Button type="button" variant="ghost" size="sm" disabled={waitingForContributors} onClick={() => void copy("caption")} className="gap-1.5">
+                  {copied === "caption" ? <Check size={15} /> : <Copy size={15} />} {waitingForContributors ? "Loading…" : "Copy text"}
                 </Button>
               </div>
               <p className="whitespace-pre-wrap break-words rounded-xl border bg-muted/35 p-3 text-sm">{caption}</p>
             </div>
             <div className="grid grid-cols-3 gap-2">
-              {shareLinks.map(([label, href]) => (
-                <Button key={label} asChild variant="outline" className="min-w-0 gap-1.5 rounded-xl px-2 text-xs sm:text-sm">
-                  <a href={href} target="_blank" rel="noopener noreferrer">{label}<ExternalLink size={13} aria-hidden="true" /></a>
-                </Button>
-              ))}
+              {shareLinks.map(([label, href]) => {
+                const blocked = label === "WhatsApp" && waitingForContributors;
+                return (
+                  <Button key={label} asChild variant="outline" className="min-w-0 gap-1.5 rounded-xl px-2 text-xs sm:text-sm">
+                    <a
+                      href={href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-disabled={blocked}
+                      onClick={(event) => {
+                        if (blocked) event.preventDefault();
+                      }}
+                      className={blocked ? "pointer-events-none opacity-50" : undefined}
+                    >
+                      {label}<ExternalLink size={13} aria-hidden="true" />
+                    </a>
+                  </Button>
+                );
+              })}
             </div>
             {typeof navigator.share === "function" && (
-              <Button type="button" variant="outline" onClick={() => void shareText()} className="w-full gap-2 rounded-xl">
-                <Share2 size={16} aria-hidden="true" /> Share link
+              <Button type="button" variant="outline" disabled={waitingForContributors} onClick={() => void shareText()} className="w-full gap-2 rounded-xl">
+                <Share2 size={16} aria-hidden="true" /> {waitingForContributors ? "Preparing share text…" : "Share link"}
               </Button>
             )}
           </TabsContent>

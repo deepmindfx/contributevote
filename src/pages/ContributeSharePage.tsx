@@ -24,6 +24,9 @@ import { LandingHeader } from "@/components/landing/LandingHeader";
 import BrandLoader from "@/components/ui/BrandLoader";
 import AccountNumberDisplay from "@/components/contributions/AccountNumberDisplay";
 import { GroupRules } from "@/components/contribution/GroupRules";
+import { PublicGroupStats } from "@/components/contribution/PublicGroupStats";
+import { ShareGroupButton } from "@/components/contribution/ShareGroupButton";
+import { useGroupCoverState } from "@/hooks/useGroupCoverUrl";
 import { TransactionPinDialog } from "@/components/security/TransactionPinDialog";
 import {
   SpotlightBadge,
@@ -46,13 +49,20 @@ const ContributeSharePage = () => {
       true;
   const [pinDialogOpen, setPinDialogOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const { url: shareCoverUrl, loading: shareCoverLoading } = useGroupCoverState(
+    contribution?.privacy === "public" ? contribution.cover_image_url : null
+  );
 
   const startPath = isAuthenticated ? "/create-group" : "/auth?mode=signup";
 
   useEffect(() => {
+    let active = true;
+    setFetching(true);
+    setContribution(null);
+
     const loadSharedGroup = async () => {
       if (!id) {
-        setFetching(false);
+        if (active) setFetching(false);
         return;
       }
 
@@ -63,22 +73,25 @@ const ContributeSharePage = () => {
           .eq("id", id)
           .eq("privacy", "public")
           .eq("status", "active")
-          .single();
+          .or("archived.is.null,archived.eq.false")
+          .maybeSingle();
 
+        if (!active) return;
         if (!error && data && !data.archived) {
           setContribution(data);
-          if (data.contribution_amount) {
-            setAmount(Number(data.contribution_amount));
-          }
+          setAmount(data.contribution_amount ? Number(data.contribution_amount) : 0);
         }
       } catch (error) {
-        console.error("Error loading shared group:", error);
+        if (active) console.error("Error loading shared group:", error);
       } finally {
-        setFetching(false);
+        if (active) setFetching(false);
       }
     };
 
     void loadSharedGroup();
+    return () => {
+      active = false;
+    };
   }, [id]);
 
   const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -202,8 +215,8 @@ const ContributeSharePage = () => {
   }
 
   const currentAmount = Number(contribution.current_amount || 0);
-  const targetAmount = Number(contribution.target_amount || 1);
-  const progress = Math.min((currentAmount / targetAmount) * 100, 100);
+  const targetAmount = Number(contribution.target_amount || 0);
+  const progress = targetAmount > 0 ? Math.min((currentAmount / targetAmount) * 100, 100) : 0;
   const minContribution = Number(contribution.contribution_amount || 0);
   const description = contribution.description || "";
 
@@ -230,13 +243,35 @@ const ContributeSharePage = () => {
           <div className="cb-discover-glow" aria-hidden="true" />
 
           <div className="relative z-10 mx-auto max-w-xl px-4 sm:px-6">
-            <Link
-              to="/discover"
-              className="mb-5 inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-[#0f1729] shadow-sm transition-colors hover:bg-[#edf3f0]"
-            >
-              <ArrowLeft size={15} aria-hidden="true" />
-              Explore Public Pools
-            </Link>
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+              <Link
+                to="/discover"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-[#0f1729] shadow-sm transition-colors hover:bg-[#edf3f0]"
+              >
+                <ArrowLeft size={15} aria-hidden="true" />
+                Explore Public Pools
+              </Link>
+              <ShareGroupButton
+                groupId={contribution.id}
+                shareSlug={contribution.share_slug}
+                groupName={contribution.name}
+                groupDescription={contribution.description || ""}
+                category={contribution.category}
+                targetAmount={targetAmount}
+                currentAmount={currentAmount}
+                coverUrl={shareCoverUrl}
+                coverLoading={shareCoverLoading}
+                accountNumber={contribution.account_number}
+                bankName={
+                  contribution.bank_name ||
+                  contribution.account_details?.bank_name ||
+                  contribution.bank_details?.bankName
+                }
+                accountName={contribution.account_name || contribution.name}
+                triggerClassName="h-9 border-[#dce6e1] bg-white px-3.5 text-xs font-bold text-[#0f1729] shadow-sm hover:bg-[#edf3f0]"
+                triggerLabel="Share group"
+              />
+            </div>
 
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <div className="cb-hero-kicker">
@@ -330,6 +365,18 @@ const ContributeSharePage = () => {
               </div>
 
               <GroupRules group={contribution} />
+
+              <PublicGroupStats
+                groupId={contribution.id}
+                groupName={contribution.name}
+                currentAmount={currentAmount}
+                targetAmount={targetAmount}
+                frequency={contribution.frequency}
+                enableVotingRights={contribution.enable_voting_rights}
+                votingThreshold={contribution.voting_threshold}
+                showProgressCard={false}
+                showBankDetails={false}
+              />
 
               {contribution.account_number && (
                 <div className="rounded-2xl bg-[#f5f8f6] p-4">

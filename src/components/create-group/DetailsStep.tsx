@@ -29,6 +29,16 @@ import {
 } from "@/components/ui/dialog";
 import CategoryIcon from "@/components/ui/CategoryIcon";
 import { CATEGORIES, getCategoryLabel } from "@/services/supabase/groupEnhancementService";
+import {
+  cleanGroupNameInput,
+  getGroupNameError,
+  getLiveGroupNameHint,
+  GROUP_NAME_MAX_LENGTH,
+  GROUP_NAME_SOFT_INPUT_CAP,
+  hasGroupNameEmoji,
+  toBankAccountGroupName,
+  visibleGroupNameLength,
+} from "@/lib/groupName";
 import { cn } from "@/lib/utils";
 
 export type GroupDetails = {
@@ -95,7 +105,8 @@ function addDaysToIso(baseDate: string, days: number) {
 }
 
 export function getDetailsError(data: GroupDetails) {
-  if (!data.name.trim()) return { field: "group-name", message: "Enter a group name." };
+  const nameError = getGroupNameError(data.name);
+  if (nameError) return { field: "group-name", message: nameError };
   if (!Number.isFinite(Number(data.targetAmount)) || Number(data.targetAmount) <= 0) {
     return { field: "group-goal", message: "Enter a goal greater than ₦0." };
   }
@@ -272,19 +283,70 @@ export default function DetailsStep({
 
           {/* Group Name */}
           <div className="space-y-2">
-            <Label htmlFor="group-name" className="text-sm font-semibold">
-              Group name
-            </Label>
-            <Input
-              id="group-name"
-              name="group-name"
-              placeholder="e.g. December Detty Travel Pool"
-              required
-              value={formData.name}
-              onChange={(event) => handleChange("name", event.target.value)}
-              className="h-12 rounded-xl text-base md:text-sm"
-              {...fieldError("group-name")}
-            />
+            {(() => {
+              const nameLen = visibleGroupNameLength(formData.name);
+              const liveHint = getLiveGroupNameHint(formData.name);
+              const isOverLimit = nameLen > GROUP_NAME_MAX_LENGTH;
+              const containsEmoji = !liveHint && hasGroupNameEmoji(formData.name);
+              return (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="group-name" className="text-sm font-semibold">
+                      Group name
+                    </Label>
+                    <span
+                      className={cn(
+                        "text-xs font-semibold tabular-nums",
+                        isOverLimit
+                          ? "text-destructive"
+                          : nameLen >= GROUP_NAME_MAX_LENGTH - 3
+                            ? "text-amber-600 dark:text-amber-400"
+                            : "text-muted-foreground"
+                      )}
+                    >
+                      {nameLen}/{GROUP_NAME_MAX_LENGTH}
+                    </span>
+                  </div>
+                  <Input
+                    id="group-name"
+                    name="group-name"
+                    placeholder="e.g. Umar Sani Wedding Fund"
+                    required
+                    maxLength={GROUP_NAME_SOFT_INPUT_CAP}
+                    value={formData.name}
+                    onChange={(event) => handleChange("name", cleanGroupNameInput(event.target.value))}
+                    className={cn(
+                      "h-12 rounded-xl text-base md:text-sm",
+                      (isOverLimit || liveHint) && "border-amber-500/70 focus-visible:ring-amber-500/40"
+                    )}
+                    {...fieldError("group-name")}
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    3–{GROUP_NAME_MAX_LENGTH} characters · Used for your group card and Flutterwave bank account name.
+                  </p>
+                  {containsEmoji && (
+                    <p className="text-[11px] text-muted-foreground">
+                      Bank account name:{" "}
+                      <strong className="font-semibold text-foreground">
+                        {toBankAccountGroupName(formData.name)}
+                      </strong>{" "}
+                      (emojis stay on your group card).
+                    </p>
+                  )}
+                  {liveHint && error?.field !== "group-name" && (
+                    <p
+                      role="status"
+                      className={cn(
+                        "text-xs font-medium",
+                        isOverLimit ? "text-destructive" : "text-amber-600 dark:text-amber-400"
+                      )}
+                    >
+                      {liveHint}
+                    </p>
+                  )}
+                </>
+              );
+            })()}
           </div>
 
           {/* Savings Goal + Quick Presets */}

@@ -6,9 +6,23 @@ import { downloadGroupCover, PROTECTED_GROUP_COVER_PREFIX } from "@/services/sup
 const MAX_CACHE_ENTRIES = 60;
 const coverDataUrlCache = new Map<string, string>();
 const inFlightDownloads = new Map<string, Promise<string | undefined>>();
+let lastActiveUserScope: string | null = null;
 
 function cacheKey(userId: string | undefined, reference: string) {
   return `${userId ?? "guest"}:${reference}`;
+}
+
+function pruneCacheForUserChange(currentScope: string) {
+  if (lastActiveUserScope !== null && lastActiveUserScope !== currentScope) {
+    // Purge previous account's private cover data URLs from memory on sign-out or account switch.
+    for (const cachedKey of Array.from(coverDataUrlCache.keys())) {
+      if (!cachedKey.startsWith(`${currentScope}:`) && !cachedKey.startsWith("guest:")) {
+        coverDataUrlCache.delete(cachedKey);
+      }
+    }
+    inFlightDownloads.clear();
+  }
+  lastActiveUserScope = currentScope;
 }
 
 function setCachedCover(key: string, dataUrl: string) {
@@ -60,14 +74,23 @@ async function resolveProtectedCover(key: string, reference: string): Promise<st
   return task;
 }
 
-export function useGroupCoverUrl(reference?: string | null) {
-  const { user } = useSupabaseUser();
+export function useGroupCoverState(reference?: string | null): {
+  url: string | undefined;
+  loading: boolean;
+} {
+  const { user, loading: authLoading } = useSupabaseUser();
+  const scope = user?.id ?? "guest";
   const protectedCover = Boolean(reference?.startsWith(PROTECTED_GROUP_COVER_PREFIX));
-  const key = protectedCover && reference ? cacheKey(user?.id, reference) : null;
+  const key = protectedCover && reference && !authLoading ? cacheKey(user?.id, reference) : null;
   const cachedUrl = key ? coverDataUrlCache.get(key) : undefined;
-  const [cover, setCover] = useState<{ key: string; url: string } | undefined>(() =>
+  const [cover, setCover] = useState<{ key: string; url: string | undefined } | undefined>(() =>
     key && cachedUrl ? { key, url: cachedUrl } : undefined
   );
+
+  useEffect(() => {
+    if (authLoading) return;
+    pruneCacheForUserChange(scope);
+  }, [authLoading, scope]);
 
   useEffect(() => {
     if (!key || !reference) return;
@@ -79,7 +102,7 @@ export function useGroupCoverUrl(reference?: string | null) {
 
     let mounted = true;
     void resolveProtectedCover(key, reference).then((dataUrl) => {
-      if (!mounted || !dataUrl) return;
+      if (!mounted) return;
       setCover({ key, url: dataUrl });
     });
 
@@ -88,9 +111,21 @@ export function useGroupCoverUrl(reference?: string | null) {
     };
   }, [reference, key]);
 
-  if (protectedCover) {
-    if (cachedUrl) return cachedUrl;
-    return cover?.key === key ? cover.url : undefined;
+  if (!protectedCover) {
+    return { url: reference ?? undefined, loading: false };
   }
-  return reference ?? undefined;
+  if (cachedUrl) {
+    return { url: cachedUrl, loading: false };
+  }
+  if (authLoading || !key) {
+    return { url: undefined, loading: true };
+  }
+  if (cover?.key === key) {
+    return { url: cover.url, loading: false };
+  }
+  return { url: undefined, loading: true };
+}
+
+export function useGroupCoverUrl(reference?: string | null) {
+  return useGroupCoverState(reference).url;
 }

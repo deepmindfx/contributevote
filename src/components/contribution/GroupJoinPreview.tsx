@@ -27,6 +27,7 @@ export function GroupJoinPreview({
   loading,
   error,
   inviter,
+  headerAction,
   onRetry,
   children,
 }: {
@@ -34,6 +35,7 @@ export function GroupJoinPreview({
   loading: boolean;
   error: string;
   inviter?: string;
+  headerAction?: ReactNode;
   onRetry?: () => void;
   children?: ReactNode;
 }) {
@@ -61,13 +63,16 @@ export function GroupJoinPreview({
           <div className="cb-discover-glow" aria-hidden="true" />
 
           <div className="mx-auto max-w-2xl px-4 sm:px-6 relative z-10">
-            <Link
-              to="/discover"
-              className="mb-5 inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-[#0f1729] shadow-sm transition-colors hover:bg-[#edf3f0]"
-            >
-              <ArrowLeft size={15} aria-hidden="true" />
-              Back to Public Pools
-            </Link>
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+              <Link
+                to="/discover"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-[#0f1729] shadow-sm transition-colors hover:bg-[#edf3f0]"
+              >
+                <ArrowLeft size={15} aria-hidden="true" />
+                Back to Public Pools
+              </Link>
+              {headerAction}
+            </div>
 
             <div className="flex flex-wrap items-center gap-2 mb-3">
               <div className="cb-hero-kicker">

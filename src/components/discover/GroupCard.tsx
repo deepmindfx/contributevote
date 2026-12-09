@@ -13,6 +13,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { GroupJoinService } from "@/services/supabase/groupJoinService";
 import { cn } from "@/lib/utils";
 import { useGroupCoverUrl } from "@/hooks/useGroupCoverUrl";
+import { useSupabaseUser } from "@/contexts/SupabaseUserContext";
 
 interface GroupCardProps {
   group: any;
@@ -21,6 +22,7 @@ interface GroupCardProps {
 
 export default function GroupCard({ group, lightSurface = false }: GroupCardProps) {
   const navigate = useNavigate();
+  const { user, loading: authLoading } = useSupabaseUser();
   const [isMember, setIsMember] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -40,21 +42,20 @@ export default function GroupCard({ group, lightSurface = false }: GroupCardProp
   const coverImageUrl = useGroupCoverUrl(group.cover_image_url);
 
   useEffect(() => {
+    if (authLoading) return;
+    if (!user?.id) {
+      setIsMember(false);
+      setLoading(false);
+      return;
+    }
+    if (group.creator_id === user.id) {
+      setIsMember(true);
+      setLoading(false);
+      return;
+    }
     let active = true;
     const checkMembership = async () => {
       try {
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-        if (!active) return;
-        if (!user) {
-          setIsMember(false);
-          return;
-        }
-        if (group.creator_id === user.id) {
-          setIsMember(true);
-          return;
-        }
         const { data } = await supabase
           .from("contributors")
           .select("id")
@@ -72,7 +73,7 @@ export default function GroupCard({ group, lightSurface = false }: GroupCardProp
     return () => {
       active = false;
     };
-  }, [group.id, group.creator_id]);
+  }, [authLoading, user?.id, group.id, group.creator_id]);
 
   const handlePrimaryAction = () => {
     navigate(isMember ? `/groups/${group.id}` : GroupJoinService.getJoinPath(group.id, group.share_slug));

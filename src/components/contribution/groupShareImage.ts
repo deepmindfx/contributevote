@@ -73,19 +73,44 @@ export async function renderGroupShareImage(artwork: GroupShareArtwork) {
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Image export is unavailable.");
-  const [cover, mark] = await Promise.all([loadArtwork(artwork.coverUrl), loadArtwork("/collectipay-mark.svg")]);
+  const fontsReady =
+    typeof document !== "undefined" && document.fonts?.ready
+      ? Promise.race([
+          document.fonts.ready,
+          new Promise<void>((resolve) => window.setTimeout(resolve, 800)),
+        ]).catch(() => undefined)
+      : Promise.resolve();
+  const [cover, mark] = await Promise.all([
+    loadArtwork(artwork.coverUrl),
+    loadArtwork("/collectipay-mark.svg"),
+    fontsReady,
+  ]);
   const palette = sharePalettes[artwork.kind === "bank" ? "emerald" : artwork.theme];
   const joinAddress = artwork.joinLink?.replace(/^https?:\/\//, "");
 
   const font = (size: number, weight: number) => `${weight} ${size}px "Instrument Sans", "Plus Jakarta Sans", system-ui, "Segoe UI", sans-serif`;
-  const truncateText = (value: string, size: number, weight: number, maxWidth: number) => {
-    ctx.font = font(size, weight);
-    if (ctx.measureText(value).width <= maxWidth) return value;
-    let trimmed = value;
-    while (trimmed.length > 1 && ctx.measureText(`${trimmed}…`).width > maxWidth) {
-      trimmed = trimmed.slice(0, -1);
+  const trimDanglingMarks = (chars: string[]) => {
+    while (
+      chars.length > 0 &&
+      /^[\s\uFE0E\uFE0F\u200D\u200C]$/.test(chars[chars.length - 1])
+    ) {
+      chars.pop();
     }
-    return `${trimmed.trimEnd()}…`;
+    return chars;
+  };
+  const truncateText = (value: string, size: number, weight: number, maxWidth: number, forceEllipsis = false) => {
+    ctx.font = font(size, weight);
+    if (!forceEllipsis && ctx.measureText(value).width <= maxWidth) return value;
+    // Slice by Unicode code points so emojis/surrogate pairs are never split in half.
+    const chars = Array.from(value);
+    if (forceEllipsis && ctx.measureText(`${value.trimEnd()}…`).width <= maxWidth) {
+      return `${trimDanglingMarks(chars).join("")}…`;
+    }
+    while (chars.length > 1 && ctx.measureText(`${trimDanglingMarks([...chars]).join("")}…`).width > maxWidth) {
+      chars.pop();
+    }
+    const clean = trimDanglingMarks(chars).join("");
+    return clean ? `${clean}…` : "…";
   };
   const lines = (value: string, size: number, weight: number, width = CONTENT) => {
     ctx.font = font(size, weight);
@@ -142,7 +167,8 @@ export async function renderGroupShareImage(artwork: GroupShareArtwork) {
 
   const nameSize = artwork.kind === "bank" || isStory ? 37 : 30;
   const trimmedName = artwork.name.trim();
-  const name = trimmedName.length > 180 ? `${trimmedName.slice(0, 179)}…` : trimmedName;
+  const nameChars = Array.from(trimmedName);
+  const name = nameChars.length > 180 ? `${trimDanglingMarks(nameChars.slice(0, 179)).join("")}…` : trimmedName;
   const nameLines = lines(name, nameSize, 770);
   const lineLimit = isStory ? 3 : 2;
   const fitTitle = artwork.kind === "poster" && nameLines.length > lineLimit;
@@ -224,7 +250,10 @@ export async function renderGroupShareImage(artwork: GroupShareArtwork) {
   text(artwork.kind === "bank" ? "GROUP BANK ACCOUNT" : artwork.category.toUpperCase(), INSET, y, 12, 760, palette.accent);
   title.forEach((line, index) => {
     y += titleStep;
-    text(artwork.kind === "poster" && index === lineLimit - 1 && compactTitle.length > lineLimit ? `${line.slice(0, -2)}…` : line, INSET, y, titleSize, 770);
+    const truncated = artwork.kind === "poster" && index === lineLimit - 1 && compactTitle.length > lineLimit
+      ? truncateText(line, titleSize, 770, CONTENT, true)
+      : line;
+    text(truncated, INSET, y, titleSize, 770);
   });
   y += 22;
 
@@ -355,7 +384,12 @@ export async function renderGroupShareImage(artwork: GroupShareArtwork) {
     }
   } else {
     if (descriptionLines.length > 0) {
-      descriptionLines.slice(0, 2).forEach((line, index) => text(index === 1 && descriptionLines.length > 2 ? `${line.slice(0, -2)}…` : line, INSET, y + 23 * index, 18, 500, palette.muted));
+      descriptionLines.slice(0, 2).forEach((line, index) => {
+        const displayLine = index === 1 && descriptionLines.length > 2
+          ? truncateText(line, 18, 500, CONTENT, true)
+          : line;
+        text(displayLine, INSET, y + 23 * index, 18, 500, palette.muted);
+      });
       y += Math.min(descriptionLines.length, 2) * 23 + 9;
     }
     if (artwork.target > 0) {
@@ -367,10 +401,9 @@ export async function renderGroupShareImage(artwork: GroupShareArtwork) {
       y += 67;
     }
     if (artwork.bank) {
-      const summary = [artwork.bank.bank, artwork.bank.name].map((value) => {
-        const wrapped = lines(value, 13, 550, CONTENT - 28);
-        return wrapped.length > 1 ? `${wrapped[0].slice(0, -2)}…` : wrapped[0] || "";
-      });
+      const summary = [artwork.bank.bank, artwork.bank.name].map((value) =>
+        truncateText(value, 13, 550, CONTENT - 28)
+      );
       round(INSET, y, CONTENT, 77, 13, palette.surface);
       text("DIRECT BANK TRANSFER", INSET + 14, y + 17, 10, 740, palette.muted);
       text(artwork.bank.number, INSET + 14, y + 38, 20, 750);

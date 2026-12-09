@@ -24,6 +24,23 @@ function readOrderReference(value: unknown): string | undefined {
   return typeof value === 'string' && /^[a-z0-9_-]{3,120}$/i.test(value) ? value : undefined;
 }
 
+function sanitizeAccountLabel(raw: unknown, fallback = 'CollectiPay Group'): string {
+  if (typeof raw !== 'string') return fallback;
+  let cleaned = raw
+    .replace(/[\u2018\u2019\u2032]/g, "'")
+    .replace(/[\u2013\u2014]/g, "-")
+    .replace(/[^A-Za-z0-9 '&.,-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (cleaned.length > 35) {
+    const sliced = cleaned.slice(0, 35);
+    const lastSpace = sliced.lastIndexOf(" ");
+    // Prefer trimming at a word boundary instead of chopping the last word mid-word.
+    cleaned = (lastSpace >= 15 ? sliced.slice(0, lastSpace) : sliced).replace(/[\s&.,-]+$/, "").trim();
+  }
+  return cleaned.length >= 3 ? cleaned : fallback;
+}
+
 function readProviderAccount(data: Record<string, unknown> | undefined) {
   const account_number = String(data?.account_number ?? '');
   const bank_name = typeof data?.bank_name === 'string' ? data.bank_name.trim() : '';
@@ -107,7 +124,7 @@ Deno.serve(async (req: Request) => {
       } });
       groupTarget = groupId;
       txRef = `GROUP_${groupId}_VA`;
-      narration = `Virtual account for ${group.name}`;
+      narration = `Virtual account for ${sanitizeAccountLabel(group.name)}`;
     } else if (isAccountNumber(primary?.accountNumber)) {
       return json({ success: true, account: existing, bonusAmount: 0, data: {
         account_number: primary.accountNumber, bank_name: primary.bankName,

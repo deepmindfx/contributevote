@@ -3,7 +3,7 @@ import { toast } from 'sonner';
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const shareSlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const publicGroupColumns = 'id,share_slug,name,description,category,privacy,cover_image_url,target_amount,frequency,contribution_amount,end_date,enable_voting_rights,voting_threshold';
+const publicGroupColumns = 'id,share_slug,name,description,category,privacy,cover_image_url,current_amount,target_amount,frequency,contribution_amount,start_date,end_date,enable_voting_rights,voting_threshold,account_number,bank_name,account_name,account_details,bank_details,is_verified,is_pinned,spotlight_label,status,created_at';
 
 export interface JoinGroupResult {
   success: boolean;

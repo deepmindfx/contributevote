@@ -1,4 +1,4 @@
-import { supabase } from '@/integrations/supabase/client';
+import { hasStoredSupabaseSession, supabase } from '@/integrations/supabase/client';
 
 export interface DiscoverFilters {
   category?: string;
@@ -25,76 +25,100 @@ export const DiscoverService = {
     limit: number = 12
   ) {
     try {
-      let query = supabase
-        .from('contribution_groups')
-        .select('*, creator:profiles!creator_id(name, email), contributors(count)', { count: 'exact' })
-        .eq('privacy', 'public')
-        .eq('archived', false)
-        .not('privacy', 'is', null);
-
-      // Apply filters
-      if (filters.category && filters.category !== 'all') {
-        query = query.eq('category', filters.category);
+      let hasSession = false;
+      if (hasStoredSupabaseSession()) {
+        try {
+          const {
+            data: { session },
+          } = await supabase.auth.getSession();
+          hasSession = Boolean(session);
+        } catch {
+          // If the cross-tab auth lock times out or session read fails, load public groups cleanly as guest.
+          hasSession = false;
+        }
       }
 
-      if (filters.minAmount) {
-        query = query.gte('target_amount', filters.minAmount);
+      const buildQuery = (withMemberJoins: boolean) => {
+        let query = supabase
+          .from('contribution_groups')
+          .select(
+            withMemberJoins
+              ? '*, creator:profiles!creator_id(name, email), contributors(count)'
+              : '*',
+            { count: 'exact' }
+          )
+          .eq('privacy', 'public')
+          .eq('archived', false)
+          .not('privacy', 'is', null);
+
+        // Apply filters
+        if (filters.category && filters.category !== 'all') {
+          query = query.eq('category', filters.category);
+        }
+
+        if (filters.minAmount) {
+          query = query.gte('target_amount', filters.minAmount);
+        }
+
+        if (filters.maxAmount) {
+          query = query.lte('target_amount', filters.maxAmount);
+        }
+
+        if (filters.frequency && filters.frequency !== 'all') {
+          query = query.eq('frequency', filters.frequency);
+        }
+
+        if (filters.status && filters.status !== 'all') {
+          query = query.eq('status', filters.status);
+        }
+
+        if (filters.search) {
+          query = query.or(`name.ilike.%${filters.search}%,description.ilike.%${filters.search}%,spotlight_label.ilike.%${filters.search}%`);
+        }
+
+        if (filters.verifiedOnly) {
+          query = query.eq('is_verified', true);
+        }
+
+        if (filters.spotlightOnly) {
+          query = query.or('is_pinned.eq.true,spotlight_label.not.is.null');
+        }
+
+        // Always keep Admin Pinned ("Most Needed" / Spotlight) & Verified groups elevated at the top!
+        query = query
+          .order('is_pinned', { ascending: false })
+          .order('featured_priority', { ascending: false })
+          .order('is_verified', { ascending: false });
+
+        // Apply user-chosen secondary sorting
+        switch (sortBy) {
+          case 'newest':
+            query = query.order('created_at', { ascending: false });
+            break;
+          case 'most_funded':
+            query = query.order('current_amount', { ascending: false });
+            break;
+          case 'ending_soon':
+            query = query.order('end_date', { ascending: true, nullsFirst: false });
+            break;
+          case 'alphabetical':
+            query = query.order('name', { ascending: true });
+            break;
+          default:
+            query = query.order('created_at', { ascending: false });
+        }
+
+        // Apply pagination
+        const from = (page - 1) * limit;
+        const to = from + limit - 1;
+        return query.range(from, to);
+      };
+
+      let { data, error, count } = await buildQuery(hasSession);
+      if (error && hasSession) {
+        // Retry without private joins if RLS restricts joined tables (e.g. expired session / anon fallback).
+        ({ data, error, count } = await buildQuery(false));
       }
-
-      if (filters.maxAmount) {
-        query = query.lte('target_amount', filters.maxAmount);
-      }
-
-      if (filters.frequency && filters.frequency !== 'all') {
-        query = query.eq('frequency', filters.frequency);
-      }
-
-      if (filters.status && filters.status !== 'all') {
-        query = query.eq('status', filters.status);
-      }
-
-      if (filters.search) {
-        query = query.or(`name.ilike.%${filters.search}%,description.ilike.%${filters.search}%,spotlight_label.ilike.%${filters.search}%`);
-      }
-
-      if (filters.verifiedOnly) {
-        query = query.eq('is_verified', true);
-      }
-
-      if (filters.spotlightOnly) {
-        query = query.or('is_pinned.eq.true,spotlight_label.not.is.null');
-      }
-
-      // Always keep Admin Pinned ("Most Needed" / Spotlight) & Verified groups elevated at the top!
-      query = query
-        .order('is_pinned', { ascending: false })
-        .order('featured_priority', { ascending: false })
-        .order('is_verified', { ascending: false });
-
-      // Apply user-chosen secondary sorting
-      switch (sortBy) {
-        case 'newest':
-          query = query.order('created_at', { ascending: false });
-          break;
-        case 'most_funded':
-          query = query.order('current_amount', { ascending: false });
-          break;
-        case 'ending_soon':
-          query = query.order('end_date', { ascending: true, nullsFirst: false });
-          break;
-        case 'alphabetical':
-          query = query.order('name', { ascending: true });
-          break;
-        default:
-          query = query.order('created_at', { ascending: false });
-      }
-
-      // Apply pagination
-      const from = (page - 1) * limit;
-      const to = from + limit - 1;
-      query = query.range(from, to);
-
-      const { data, error, count } = await query;
 
       if (error) throw error;
 

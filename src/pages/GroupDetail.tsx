@@ -54,7 +54,7 @@ import {
   VerifiedCrowdfunderBadge,
 } from '@/components/contribution/VerifiedCrowdfunderBadge';
 import { useVotingRights } from '@/hooks/useVotingRights';
-import { useGroupCoverUrl, primeGroupCoverCache } from '@/hooks/useGroupCoverUrl';
+import { useGroupCoverState, primeGroupCoverCache } from '@/hooks/useGroupCoverUrl';
 import Header from '@/components/layout/Header';
 import BrandLoader from '@/components/ui/BrandLoader';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -91,7 +91,9 @@ export default function GroupDetail() {
     return () => { void supabase.removeChannel(channel); };
   }, [id, userId, isWorkspaceGroup, queryClient]);
   const group: any = groupFromWorkspace ?? detail.data;
-  const shareCoverUrl = useGroupCoverUrl(group?.privacy === 'public' ? group.cover_image_url : null);
+  const { url: shareCoverUrl, loading: shareCoverLoading } = useGroupCoverState(
+    group?.privacy === 'public' ? group.cover_image_url : null
+  );
   const { hasVotingRights, canVote, loading: rightsLoading, refresh: refreshVotingRights } = useVotingRights(group?.id, group?.creator_id);
   const updateCachedGroup = (changes: Partial<GroupRow>) => {
     queryClient.setQueryData<GroupRow[]>(["workspace", userId, "groups"], (rows) =>
@@ -108,17 +110,32 @@ export default function GroupDetail() {
   const [bankSetupFeedback, setBankSetupFeedback] = useState<{ groupId: string; message: string; needsReview?: boolean }>();
   const userBvn = user?.bvn ?? null;
   const coverInputRef = useRef<HTMLInputElement>(null);
+  const uploadingCoverRef = useRef(false);
+  const mountedRef = useRef(true);
+  const activeGroupIdRef = useRef(group?.id);
+  activeGroupIdRef.current = group?.id;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleCoverPhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file || !user?.id || !group?.id) return;
+    if (!file || !user?.id || !group?.id || uploadingCoverRef.current) return;
 
+    const targetGroupId = group.id;
+    const targetUserId = user.id;
+    uploadingCoverRef.current = true;
     setIsUploadingCover(true);
     try {
-      const { coverReference, originalBytes, compressedBytes, previewDataUrl } = await uploadGroupCoverImageWithMeta(user.id, file);
-      primeGroupCoverCache(user.id, coverReference, previewDataUrl);
-      await updateGroupCoverImage(group.id, coverReference);
+      const { coverReference, originalBytes, compressedBytes, previewDataUrl } = await uploadGroupCoverImageWithMeta(targetUserId, file);
+      await updateGroupCoverImage(targetGroupId, coverReference);
+      primeGroupCoverCache(targetUserId, coverReference, previewDataUrl);
+      if (!mountedRef.current || activeGroupIdRef.current !== targetGroupId) return;
       updateCachedGroup({ cover_image_url: coverReference });
       if (originalBytes > compressedBytes) {
         toast.success(
@@ -129,9 +146,12 @@ export default function GroupDetail() {
       }
       await refreshContributionData(true);
     } catch (error: any) {
-      toast.error(error?.message || 'Failed to update cover photo');
+      if (mountedRef.current) {
+        toast.error(error?.message || 'Failed to update cover photo');
+      }
     } finally {
-      setIsUploadingCover(false);
+      uploadingCoverRef.current = false;
+      if (mountedRef.current) setIsUploadingCover(false);
     }
   };
 
@@ -325,6 +345,7 @@ export default function GroupDetail() {
                   targetAmount={targetAmount}
                   currentAmount={currentAmount}
                   coverUrl={shareCoverUrl}
+                  coverLoading={shareCoverLoading}
                   accountNumber={accountNumber}
                   bankName={bankName}
                   accountName={accountName}
@@ -400,6 +421,7 @@ export default function GroupDetail() {
                       accountName={accountName}
                       category={group.category}
                       coverUrl={shareCoverUrl}
+                      coverLoading={shareCoverLoading}
                       joinLink={isPublic && isActive ? GroupJoinService.generateShareLink(group.id, group.share_slug) : undefined}
                       active={isActive && Boolean(bankName)}
                     />

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Building2, Check, Copy, Share2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -19,28 +19,46 @@ interface ShareableBankCardProps {
   accountName: string;
   category?: string | null;
   coverUrl?: string | null;
+  coverLoading?: boolean;
   joinLink?: string;
   active: boolean;
 }
 
 export function ShareableBankCard({
-  groupId, groupName, accountNumber, bankName, accountName, category, coverUrl, joinLink, active,
+  groupId, groupName, accountNumber, bankName, accountName, category, coverUrl, coverLoading = false, joinLink, active,
 }: ShareableBankCardProps) {
+  const checkboxId = useId();
   const [shareOpen, setShareOpen] = useState(false);
   const [includeContributors, setIncludeContributors] = useState(true);
   const [copied, setCopied] = useState<"number" | "details">();
+  const copyTimerRef = useRef<number>();
   const { data: contributors = [], isLoading: loadingContributors } = useShareGroupContributors(groupId, shareOpen);
+  const waitingForContributors = Boolean(groupId) && includeContributors && loadingContributors;
   const activeContributors = useMemo(
     () => (includeContributors && contributors.length > 0 ? contributors : undefined),
     [contributors, includeContributors]
   );
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
   const artwork = useMemo<GroupShareArtwork>(() => ({
     kind: "bank", name: groupName, category: getCategoryLabel(category || "community"), coverUrl, joinLink,
     bank: { number: accountNumber, bank: bankName, name: accountName },
     contributors: activeContributors,
   }), [accountName, accountNumber, activeContributors, bankName, category, coverUrl, groupName, joinLink]);
+  const bankDetailsText = [
+    groupName + " · CollectiPay group account",
+    accountNumber,
+    bankName,
+    accountName,
+    joinLink || "https://" + COLLECTIPAY_SHARE_HOST,
+  ].join("\n");
   const contributorsCaption = formatShareContributorsCaption(activeContributors);
-  const caption = [
+  const shareCaption = [
     groupName + " · CollectiPay group account",
     accountNumber,
     bankName,
@@ -51,9 +69,13 @@ export function ShareableBankCard({
 
   const copy = async (field: "number" | "details") => {
     try {
-      await navigator.clipboard.writeText(field === "number" ? accountNumber : caption);
+      await navigator.clipboard.writeText(field === "number" ? accountNumber : bankDetailsText);
       setCopied(field);
-      window.setTimeout(() => setCopied((current) => current === field ? undefined : current), 2_000);
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(
+        () => setCopied((current) => (current === field ? undefined : current)),
+        2_000
+      );
       toast.success(field === "number" ? "Account number copied" : "Account details copied");
     } catch {
       toast.error("Couldn’t copy. Try again.");
@@ -114,7 +136,7 @@ export function ShareableBankCard({
             </DialogHeader>
             {groupId && (
               <label
-                htmlFor={`bank-share-contributors-${groupId}`}
+                htmlFor={checkboxId}
                 className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border bg-muted/30 px-3.5 py-2.5 transition-colors hover:bg-muted/50"
               >
                 <div className="flex min-w-0 items-center gap-2.5">
@@ -135,16 +157,24 @@ export function ShareableBankCard({
                   </div>
                 </div>
                 <Checkbox
-                  id={`bank-share-contributors-${groupId}`}
+                  id={checkboxId}
                   checked={includeContributors}
                   onCheckedChange={(checked) => setIncludeContributors(checked === true)}
                 />
               </label>
             )}
-            <GroupSharePreview artwork={artwork} caption={caption} />
-            <a href={`https://wa.me/?text=${encodeURIComponent(caption)}`} target="_blank" rel="noopener noreferrer"
-              className="justify-self-center rounded-md text-sm font-medium text-primary hover:underline focus-visible:outline focus-visible:outline-2">
-              Send details as text on WhatsApp
+            <GroupSharePreview artwork={artwork} caption={shareCaption} loading={waitingForContributors || coverLoading} />
+            <a
+              href={`https://wa.me/?text=${encodeURIComponent(shareCaption)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-disabled={waitingForContributors}
+              onClick={(event) => {
+                if (waitingForContributors) event.preventDefault();
+              }}
+              className="justify-self-center rounded-md text-sm font-medium text-primary hover:underline focus-visible:outline focus-visible:outline-2 aria-disabled:pointer-events-none aria-disabled:opacity-50"
+            >
+              {waitingForContributors ? "Preparing WhatsApp summary…" : "Send details as text on WhatsApp"}
             </a>
           </DialogContent>
         </Dialog>

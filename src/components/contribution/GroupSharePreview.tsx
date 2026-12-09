@@ -7,21 +7,30 @@ import type { GroupShareArtwork } from "./groupShareImage";
 
 type ShareImage = Awaited<ReturnType<typeof renderGroupShareImage>>;
 
-export function GroupSharePreview({ artwork, caption }: { artwork: GroupShareArtwork; caption: string }) {
+export function GroupSharePreview({
+  artwork,
+  caption,
+  loading = false,
+}: {
+  artwork: GroupShareArtwork;
+  caption: string;
+  loading?: boolean;
+}) {
   const [revision, retry] = useState(0);
   const [result, setResult] = useState<{ artwork: GroupShareArtwork; revision: number; image: ShareImage | null }>();
   const displayRef = useRef<HTMLCanvasElement>(null);
-  const current = result?.artwork === artwork && result.revision === revision ? result : undefined;
+  const current = !loading && result?.artwork === artwork && result.revision === revision ? result : undefined;
   const image = current?.image;
 
   useEffect(() => {
+    if (loading) return;
     let active = true;
     void renderGroupShareImage(artwork).then(
       (image) => { if (active) setResult({ artwork, revision, image }); },
       () => { if (active) setResult({ artwork, revision, image: null }); },
     );
     return () => { active = false; };
-  }, [artwork, revision]);
+  }, [artwork, loading, revision]);
 
   useEffect(() => {
     if (!image || !displayRef.current) return;
