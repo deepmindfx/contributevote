@@ -15,7 +15,9 @@ import {
   ArrowRight, 
   Wallet, 
   Landmark,
-  Download 
+  Download,
+  ChevronLeft,
+  ChevronRight 
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ContributionHistoryDialog } from './ContributionHistoryDialog';
@@ -26,10 +28,13 @@ interface ContributorsListProps {
   groupId: string;
 }
 
+const MEMBERS_PAGE_SIZE = 10;
+
 export function ContributorsList({ groupId }: ContributorsListProps) {
   const [contributors, setContributors] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState(1);
   const [selectedContributor, setSelectedContributor] = useState<any>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [groupName, setGroupName] = useState('Group');
@@ -47,6 +52,8 @@ export function ContributorsList({ groupId }: ContributorsListProps) {
   const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
+    setPage(1);
+    setSearchQuery('');
     loadContributors(true);
     
     const interval = setInterval(() => {
@@ -106,6 +113,16 @@ export function ContributorsList({ groupId }: ContributorsListProps) {
     });
   }, [contributors, searchQuery]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredContributors.length / MEMBERS_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pageStart = (safePage - 1) * MEMBERS_PAGE_SIZE;
+  const pageEnd = Math.min(pageStart + MEMBERS_PAGE_SIZE, filteredContributors.length);
+  const visibleContributors = filteredContributors.slice(pageStart, pageEnd);
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
   const totalAmount = useMemo(() => {
     return contributors.reduce((sum, c) => sum + (c.total_contributed || 0), 0);
   }, [contributors]);
@@ -139,7 +156,7 @@ export function ContributorsList({ groupId }: ContributorsListProps) {
         privacy: groupMeta?.privacy,
         frequency: groupMeta?.frequency,
         targetAmount: groupMeta?.target_amount ?? 0,
-        currentAmount: groupMeta?.current_amount ?? totalAmount,
+        currentAmount: Math.max(groupMeta?.current_amount ?? 0, totalAmount),
         bankName: groupMeta?.bank_name,
         accountNumber: groupMeta?.account_number,
         members,
@@ -186,12 +203,15 @@ export function ContributorsList({ groupId }: ContributorsListProps) {
           </div>
 
           <div className="flex items-center gap-2 w-full md:w-auto">
-            <div className="relative flex-1 md:w-60">
+            <div className="relative min-w-0 flex-1 md:w-60">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input 
                 placeholder="Search contributors..." 
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setPage(1);
+                }}
                 className="pl-9 bg-background/50 border-border/50 focus:bg-background transition-all"
               />
             </div>
@@ -225,8 +245,9 @@ export function ContributorsList({ groupId }: ContributorsListProps) {
             </p>
           </div>
         ) : (
+          <>
           <div className="divide-y divide-border/50">
-            {filteredContributors.map((contributor) => {
+            {visibleContributors.map((contributor) => {
               const isBankTransfer = contributor.join_method === 'bank_transfer';
               const senderName = contributor.metadata?.senderName;
               const name = contributor.anonymous
@@ -250,7 +271,7 @@ export function ContributorsList({ groupId }: ContributorsListProps) {
 
                   <div className="flex items-center gap-4 min-w-0">
                     <Avatar className="h-10 w-10 border border-border/50 shadow-sm">
-                      <AvatarImage src={contributor.profiles?.avatar_url} />
+                      <AvatarImage src={contributor.profiles?.avatar_url} className="object-cover" />
                       <AvatarFallback className="bg-primary/5 text-primary font-medium text-xs">
                         {initials}
                       </AvatarFallback>
@@ -306,6 +327,45 @@ export function ContributorsList({ groupId }: ContributorsListProps) {
               );
             })}
           </div>
+          {filteredContributors.length > MEMBERS_PAGE_SIZE && (
+            <nav
+              aria-label="Contributors pagination"
+              className="flex flex-wrap items-center justify-between gap-2 border-t bg-muted/20 px-4 py-3 text-xs"
+            >
+              <span className="text-muted-foreground tabular-nums">
+                Showing <strong className="font-semibold text-foreground">{pageStart + 1}–{pageEnd}</strong> of{' '}
+                <strong className="font-semibold text-foreground">{filteredContributors.length}</strong>
+              </span>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={safePage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="h-8 gap-1 rounded-lg px-2.5 text-xs"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  Prev
+                </Button>
+                <span className="px-1.5 text-muted-foreground tabular-nums">
+                  {safePage} / {totalPages}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="h-8 gap-1 rounded-lg px-2.5 text-xs"
+                >
+                  Next
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              </div>
+            </nav>
+          )}
+          </>
         )}
       </CardContent>
 

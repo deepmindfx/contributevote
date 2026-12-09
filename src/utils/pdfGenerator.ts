@@ -77,7 +77,7 @@ function pdfSafe(raw?: string | null, fallback = ''): string {
     .replace(/[\u2013\u2014]/g, '-')
     .replace(/\u2026/g, '...')
     .replace(/\u2022|\u00B7/g, ' | ')
-    .replace(/\u00A0/g, ' ')
+    .replace(/[\u00A0\u202F\u2009]/g, ' ')
     // Remove emojis and any characters outside basic printable ASCII + Latin-1
     .replace(/[^\x20-\x7E\xA1-\xFF]/g, '')
     .replace(/\s+/g, ' ')
@@ -107,22 +107,28 @@ function formatDate(dateString?: string | null): string {
   if (!dateString) return '-';
   const d = new Date(dateString);
   if (Number.isNaN(d.getTime())) return '-';
-  return d.toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
+  return pdfSafe(
+    d.toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    }),
+    '-'
+  );
 }
 
 function formatTime(dateString?: string | null): string {
   if (!dateString) return '-';
   const d = new Date(dateString);
   if (Number.isNaN(d.getTime())) return '-';
-  return d.toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
+  return pdfSafe(
+    d.toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    }),
+    '-'
+  );
 }
 
 function formatDateTime(dateString?: string | null): string {
@@ -155,6 +161,7 @@ function drawText(
 
 function drawBrandMark(doc: jsPDF, x: number, y: number, compact = false) {
   const r = compact ? 3.2 : 4.2;
+  doc.saveGraphicsState();
   doc.setFillColor(BRAND_GREEN);
   doc.circle(x + r, y - 1.2, r, 'F');
   // Inner crisp white "C" ring
@@ -164,21 +171,37 @@ function drawBrandMark(doc: jsPDF, x: number, y: number, compact = false) {
   // Small opening notch on the right of the C
   doc.setFillColor(BRAND_GREEN);
   doc.rect(x + r + r * 0.25, y - 1.2 - r * 0.35, r * 0.65, r * 0.7, 'F');
+  doc.restoreGraphicsState();
 
   drawText(doc, 'CollectiPay', x + r * 2 + 2.8, y, compact ? 11.5 : 15, '#ffffff', true);
 }
 
-function drawHeroRingBackdrop(doc: jsPDF, pageWidth: number, headerH: number) {
-  // Subtle concentric rings echoing the CollectiPayReceipt green medallion
+function drawHeroRingBackdrop(
+  doc: jsPDF,
+  clipX: number,
+  clipY: number,
+  clipW: number,
+  clipH: number
+) {
+  // Clip concentric "C" rings strictly to the emerald header box so they never bleed onto white areas
+  doc.saveGraphicsState();
+  doc.rect(clipX, clipY, clipW, clipH, null);
+  doc.clip();
+  doc.discardPath();
+
+  const cx = clipX + clipW - 18;
+  const cy = clipY + clipH * 0.5;
   doc.setFillColor(RING_OUTER);
-  doc.circle(pageWidth - 20, headerH * 0.48, 34, 'F');
+  doc.circle(cx, cy, 32, 'F');
   doc.setFillColor(RING_INNER);
-  doc.circle(pageWidth - 20, headerH * 0.48, 22, 'F');
+  doc.circle(cx, cy, 20.5, 'F');
   doc.setFillColor(EVERGREEN);
-  doc.circle(pageWidth - 20, headerH * 0.48, 12.5, 'F');
-  // Subtle accent bar on right notch to mimic the "C" watermark
+  doc.circle(cx, cy, 11.5, 'F');
+  // Right opening notch to echo the CollectiPay "C" emblem watermark
   doc.setFillColor(RING_OUTER);
-  doc.rect(pageWidth - 18, headerH * 0.48 - 7, 22, 14, 'F');
+  doc.rect(cx + 2, cy - 6.5, 22, 13, 'F');
+
+  doc.restoreGraphicsState();
 }
 
 function drawVerifiedPill(doc: jsPDF, rightX: number, topY: number, label: string) {
@@ -291,7 +314,7 @@ export class PDFGenerator {
     doc.setFillColor(EVERGREEN);
     doc.roundedRect(margin, 14, cardW, heroH, 4.5, 4.5, 'F');
     doc.rect(margin, 14 + heroH - 6, cardW, 6, 'F');
-    drawHeroRingBackdrop(doc, pageWidth - margin, heroH + 14);
+    drawHeroRingBackdrop(doc, margin, 14, cardW, heroH);
 
     drawBrandMark(doc, margin + 8, 28);
     drawText(doc, 'CONTRIBUTION RECEIPT', margin + 19.2, 33, 7.5, '#b8decc', true);
@@ -382,7 +405,7 @@ export class PDFGenerator {
     const heroH = 58;
     doc.setFillColor(EVERGREEN);
     doc.rect(0, 0, pageWidth, heroH, 'F');
-    drawHeroRingBackdrop(doc, pageWidth, heroH);
+    drawHeroRingBackdrop(doc, 0, 0, pageWidth, heroH);
     doc.setFillColor(LIME_PILL);
     doc.rect(0, heroH - 1.4, pageWidth, 1.4, 'F');
 
@@ -469,6 +492,7 @@ export class PDFGenerator {
       margin: { left: margin, right: margin, top: 23, bottom: 22 },
       theme: 'plain',
       showHead: 'everyPage',
+      showFoot: 'lastPage',
       rowPageBreak: 'avoid',
       head: [['#', 'Date & Time', 'Method', 'Status', 'Reference', 'Amount (NGN)']],
       body: tableData.length
@@ -562,7 +586,7 @@ export class PDFGenerator {
     const heroH = 66;
     doc.setFillColor(EVERGREEN);
     doc.rect(0, 0, pageWidth, heroH, 'F');
-    drawHeroRingBackdrop(doc, pageWidth, heroH);
+    drawHeroRingBackdrop(doc, 0, 0, pageWidth, heroH);
     doc.setFillColor(LIME_PILL);
     doc.rect(0, heroH - 1.4, pageWidth, 1.4, 'F');
 
@@ -688,6 +712,7 @@ export class PDFGenerator {
       margin: { left: margin, right: margin, top: 23, bottom: 22 },
       theme: 'plain',
       showHead: 'everyPage',
+      showFoot: 'lastPage',
       rowPageBreak: 'avoid',
       head: [['#', 'Contributor', 'Channel', 'Count', 'Last Paid (WAT)', 'Share', 'Total (NGN)']],
       body: rows.length

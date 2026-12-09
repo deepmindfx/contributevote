@@ -540,8 +540,24 @@ export default function GroupDetail() {
 
             {canManage && (
               <TabsContent value="manage" className="mt-4 space-y-4">
-                {isCreator && <GroupAdminPanel groupId={group.id} isAdmin />}
-                {!isCreator && isPlatformAdmin && <PendingBankTransfers groupId={group.id} isAdmin />}
+                {isCreator && (
+                  <GroupAdminPanel
+                    groupId={group.id}
+                    isAdmin
+                    isPlatformAdmin={isPlatformAdmin}
+                    enableVotingRights={group.enable_voting_rights !== false}
+                    onTransferAssigned={handleContributeSuccess}
+                  />
+                )}
+                {!isCreator && isPlatformAdmin && (
+                  <PendingBankTransfers
+                    groupId={group.id}
+                    isAdmin
+                    isPlatformAdmin
+                    enableVotingRights={group.enable_voting_rights !== false}
+                    onAssigned={handleContributeSuccess}
+                  />
+                )}
                 {isCreator && (
                   <Card className="space-y-3 rounded-2xl p-4">
                     <h2 className="app-section-title">Group settings</h2>

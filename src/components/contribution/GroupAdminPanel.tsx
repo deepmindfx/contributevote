@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Card } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PendingBankTransfers } from './PendingBankTransfers';
@@ -9,12 +10,28 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 interface GroupAdminPanelProps {
   groupId: string;
   isAdmin: boolean;
+  isPlatformAdmin?: boolean;
+  enableVotingRights?: boolean;
+  onTransferAssigned?: () => void;
 }
 
-export function GroupAdminPanel({ groupId, isAdmin }: GroupAdminPanelProps) {
+export function GroupAdminPanel({
+  groupId,
+  isAdmin,
+  isPlatformAdmin = false,
+  enableVotingRights = true,
+  onTransferAssigned,
+}: GroupAdminPanelProps) {
+  const [membersVersion, setMembersVersion] = useState(0);
+
   if (!isAdmin) {
     return null;
   }
+
+  const handleTransferAssigned = () => {
+    setMembersVersion((v) => v + 1);
+    onTransferAssigned?.();
+  };
 
   return (
     <Card className="p-4 md:p-6">
@@ -59,7 +76,13 @@ export function GroupAdminPanel({ groupId, isAdmin }: GroupAdminPanelProps) {
           </TabsList>
 
           <TabsContent value="pending" className="mt-4 md:mt-6">
-            <PendingBankTransfers groupId={groupId} isAdmin={isAdmin} />
+            <PendingBankTransfers
+              groupId={groupId}
+              isAdmin={isAdmin}
+              isPlatformAdmin={isPlatformAdmin}
+              enableVotingRights={enableVotingRights}
+              onAssigned={handleTransferAssigned}
+            />
           </TabsContent>
 
           <TabsContent value="withdrawal" className="mt-4 md:mt-6">
@@ -67,7 +90,7 @@ export function GroupAdminPanel({ groupId, isAdmin }: GroupAdminPanelProps) {
           </TabsContent>
 
           <TabsContent value="contributors" className="mt-4 md:mt-6">
-            <ContributorsList groupId={groupId} />
+            <ContributorsList key={membersVersion} groupId={groupId} />
           </TabsContent>
         </Tabs>
       </div>
