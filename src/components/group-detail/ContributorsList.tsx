@@ -77,7 +77,7 @@ const ContributorsList = ({ contributors }: ContributorsListProps) => {
   const formatContributionDate = (dateString: string) => {
     try {
       const date = new Date(dateString);
-      return format(date, 'MMMM d, yyyy');
+      return format(date, 'MMM d, yyyy · h:mm a');
     } catch (error) {
       return "Unknown date";
     }

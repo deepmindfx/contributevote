@@ -71,7 +71,7 @@ const ExportContributions = ({ contribution }: ExportContributionsProps) => {
         const tableData = contributors.map(contributor => [
           contributor.name || 'Anonymous',
           `₦${contributor.amount.toLocaleString()}`,
-          format(new Date(contributor.date), 'MMM d, yyyy'),
+          format(new Date(contributor.date), 'MMM d, yyyy · h:mm a'),
           contributor.anonymous ? 'Yes' : 'No'
         ]);
         
@@ -152,7 +152,7 @@ const ExportContributions = ({ contribution }: ExportContributionsProps) => {
       index + 1,
       contributor.anonymous ? 'Anonymous' : contributor.name,
       `₦${contributor.amount.toLocaleString()}`,
-      format(new Date(contributor.date), 'MMM d, yyyy')
+      format(new Date(contributor.date), 'MMM d, yyyy · h:mm a')
     ]);
     
     autoTable(doc, {

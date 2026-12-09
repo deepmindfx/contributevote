@@ -9,7 +9,7 @@ import { GroupContributionService } from "@/services/supabase/groupContributionS
 import { naira } from "@/services/supabase/pricingService";
 
 type Transfer = Awaited<ReturnType<typeof GroupContributionService.getPendingBankTransfers>>[number];
-const dateFormat = new Intl.DateTimeFormat("en-NG", { dateStyle: "medium", timeZone: "Africa/Lagos" });
+const dateFormat = new Intl.DateTimeFormat("en-NG", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos" });
 
 export function PendingBankTransfers({ groupId, isAdmin }: { groupId: string; isAdmin: boolean }) {
   const [payments, setPayments] = useState<Transfer[]>();

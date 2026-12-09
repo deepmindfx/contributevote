@@ -114,7 +114,7 @@ const ActivityList = ({ isLoading }: ActivityListProps) => {
       } else if (date.toDateString() === yesterday.toDateString()) {
         return `Yesterday, ${format(date, 'h:mm a')}`;
       } else {
-        return format(date, 'MMM d, yyyy');
+        return format(date, 'MMM d, yyyy · h:mm a');
       }
     } catch (error) {
       console.error("Error formatting date:", error, dateString);

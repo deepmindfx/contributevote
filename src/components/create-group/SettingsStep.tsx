@@ -57,12 +57,31 @@ export default function SettingsStep({
   };
 
   const targetNum = Number(formData.targetAmount || 0);
-  const feeDisplay =
+  const isPublic = formData.privacy === "public";
+  const privateFeeBadge =
     typeof freeRemaining === "number"
       ? freeRemaining > 0
-        ? `Free (${freeRemaining} of 3 free pools left)`
+        ? `Free (${freeRemaining} of 3 left)`
+        : "₦500 fee"
+      : "First 3 free · ₦500 after";
+
+  const feeDisplay = isPublic
+    ? "₦1,000 wallet fee"
+    : typeof freeRemaining === "number"
+      ? freeRemaining > 0
+        ? `Free (${freeRemaining} of 3 private left)`
         : "₦500 wallet fee"
-      : "First 3 groups free · ₦500 after";
+      : "First 3 private free · ₦500 after";
+
+  const submitLabel = pending
+    ? "Verifying eligibility…"
+    : isPublic
+      ? "Create Public Pool · ₦1,000"
+      : typeof freeRemaining === "number"
+        ? freeRemaining > 0
+          ? "Create Private Pool · Free"
+          : "Create Private Pool · ₦500"
+        : "Create group pool";
 
   return (
     <form onSubmit={handleSubmit}>
@@ -86,16 +105,23 @@ export default function SettingsStep({
           >
             {[
               {
-                value: "public" as const,
-                title: "Public Pool",
-                desc: "Discoverable in Explore; anyone with the link can join.",
-                icon: Globe,
-              },
-              {
                 value: "private" as const,
                 title: "Private Invite-Only",
-                desc: "Hidden from public search; only invited members can enter.",
+                badge: privateFeeBadge,
+                badgeTone:
+                  typeof freeRemaining === "number" && freeRemaining === 0
+                    ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                    : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+                desc: "Hidden from Discover; only people with your invite link can join.",
                 icon: Lock,
+              },
+              {
+                value: "public" as const,
+                title: "Public Pool (Discover)",
+                badge: "₦1,000 fee",
+                badgeTone: "bg-primary/12 text-primary",
+                desc: "Listed publicly on Discover; anyone can find, view stats, and contribute.",
+                icon: Globe,
               },
             ].map((item) => {
               const Icon = item.icon;
@@ -131,6 +157,14 @@ export default function SettingsStep({
                         </span>
                       )}
                     </span>
+                    <span
+                      className={cn(
+                        "mt-1 inline-flex rounded-full px-2 py-0.5 text-[10.5px] font-bold tabular-nums",
+                        item.badgeTone
+                      )}
+                    >
+                      {item.badge}
+                    </span>
                     <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
                       {item.desc}
                     </span>
@@ -139,6 +173,17 @@ export default function SettingsStep({
               );
             })}
           </div>
+          <p className="rounded-xl border border-border/70 bg-muted/35 px-3.5 py-2 text-xs leading-relaxed text-muted-foreground">
+            {typeof freeRemaining === "number" && freeRemaining > 0 ? (
+              <>
+                Your <strong className="text-foreground">{freeRemaining} remaining free {freeRemaining === 1 ? "group is" : "groups are"} Private-only</strong> (hidden from Discover). Public Discover pools always cost <strong className="text-foreground">₦1,000</strong> and do not use your free private quota.
+              </>
+            ) : (
+              <>
+                Private invite-only pools cost <strong className="text-foreground">₦500</strong> after your first 3 free private groups. Public Discover pools cost <strong className="text-foreground">₦1,000</strong> per group.
+              </>
+            )}
+          </p>
         </div>
 
         {/* Withdrawal Governance Selector */}
@@ -319,7 +364,7 @@ export default function SettingsStep({
           disabled={pending}
           className="h-12 rounded-xl font-semibold shadow-sm"
         >
-          {pending ? "Verifying eligibility…" : "Create group pool"}
+          {submitLabel}
         </Button>
       </CardFooter>
     </form>

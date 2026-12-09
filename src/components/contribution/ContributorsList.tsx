@@ -202,8 +202,13 @@ export function ContributorsList({ groupId }: ContributorsListProps) {
                       <p className="font-bold text-sm text-foreground">
                         ₦{(contributor.total_contributed || 0).toLocaleString()}
                       </p>
-                      <p className="text-xs text-muted-foreground">
-                        {new Date((contributor as any).joined_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                      <p className="text-xs text-muted-foreground tabular-nums">
+                        {(() => {
+                          const ts = (contributor as any).last_contribution_at || (contributor as any).joined_at;
+                          const d = ts ? new Date(ts) : null;
+                          if (!d || Number.isNaN(d.getTime())) return '—';
+                          return `${d.toLocaleDateString('en-NG', { month: 'short', day: 'numeric' })} · ${d.toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit', hour12: true })}`;
+                        })()}
                       </p>
                     </div>
                     <Button 

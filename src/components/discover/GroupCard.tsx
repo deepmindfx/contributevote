@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowUpRight, Calendar, CheckCircle2, ShieldCheck, Users } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, Calendar, CheckCircle2, ShieldCheck, Users } from "lucide-react";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import CategoryIcon from "@/components/ui/CategoryIcon";
@@ -41,6 +42,19 @@ export default function GroupCard({ group, lightSurface = false }: GroupCardProp
   const spotlightLabel = group.spotlight_label as string | null | undefined;
   const hasSpotlight = isPinned || Boolean(spotlightLabel);
   const coverImageUrl = useGroupCoverUrl(group.cover_image_url);
+  const creatorName = String(group.creator?.name || "Community organizer").trim();
+  const creatorAvatar =
+    typeof group.creator?.avatar === "string" && group.creator.avatar.trim()
+      ? group.creator.avatar.trim()
+      : null;
+  const creatorVerified = Boolean(group.creator?.is_verified_organizer);
+  const creatorInitials =
+    creatorName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() || "")
+      .join("") || "CO";
 
   useEffect(() => {
     if (authLoading) return;
@@ -158,9 +172,20 @@ export default function GroupCard({ group, lightSurface = false }: GroupCardProp
                     <span className="block text-[11px] font-bold uppercase tracking-wider text-[#059669]">
                       {getCategoryLabel(group.category)}
                     </span>
-                    <p className="truncate text-xs text-[#64717d]">
-                      {group.creator?.name || group.creator?.email || "Community organizer"}
-                    </p>
+                    <div className="mt-0.5 flex items-center gap-1.5">
+                      <Avatar className="h-5 w-5 border border-[#d7e5de]">
+                        {creatorAvatar && <AvatarImage src={creatorAvatar} alt={creatorName} className="object-cover" />}
+                        <AvatarFallback className="bg-[#e4f5ec] text-[9px] font-bold text-[#06694d]">
+                          {creatorInitials}
+                        </AvatarFallback>
+                      </Avatar>
+                      <p className="truncate text-xs font-medium text-[#475569]">
+                        {creatorName}
+                      </p>
+                      {creatorVerified && (
+                        <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-[#059669]" aria-label="Verified organizer" />
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -182,6 +207,22 @@ export default function GroupCard({ group, lightSurface = false }: GroupCardProp
             <h3 className="line-clamp-1 font-['Instrument_Sans',sans-serif] text-[1.08rem] font-extrabold tracking-tight text-[#0f1729] transition-colors group-hover:text-[#075847]">
               {group.name}
             </h3>
+            {coverImageUrl && (
+              <div className="mt-2 flex items-center gap-2">
+                <Avatar className="h-6 w-6 border border-[#d7e5de] shadow-sm">
+                  {creatorAvatar && <AvatarImage src={creatorAvatar} alt={creatorName} className="object-cover" />}
+                  <AvatarFallback className="bg-[#e4f5ec] text-[10px] font-bold text-[#06694d]">
+                    {creatorInitials}
+                  </AvatarFallback>
+                </Avatar>
+                <span className="truncate text-xs font-semibold text-[#334155]">
+                  {creatorName}
+                </span>
+                {creatorVerified && (
+                  <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-[#059669]" aria-label="Verified organizer" />
+                )}
+              </div>
+            )}
             <p className="mt-1.5 line-clamp-2 min-h-[2.4rem] text-xs leading-relaxed text-[#64717d]">
               {group.description || "Transparent community savings pool powered by CollectiPay."}
             </p>
@@ -328,9 +369,20 @@ export default function GroupCard({ group, lightSurface = false }: GroupCardProp
                   <span className="block text-[11px] font-bold uppercase tracking-wider text-primary">
                     {getCategoryLabel(group.category)}
                   </span>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {group.creator?.name || group.creator?.email || "Community organizer"}
-                  </p>
+                  <div className="mt-0.5 flex items-center gap-1.5">
+                    <Avatar className="h-5 w-5 border border-border">
+                      {creatorAvatar && <AvatarImage src={creatorAvatar} alt={creatorName} className="object-cover" />}
+                      <AvatarFallback className="bg-accent text-[9px] font-bold text-primary">
+                        {creatorInitials}
+                      </AvatarFallback>
+                    </Avatar>
+                    <p className="truncate text-xs font-medium text-muted-foreground">
+                      {creatorName}
+                    </p>
+                    {creatorVerified && (
+                      <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-primary" aria-label="Verified organizer" />
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -351,6 +403,22 @@ export default function GroupCard({ group, lightSurface = false }: GroupCardProp
             <h3 className="line-clamp-1 text-base font-bold tracking-tight text-foreground transition-colors group-hover:text-primary">
               {group.name}
             </h3>
+            {coverImageUrl && (
+              <div className="mt-1.5 flex items-center gap-2">
+                <Avatar className="h-6 w-6 border border-border">
+                  {creatorAvatar && <AvatarImage src={creatorAvatar} alt={creatorName} className="object-cover" />}
+                  <AvatarFallback className="bg-accent text-[10px] font-bold text-primary">
+                    {creatorInitials}
+                  </AvatarFallback>
+                </Avatar>
+                <span className="truncate text-xs font-medium text-muted-foreground">
+                  {creatorName}
+                </span>
+                {creatorVerified && (
+                  <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-primary" aria-label="Verified organizer" />
+                )}
+              </div>
+            )}
             <p className="mt-1 line-clamp-2 min-h-[2.3rem] text-xs leading-relaxed text-muted-foreground">
               {group.description || "Transparent community savings pool powered by CollectiPay."}
             </p>

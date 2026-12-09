@@ -63,8 +63,8 @@ export const FAQ_ITEMS: FaqItem[] = [
     featured: true,
     question: "How many groups can I create, and does creating a group cost money?",
     answer:
-      "Your first 3 contribution groups are completely free. After your free quota, creating an additional group costs a one-time ₦500 fee deducted from your wallet — always shown clearly before you confirm. To protect communities from spam, accounts can create up to 3 new groups within any 24-hour period.",
-    keywords: ["quota", "500", "create group", "limit", "free"],
+      "Your first 3 private invite-only groups are completely free (and stay hidden from Discover). After using your 3 free private groups, each additional private group costs a one-time ₦500 wallet fee. Creating a public group listed on Discover always costs a one-time ₦1,000 fee — always shown clearly before you confirm, and it does not use up your free private group quota. To prevent spam, accounts can create up to 3 new groups within any 24-hour period.",
+    keywords: ["quota", "500", "1000", "public", "private", "create group", "limit", "free"],
   },
   {
     id: "outside-contributors",

@@ -78,7 +78,7 @@ export async function createGroupWithFee(
       p_target_amount: groupData.target_amount,
       p_category: groupData.category,
       p_frequency: groupData.frequency,
-      p_privacy: groupData.privacy || 'public',
+      p_privacy: groupData.privacy || 'private',
       p_enable_voting_rights: groupData.enable_voting_rights !== false,
       p_contribution_amount: groupData.contribution_amount ?? null,
       p_start_date: groupData.start_date || null,

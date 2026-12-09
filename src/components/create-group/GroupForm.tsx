@@ -78,7 +78,7 @@ function readDraft(storageKey?: string): GroupDraft {
     frequency: saved.frequency || "weekly",
     startDate: saved.startDate ?? "",
     endDate: saved.endDate ?? "",
-    privacy: saved.privacy === "private" ? "private" : "public",
+    privacy: saved.privacy === "public" ? "public" : "private",
     enableVotingRights: saved.enableVotingRights !== false,
     votingThreshold: Number(saved.votingThreshold) || 60,
   };
@@ -116,6 +116,7 @@ function AccountGroupForm({ owner }: { owner: string }) {
   const [freeRemaining, setFreeRemaining] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
   const [showFeeConfirmation, setShowFeeConfirmation] = useState(false);
+  const [pendingFeeAmount, setPendingFeeAmount] = useState<number>(500);
   const [bvnInput, setBvnInput] = useState("");
   const [verifyingBvn, setVerifyingBvn] = useState(false);
   const [coverPrepared, setCoverPrepared] = useState<CompressedBannerBlobResult | null>(null);
@@ -344,7 +345,9 @@ function AccountGroupForm({ owner }: { owner: string }) {
           if (!mounted.current) return;
           if (result?.code === "GROUP_CREATION_FEE_CHANGED") {
             setFreeRemaining(result.free_remaining ?? null);
-            if (result.required_amount === 500) {
+            const required = Number(result.required_amount || 0);
+            if (required > 0) {
+              setPendingFeeAmount(required);
               setShowFeeConfirmation(true);
               return;
             }
@@ -407,9 +410,20 @@ function AccountGroupForm({ owner }: { owner: string }) {
         toast.error(eligibility.message || "You are not currently eligible to create a group.");
         return;
       }
-      if (eligibility?.can_create_free === true) await createGroup(0);
-      else if (eligibility?.can_create_free === false) setShowFeeConfirmation(true);
-      else throw new Error("Group creation eligibility unavailable");
+      const isPublic = formData.privacy === "public";
+      const publicFee = Number(eligibility?.public_creation_fee ?? 1000);
+      const privatePaidFee = Number(eligibility?.private_paid_fee ?? 500);
+      const canCreateFreePrivate = Boolean(
+        eligibility?.can_create_free_private ?? eligibility?.can_create_free
+      );
+      const requiredFee = isPublic ? publicFee : canCreateFreePrivate ? 0 : privatePaidFee;
+
+      if (requiredFee === 0) {
+        await createGroup(0);
+      } else {
+        setPendingFeeAmount(requiredFee);
+        setShowFeeConfirmation(true);
+      }
     } catch (error) {
       console.error("Error checking group creation fee:", error);
       toast.error("Couldn’t check the group creation fee. Try again.");
@@ -423,7 +437,7 @@ function AccountGroupForm({ owner }: { owner: string }) {
     if (submitPending.current) return;
     submitPending.current = true;
     try {
-      await createGroup(500);
+      await createGroup(pendingFeeAmount);
     } finally {
       submitPending.current = false;
     }
@@ -543,7 +557,10 @@ function AccountGroupForm({ owner }: { owner: string }) {
       <Card className="cp-card-native space-y-3 p-5">
         <h2 className="text-lg font-semibold">{pendingAttempt.groupId ? "Linking your group bank account" : "Group creation pending"}</h2>
         <p className="break-words text-sm text-muted-foreground">
-          {pendingAttempt.group.name} · {pendingAttempt.authorization.expectedFee === 0 ? "Free" : "₦500 confirmed"}
+          {pendingAttempt.group.name} ·{" "}
+          {pendingAttempt.authorization.expectedFee === 0
+            ? "Free (Private)"
+            : `₦${Number(pendingAttempt.authorization.expectedFee).toLocaleString("en-NG")} confirmed`}
         </p>
         <p className="text-sm text-muted-foreground">
           {pendingAttempt.groupId ? "Your group is saved. Bank setup uses your saved BVN and won’t charge another group creation fee." : "Retry to confirm the result of this group creation request."}
@@ -624,16 +641,42 @@ function AccountGroupForm({ owner }: { owner: string }) {
       <AlertDialog open={showFeeConfirmation} onOpenChange={setShowFeeConfirmation}>
         <AlertDialogContent className="w-[calc(100%-2rem)] max-w-md rounded-2xl">
           <AlertDialogHeader>
-            <AlertDialogTitle>Confirm the ₦500 group fee</AlertDialogTitle>
-            <AlertDialogDescription>
-              You’ve used your three free groups. Creating this group will deduct ₦500 from your wallet balance.
+            <AlertDialogTitle>
+              Confirm the ₦{pendingFeeAmount.toLocaleString("en-NG")}{" "}
+              {formData.privacy === "public" ? "public" : "private"} group fee
+            </AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2.5 text-sm text-muted-foreground">
+                <p>
+                  {formData.privacy === "public"
+                    ? `Public pools appear on Discover so anyone can find and contribute to them. Creating this public pool will deduct ₦${pendingFeeAmount.toLocaleString("en-NG")} from your wallet balance (this does not use your free private group quota).`
+                    : `You’ve used all three free private groups. Creating this private pool will deduct ₦${pendingFeeAmount.toLocaleString("en-NG")} from your wallet balance.`}
+                </p>
+                <div className="flex items-center justify-between rounded-xl border bg-muted/40 px-3 py-2 text-xs">
+                  <span>Your wallet balance</span>
+                  <strong className="font-bold text-foreground tabular-nums">
+                    ₦{Number(user?.wallet_balance ?? 0).toLocaleString("en-NG", { maximumFractionDigits: 2 })}
+                  </strong>
+                </div>
+                {Number(user?.wallet_balance ?? 0) < pendingFeeAmount && (
+                  <p className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-300">
+                    Your wallet needs at least ₦{pendingFeeAmount.toLocaleString("en-NG")} to create this {formData.privacy} pool. Fund your wallet first, or cancel and switch to a free private pool if you have free slots left.
+                  </p>
+                )}
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel className="rounded-xl">Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmFee} className="rounded-xl">
-              Create group · ₦500
-            </AlertDialogAction>
+            {Number(user?.wallet_balance ?? 0) < pendingFeeAmount ? (
+              <AlertDialogAction onClick={() => navigate("/dashboard")} className="rounded-xl">
+                Fund wallet
+              </AlertDialogAction>
+            ) : (
+              <AlertDialogAction onClick={confirmFee} className="rounded-xl">
+                Create {formData.privacy} group · ₦{pendingFeeAmount.toLocaleString("en-NG")}
+              </AlertDialogAction>
+            )}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

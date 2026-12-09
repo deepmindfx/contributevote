@@ -10,7 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { getPricingReport, naira, savePlatformPricing } from "@/services/supabase/pricingService";
 import type { PricingReport } from "@/services/supabase/pricingService";
 
-const feeDate = new Intl.DateTimeFormat("en-NG", { dateStyle: "medium", timeZone: "Africa/Lagos" });
+const feeDate = new Intl.DateTimeFormat("en-NG", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos" });
 
 export function AdminPricingRevenue() {
   const [report, setReport] = useState<PricingReport>();

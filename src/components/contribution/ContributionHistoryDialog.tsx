@@ -74,13 +74,20 @@ export function ContributionHistoryDialog({
     return () => { active = false; };
   }, [open, groupId, contributorId]);
 
-  const formatDate = (dateString: string) => {
+  const formatDateTime = (dateString: string) => {
     const date = new Date(dateString);
-    return date.toLocaleDateString('en-NG', {
+    if (Number.isNaN(date.getTime())) return 'Unknown date';
+    const datePart = date.toLocaleDateString('en-NG', {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
     });
+    const timePart = date.toLocaleTimeString('en-NG', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    });
+    return `${datePart} · ${timePart}`;
   };
 
   const handleOpenReceipt = (contribution: HistoryEntry) => {
@@ -234,10 +241,10 @@ export function ContributionHistoryDialog({
                               <p className="truncate text-sm font-semibold text-foreground">
                                 {contribution.description || 'Group Contribution'}
                               </p>
-                              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                                <span className="flex items-center gap-1">
-                                  <Clock className="h-3 w-3" />
-                                  {formatDate(contribution.created_at)}
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                                <span className="flex items-center gap-1 tabular-nums">
+                                  <Clock className="h-3 w-3 shrink-0" />
+                                  {formatDateTime(contribution.created_at)}
                                 </span>
                                 <span>•</span>
                                 <span className="capitalize">
