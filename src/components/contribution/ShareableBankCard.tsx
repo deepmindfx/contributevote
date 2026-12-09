@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Building2, Check, Copy, Share2, Users } from "lucide-react";
+import { Building2, Check, Copy, Info, Share2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -21,11 +21,12 @@ interface ShareableBankCardProps {
   coverUrl?: string | null;
   coverLoading?: boolean;
   joinLink?: string;
+  enableVotingRights?: boolean | null;
   active: boolean;
 }
 
 export function ShareableBankCard({
-  groupId, groupName, accountNumber, bankName, accountName, category, coverUrl, coverLoading = false, joinLink, active,
+  groupId, groupName, accountNumber, bankName, accountName, category, coverUrl, coverLoading = false, joinLink, enableVotingRights, active,
 }: ShareableBankCardProps) {
   const checkboxId = useId();
   const [shareOpen, setShareOpen] = useState(false);
@@ -121,6 +122,26 @@ export function ShareableBankCard({
           <span className="text-muted-foreground">{COLLECTIPAY_SHARE_HOST}</span>
         </div>
       </div>
+      {active && (
+        <div
+          role="note"
+          className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs leading-relaxed text-foreground"
+        >
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+          <p>
+            <strong className="font-bold">Anyone can contribute without joining</strong> by
+            transferring straight to this bank account
+            {enableVotingRights !== false ? (
+              <>
+                {" "}— <strong className="font-bold">but outside bank transfers can’t vote on payouts.</strong>{" "}
+                Join and contribute inside CollectiPay to get voting rights.
+              </>
+            ) : (
+              "."
+            )}
+          </p>
+        </div>
+      )}
       {active && <div className="grid gap-2 sm:grid-cols-2">
         <Button type="button" variant="outline" onClick={() => void copy("details")} className="h-11 gap-2 rounded-xl">
           {copied === "details" ? <Check size={16} /> : <Copy size={16} />} Copy details

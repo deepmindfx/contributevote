@@ -32,6 +32,7 @@ import {
   uploadGroupCoverImageWithMeta,
 } from '@/services/supabase/groupImageService';
 import { createGroupVirtualAccount, groupBankSupportLink } from '@/services/flutterwave/virtualAccounts';
+import { toBankAccountGroupName } from '@/lib/groupName';
 import { ContributeButton } from '@/components/contribution/ContributeButton';
 import { RecurringContributionDialog } from '@/components/contribution/RecurringContributionDialog';
 import { ScheduledContributionDialog } from '@/components/contribution/ScheduledContributionDialog';
@@ -43,6 +44,7 @@ import { ContributorsList } from '@/components/contribution/ContributorsList';
 import { GroupAdminPanel } from '@/components/contribution/GroupAdminPanel';
 import { PendingBankTransfers } from '@/components/contribution/PendingBankTransfers';
 import { ShareableBankCard } from '@/components/contribution/ShareableBankCard';
+import { ExpandableDescription } from '@/components/contribution/ExpandableDescription';
 import { ShareGroupButton } from '@/components/contribution/ShareGroupButton';
 import { GroupCover } from '@/components/contribution/GroupCover';
 import { GroupJoinService } from '@/services/supabase/groupJoinService';
@@ -158,7 +160,13 @@ export default function GroupDetail() {
   const isCreator = group?.creator_id === user?.id;
 
   const handleContributeSuccess = async () => {
-    await Promise.all([refreshContributionData(true), refreshVotingRights()]);
+    await Promise.all([
+      refreshContributionData(true),
+      refreshVotingRights(),
+      group?.id
+        ? queryClient.invalidateQueries({ queryKey: ['share-group-contributors', group.id] })
+        : Promise.resolve(),
+    ]);
   };
 
   const handleArchive = async () => {
@@ -206,7 +214,7 @@ export default function GroupDetail() {
         setShowBvnDialog(false);
         updateCachedGroup({
           account_number: accountData.responseBody.account_number,
-          account_name: group.name,
+          account_name: accountData.responseBody.account_name || toBankAccountGroupName(group.name),
           bank_name: accountData.responseBody.bank_name || null,
           account_reference: accountData.responseBody.order_ref || accountData.responseBody.flw_ref,
           account_details: accountData.responseBody,
@@ -383,6 +391,16 @@ export default function GroupDetail() {
             </div>
           )}
 
+          {group.description?.trim() && (
+            <ExpandableDescription
+              text={group.description}
+              maxChars={120}
+              maxLines={2}
+              className="mt-2.5 text-sm leading-relaxed text-white/80"
+              buttonClassName="text-[#dcf6b8] hover:text-white focus-visible:ring-white/40"
+            />
+          )}
+
           <div className="mt-3 sm:mt-5">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <p className="break-words text-[clamp(1.65rem,6.8vw,2.9rem)] font-semibold leading-tight tracking-[-.045em] tabular-nums">₦{currentAmount.toLocaleString()}</p>
@@ -423,6 +441,7 @@ export default function GroupDetail() {
                       coverUrl={shareCoverUrl}
                       coverLoading={shareCoverLoading}
                       joinLink={isPublic && isActive ? GroupJoinService.generateShareLink(group.id, group.share_slug) : undefined}
+                      enableVotingRights={group.enable_voting_rights}
                       active={isActive && Boolean(bankName)}
                     />
                     {isActive && (

@@ -1,3 +1,5 @@
+import { splitGraphemes } from "@/lib/groupDescription";
+
 export const GROUP_NAME_MIN_LENGTH = 3;
 export const GROUP_NAME_MAX_LENGTH = 35;
 /** Soft input ceiling so pasted names >35 chars show a clear counter error instead of silent mid-word slicing. */
@@ -38,7 +40,7 @@ export function cleanGroupNameInput(raw: string): string {
     .replace(/[\u2013\u2014]/g, "-")
     .replace(/^\s+/, "")
     .replace(/\s{2,}/g, " ");
-  return Array.from(normalized).slice(0, GROUP_NAME_SOFT_INPUT_CAP).join("");
+  return splitGraphemes(normalized).slice(0, GROUP_NAME_SOFT_INPUT_CAP).join("");
 }
 
 /**

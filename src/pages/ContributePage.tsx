@@ -17,6 +17,7 @@ import { WalletContributionService } from "@/services/supabase/walletContributio
 import Header from "@/components/layout/Header";
 import BrandLoader from "@/components/ui/BrandLoader";
 import { GroupRules } from "@/components/contribution/GroupRules";
+import { ExpandableDescription } from "@/components/contribution/ExpandableDescription";
 import { TransactionPinDialog } from "@/components/security/TransactionPinDialog";
 import {
   SpotlightBadge,
@@ -234,12 +235,16 @@ const ContributePage = () => {
               <Avatar className="h-10 w-10">
                 <AvatarFallback>{contribution.name?.charAt(0) || "G"}</AvatarFallback>
               </Avatar>
-              <div>
+              <div className="min-w-0">
                 <p className="font-medium">{contribution.name}</p>
-                <p className="text-sm text-muted-foreground">
-                  {description.substring(0, 60)}
-                  {description.length > 60 ? "..." : ""}
-                </p>
+                {description && (
+                  <ExpandableDescription
+                    text={description}
+                    maxChars={100}
+                    maxLines={2}
+                    className="text-sm text-muted-foreground"
+                  />
+                )}
               </div>
             </div>
 
@@ -259,7 +264,7 @@ const ContributePage = () => {
 
             <Separator />
 
-            <GroupRules group={contribution} />
+            <GroupRules group={contribution} showDescription={false} />
 
             <div className="space-y-3">
               <Label htmlFor="amount">Contribution Amount (₦)</Label>

@@ -46,24 +46,28 @@ export function useShareGroupContributors(groupId?: string, enabled = true) {
       if (!groupId) return [];
 
       if (isAuthenticated && user?.id) {
-        const rows = await ContributorService.getGroupContributors(groupId);
-        const mapped = rows
-          .map((contributor: any) => {
-            const amount = Number(contributor.total_contributed || 0);
-            const isBankTransfer = contributor.join_method === "bank_transfer";
-            const senderName = cleanPartyName(contributor.metadata?.senderName);
-            const profileName = cleanPartyName(contributor.profiles?.name);
-            const name = contributor.anonymous
-              ? "Anonymous"
-              : isBankTransfer && senderName
-                ? senderName
-                : profileName || "Contributor";
-            return { name, amount };
-          })
-          .filter((item) => Number.isFinite(item.amount) && item.amount > 0)
-          .sort((a, b) => b.amount - a.amount);
+        try {
+          const rows = await ContributorService.getGroupContributors(groupId);
+          const mapped = rows
+            .map((contributor: any) => {
+              const amount = Number(contributor.total_contributed || 0);
+              const isBankTransfer = contributor.join_method === "bank_transfer";
+              const senderName = cleanPartyName(contributor.metadata?.senderName);
+              const profileName = cleanPartyName(contributor.profiles?.name);
+              const name = contributor.anonymous
+                ? "Anonymous"
+                : isBankTransfer && senderName
+                  ? senderName
+                  : profileName || "Contributor";
+              return { name, amount };
+            })
+            .filter((item) => Number.isFinite(item.amount) && item.amount > 0)
+            .sort((a, b) => b.amount - a.amount);
 
-        if (mapped.length > 0) return mapped;
+          if (mapped.length > 0) return mapped;
+        } catch {
+          // Fall through cleanly to the public RPC fallback for non-members viewing public pools.
+        }
       }
 
       return fetchPublicGroupContributors(groupId);

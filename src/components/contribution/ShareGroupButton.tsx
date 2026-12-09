@@ -11,6 +11,7 @@ import { CollectiPayMark } from "@/components/ui/BrandLoader";
 import { getCategoryLabel } from "@/services/supabase/groupEnhancementService";
 import { GroupJoinService } from "@/services/supabase/groupJoinService";
 import { useShareGroupContributors } from "@/hooks/useShareGroupContributors";
+import { truncateDescriptionPreview } from "@/lib/groupDescription";
 import { cn } from "@/lib/utils";
 import { GroupSharePreview } from "./GroupSharePreview";
 import { formatShareContributorsCaption } from "./groupShareImage";
@@ -76,7 +77,7 @@ export function ShareGroupButton({
   const contributorsCaption = formatShareContributorsCaption(activeContributors);
   const caption = [
     'Support ' + groupName + ' on CollectiPay',
-    groupDescription?.trim().slice(0, 220),
+    truncateDescriptionPreview(groupDescription, 220, 4).preview || undefined,
     targetAmount > 0 ? '₦' + currentAmount.toLocaleString("en-NG") + ' raised of ₦' + targetAmount.toLocaleString("en-NG") : undefined,
     contributorsCaption,
     artwork.bank ? artwork.bank.number + ' · ' + artwork.bank.bank + ' · ' + artwork.bank.name : undefined,

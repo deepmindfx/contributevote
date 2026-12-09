@@ -1,3 +1,5 @@
+import { ExpandableDescription } from "./ExpandableDescription";
+
 export type GroupRuleDetails = {
   description?: string | null;
   frequency?: string | null;
@@ -9,7 +11,15 @@ export type GroupRuleDetails = {
 
 export const groupRuleColumns = "description, frequency, contribution_amount, end_date, enable_voting_rights, voting_threshold";
 
-export function GroupRules({ group, showTitle = true }: { group: GroupRuleDetails; showTitle?: boolean }) {
+export function GroupRules({
+  group,
+  showTitle = true,
+  showDescription = true,
+}: {
+  group: GroupRuleDetails;
+  showTitle?: boolean;
+  showDescription?: boolean;
+}) {
   const amount = Number(group.contribution_amount || 0);
   const schedule = group.frequency ? group.frequency.replace(/^./, (letter) => letter.toUpperCase()) : "Flexible";
   const deadline = group.end_date
@@ -23,8 +33,13 @@ export function GroupRules({ group, showTitle = true }: { group: GroupRuleDetail
   return (
     <section className="space-y-2 text-sm" aria-label="Group rules">
       {showTitle && <p className="font-semibold">Group rules</p>}
-      {group.description?.trim() && (
-        <p className="whitespace-pre-wrap break-words text-muted-foreground [overflow-wrap:anywhere]">{group.description}</p>
+      {showDescription && group.description?.trim() && (
+        <ExpandableDescription
+          text={group.description}
+          maxChars={160}
+          maxLines={3}
+          className="text-muted-foreground"
+        />
       )}
       <dl className="space-y-2 text-muted-foreground">
         <div>

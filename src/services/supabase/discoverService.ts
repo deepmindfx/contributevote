@@ -48,7 +48,7 @@ export const DiscoverService = {
             { count: 'exact' }
           )
           .eq('privacy', 'public')
-          .eq('archived', false)
+          .not('archived', 'is', true)
           .not('privacy', 'is', null);
 
         // Apply filters
@@ -73,7 +73,12 @@ export const DiscoverService = {
         }
 
         if (filters.search) {
-          query = query.or(`name.ilike.%${filters.search}%,description.ilike.%${filters.search}%,spotlight_label.ilike.%${filters.search}%`);
+          const safeSearch = filters.search.replace(/[,()\\]/g, ' ').replace(/\s+/g, ' ').trim();
+          if (safeSearch) {
+            query = query.or(
+              `name.ilike.%${safeSearch}%,description.ilike.%${safeSearch}%,spotlight_label.ilike.%${safeSearch}%`
+            );
+          }
         }
 
         if (filters.verifiedOnly) {
@@ -167,7 +172,7 @@ export const DiscoverService = {
         .from('contribution_groups')
         .select('current_amount, target_amount, status')
         .eq('privacy', 'public')
-        .eq('archived', false);
+        .not('archived', 'is', true);
 
       if (error) throw error;
 
@@ -207,7 +212,7 @@ export const DiscoverService = {
         .from('contribution_groups')
         .select('*')
         .eq('privacy', 'public')
-        .eq('archived', false)
+        .not('archived', 'is', true)
         .gte('updated_at', sevenDaysAgo.toISOString())
         .order('updated_at', { ascending: false })
         .limit(limit);
@@ -229,7 +234,7 @@ export const DiscoverService = {
         .from('contribution_groups')
         .select('*')
         .eq('privacy', 'public')
-        .eq('archived', false)
+        .not('archived', 'is', true)
         .eq('status', 'active')
         .order('current_amount', { ascending: false })
         .limit(limit);
@@ -251,7 +256,7 @@ export const DiscoverService = {
         .from('contribution_groups')
         .select('category')
         .eq('privacy', 'public')
-        .eq('archived', false);
+        .not('archived', 'is', true);
 
       if (error) throw error;
 

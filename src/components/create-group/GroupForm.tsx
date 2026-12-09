@@ -23,6 +23,7 @@ import {
 import { GROUP_COVER_MAX_INPUT_BYTES, uploadPreparedGroupCover } from "@/services/supabase/groupImageService";
 import { primeGroupCoverCache } from "@/hooks/useGroupCoverUrl";
 import { normalizeGroupName } from "@/lib/groupName";
+import { normalizeGroupDescription } from "@/lib/groupDescription";
 import { createGroupVirtualAccount, groupBankSupportLink } from "@/services/flutterwave/virtualAccounts";
 import {
   AlertDialog,
@@ -319,7 +320,7 @@ function AccountGroupForm({ owner }: { owner: string }) {
           authorization: { expectedFee, requestId: crypto.randomUUID() },
           group: {
             name: normalizeGroupName(formData.name),
-            description: formData.description.trim(),
+            description: normalizeGroupDescription(formData.description),
             target_amount: Number(formData.targetAmount),
             category: formData.category,
             frequency: formData.frequency,
@@ -382,6 +383,13 @@ function AccountGroupForm({ owner }: { owner: string }) {
 
   const submit = async () => {
     if (!user || submitPending.current || isCompressingCover) return;
+
+    const detailsError = getDetailsError(formData);
+    if (detailsError) {
+      moveToStep("goal");
+      toast.error(detailsError.message);
+      return;
+    }
 
     submitPending.current = true;
     setCheckingFee(true);

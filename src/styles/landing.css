@@ -109,7 +109,7 @@
   top: 0;
   left: 0;
   right: 0;
-  z-index: 60;
+  z-index: 40;
   padding-top: env(safe-area-inset-top);
   background: rgba(246, 247, 249, 0.82);
   -webkit-backdrop-filter: blur(12px) saturate(140%);

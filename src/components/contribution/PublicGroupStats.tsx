@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Building2, Calendar, Check, Copy, ShieldCheck, Target, TrendingUp, Users } from "lucide-react";
+import { Building2, Calendar, Check, Copy, Info, ShieldCheck, Target, TrendingUp, Users } from "lucide-react";
 import { toast } from "sonner";
 import { useShareGroupContributors } from "@/hooks/useShareGroupContributors";
 
@@ -158,8 +158,8 @@ export function PublicGroupStats({
 
       {/* Direct Bank Transfer Card (Guests can contribute directly from any bank app) */}
       {showBankDetails && accountNumber && (
-        <div className="rounded-2xl border border-[#e3ece7] bg-white p-4">
-          <div className="flex items-center justify-between gap-3">
+        <div className="overflow-hidden rounded-2xl border border-[#e3ece7] bg-white">
+          <div className="flex items-center justify-between gap-3 p-4">
             <div className="min-w-0">
               <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#059669]">
                 <Building2 className="h-3.5 w-3.5" />
@@ -180,6 +180,32 @@ export function PublicGroupStats({
               {copiedAccount ? <Check className="h-3.5 w-3.5 text-[#059669]" /> : <Copy className="h-3.5 w-3.5" />}
               {copiedAccount ? "Copied" : "Copy"}
             </button>
+          </div>
+
+          <div
+            role="note"
+            className="flex items-start gap-2.5 border-t border-[#f3dfc1] bg-[#fffaf0] px-4 py-3 text-xs leading-relaxed text-[#43280a]"
+          >
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#b45309]" aria-hidden="true" />
+            <p>
+              <strong className="font-extrabold text-[#1f1305]">
+                You can contribute without joining.
+              </strong>{" "}
+              {enableVotingRights !== false ? (
+                <>
+                  Transfer straight to this bank account from any bank app —{" "}
+                  <strong className="font-extrabold text-[#92400e]">
+                    but you can’t vote on payouts if you contribute outside the app.
+                  </strong>{" "}
+                  Join and contribute inside CollectiPay to get voting rights.
+                </>
+              ) : (
+                <>
+                  Send directly to this bank account from any Nigerian bank app — no CollectiPay
+                  account required.
+                </>
+              )}
+            </p>
           </div>
         </div>
       )}

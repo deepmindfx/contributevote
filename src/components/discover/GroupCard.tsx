@@ -31,7 +31,8 @@ export default function GroupCard({ group, lightSurface = false }: GroupCardProp
   const progress =
     targetAmount > 0 ? Math.min(100, Math.max(0, (currentAmount / targetAmount) * 100)) : 0;
 
-  const contributorCount = Array.isArray(group.contributors)
+  const hasContributorCount = Array.isArray(group.contributors);
+  const contributorCount = hasContributorCount
     ? group.contributors[0]?.count ?? group.contributors.length
     : 0;
   const isFunded = progress >= 100;
@@ -54,6 +55,8 @@ export default function GroupCard({ group, lightSurface = false }: GroupCardProp
       return;
     }
     let active = true;
+    setIsMember(false);
+    setLoading(true);
     const checkMembership = async () => {
       try {
         const { data } = await supabase
@@ -76,7 +79,11 @@ export default function GroupCard({ group, lightSurface = false }: GroupCardProp
   }, [authLoading, user?.id, group.id, group.creator_id]);
 
   const handlePrimaryAction = () => {
-    navigate(isMember ? `/groups/${group.id}` : GroupJoinService.getJoinPath(group.id, group.share_slug));
+    navigate(
+      !loading && isMember
+        ? `/groups/${group.id}`
+        : GroupJoinService.getJoinPath(group.id, group.share_slug)
+    );
   };
 
   if (lightSurface) {
@@ -204,10 +211,12 @@ export default function GroupCard({ group, lightSurface = false }: GroupCardProp
 
           <div className="flex items-center justify-between pt-1 text-xs text-[#64717d]">
             <div className="flex items-center gap-3">
-              <span className="inline-flex items-center gap-1 font-semibold text-[#334155]">
-                <Users className="h-3.5 w-3.5 text-[#64717d]" />
-                {contributorCount}
-              </span>
+              {hasContributorCount && (
+                <span className="inline-flex items-center gap-1 font-semibold text-[#334155]">
+                  <Users className="h-3.5 w-3.5 text-[#64717d]" />
+                  {contributorCount}
+                </span>
+              )}
               <span className="inline-flex items-center gap-1 capitalize">
                 <Calendar className="h-3.5 w-3.5" />
                 {group.frequency || "Flexible"}
@@ -372,10 +381,12 @@ export default function GroupCard({ group, lightSurface = false }: GroupCardProp
 
         <div className="flex items-center justify-between border-t pt-3.5 text-xs text-muted-foreground">
           <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1 font-medium">
-              <Users className="h-3.5 w-3.5" />
-              {contributorCount}
-            </span>
+            {hasContributorCount && (
+              <span className="inline-flex items-center gap-1 font-medium">
+                <Users className="h-3.5 w-3.5" />
+                {contributorCount}
+              </span>
+            )}
             <span className="inline-flex items-center gap-1 capitalize">
               <Calendar className="h-3.5 w-3.5" />
               {group.frequency || "Flexible"}

@@ -5,25 +5,27 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  Info,
   ShieldCheck,
   Sparkles,
   Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
-import { GroupCoverImage } from "@/components/contribution/GroupCover";
+import { GroupCover } from "@/components/contribution/GroupCover";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { useSupabaseUser } from "@/contexts/SupabaseUserContext";
 import { useSupabaseContribution } from "@/contexts/SupabaseContributionContext";
-import { supabase } from "@/integrations/supabase/client";
 import { WalletContributionService } from "@/services/supabase/walletContributionService";
 import Header from "@/components/layout/Header";
 import { LandingHeader } from "@/components/landing/LandingHeader";
 import BrandLoader from "@/components/ui/BrandLoader";
 import AccountNumberDisplay from "@/components/contributions/AccountNumberDisplay";
+import { GroupJoinService } from "@/services/supabase/groupJoinService";
 import { GroupRules } from "@/components/contribution/GroupRules";
+import { ExpandableDescription } from "@/components/contribution/ExpandableDescription";
 import { PublicGroupStats } from "@/components/contribution/PublicGroupStats";
 import { ShareGroupButton } from "@/components/contribution/ShareGroupButton";
 import { useGroupCoverState } from "@/hooks/useGroupCoverUrl";
@@ -59,6 +61,9 @@ const ContributeSharePage = () => {
     let active = true;
     setFetching(true);
     setContribution(null);
+    setAmount(0);
+    setIsAnonymous(undefined);
+    setPinDialogOpen(false);
 
     const loadSharedGroup = async () => {
       if (!id) {
@@ -67,17 +72,9 @@ const ContributeSharePage = () => {
       }
 
       try {
-        const { data, error } = await supabase
-          .from("contribution_groups")
-          .select("*")
-          .eq("id", id)
-          .eq("privacy", "public")
-          .eq("status", "active")
-          .or("archived.is.null,archived.eq.false")
-          .maybeSingle();
-
+        const data = await GroupJoinService.getPublicGroupInfo(id);
         if (!active) return;
-        if (!error && data && !data.archived) {
+        if (data) {
           setContribution(data);
           setAmount(data.contribution_amount ? Number(data.contribution_amount) : 0);
         }
@@ -219,6 +216,20 @@ const ContributeSharePage = () => {
   const progress = targetAmount > 0 ? Math.min((currentAmount / targetAmount) * 100, 100) : 0;
   const minContribution = Number(contribution.contribution_amount || 0);
   const description = contribution.description || "";
+  const accountNumber = [
+    contribution.account_number,
+    contribution.account_details?.accountNumber,
+    contribution.account_details?.account_number,
+  ].find((value): value is string => typeof value === "string" && /^\d{10}$/.test(value));
+  const bankName =
+    contribution.bank_name ||
+    contribution.account_details?.bank_name ||
+    contribution.account_details?.bankName;
+  const accountName =
+    contribution.account_name ||
+    contribution.account_details?.accountName ||
+    contribution.account_details?.account_name ||
+    contribution.name;
 
   return (
     <div className="cb-public-light min-h-dvh">
@@ -261,13 +272,9 @@ const ContributeSharePage = () => {
                 currentAmount={currentAmount}
                 coverUrl={shareCoverUrl}
                 coverLoading={shareCoverLoading}
-                accountNumber={contribution.account_number}
-                bankName={
-                  contribution.bank_name ||
-                  contribution.account_details?.bank_name ||
-                  contribution.bank_details?.bankName
-                }
-                accountName={contribution.account_name || contribution.name}
+                accountNumber={accountNumber}
+                bankName={bankName}
+                accountName={accountName}
                 triggerClassName="h-9 border-[#dce6e1] bg-white px-3.5 text-xs font-bold text-[#0f1729] shadow-sm hover:bg-[#edf3f0]"
                 triggerLabel="Share group"
               />
@@ -295,13 +302,11 @@ const ContributeSharePage = () => {
         <div className="mx-auto max-w-xl px-4 pb-16 sm:px-6">
           <div className="cb-light-surface-card overflow-hidden">
             {contribution.cover_image_url && (
-              <div className="aspect-[16/9] w-full overflow-hidden bg-[#e8efec]">
-                <GroupCoverImage
-                  reference={contribution.cover_image_url}
-                  alt={contribution.name}
-                  className="h-full w-full object-cover"
-                />
-              </div>
+              <GroupCover
+                url={contribution.cover_image_url}
+                name={contribution.name}
+                category={contribution.category}
+              />
             )}
 
             <div className="space-y-5 p-5 sm:p-7">
@@ -318,9 +323,13 @@ const ContributeSharePage = () => {
                       {contribution.name}
                     </h2>
                     {description && (
-                      <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-[#64717d]">
-                        {description}
-                      </p>
+                      <ExpandableDescription
+                        text={description}
+                        maxChars={130}
+                        maxLines={2}
+                        className="mt-0.5 text-xs leading-relaxed text-[#64717d]"
+                        buttonClassName="text-[#06694d]"
+                      />
                     )}
                   </div>
                 </div>
@@ -364,7 +373,7 @@ const ContributeSharePage = () => {
                 </div>
               </div>
 
-              <GroupRules group={contribution} />
+              <GroupRules group={contribution} showDescription={false} />
 
               <PublicGroupStats
                 groupId={contribution.id}
@@ -378,15 +387,42 @@ const ContributeSharePage = () => {
                 showBankDetails={false}
               />
 
-              {contribution.account_number && (
-                <div className="rounded-2xl bg-[#f5f8f6] p-4">
-                  <AccountNumberDisplay
-                    accountNumber={contribution.account_number}
-                    accountName={contribution.account_name || contribution.name}
-                  />
-                  <p className="mt-2 text-xs text-[#64717d]">
-                    You can also transfer directly from any Nigerian bank app ({contribution.bank_name || contribution.account_details?.bank_name || "Dedicated Virtual Account"}).
-                  </p>
+              {accountNumber && (
+                <div className="overflow-hidden rounded-2xl border border-[#e3ece7] bg-[#f5f8f6]">
+                  <div className="p-4">
+                    <AccountNumberDisplay
+                      accountNumber={accountNumber}
+                      accountName={accountName}
+                    />
+                    <p className="mt-2 text-xs text-[#64717d]">
+                      Transfer directly from any Nigerian bank app ({bankName || "Dedicated Virtual Account"}).
+                    </p>
+                  </div>
+                  <div
+                    role="note"
+                    className="flex items-start gap-2.5 border-t border-[#f3dfc1] bg-[#fffaf0] px-4 py-3 text-xs leading-relaxed text-[#43280a]"
+                  >
+                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#b45309]" aria-hidden="true" />
+                    <p>
+                      <strong className="font-extrabold text-[#1f1305]">
+                        You can contribute without joining.
+                      </strong>{" "}
+                      {contribution.enable_voting_rights !== false ? (
+                        <>
+                          Transfer straight to this bank account from any bank app —{" "}
+                          <strong className="font-extrabold text-[#92400e]">
+                            but you can’t vote on payouts if you contribute outside the app.
+                          </strong>{" "}
+                          Join and contribute inside CollectiPay to get voting rights.
+                        </>
+                      ) : (
+                        <>
+                          Send directly to this bank account from any Nigerian bank app — no
+                          CollectiPay account required.
+                        </>
+                      )}
+                    </p>
+                  </div>
                 </div>
               )}
 

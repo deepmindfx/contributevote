@@ -1,3 +1,5 @@
+import { splitGraphemes } from "@/lib/groupDescription";
+
 export const COLLECTIPAY_SHARE_HOST = "collectipay.com.ng";
 
 export const sharePalettes = {
@@ -101,8 +103,8 @@ export async function renderGroupShareImage(artwork: GroupShareArtwork) {
   const truncateText = (value: string, size: number, weight: number, maxWidth: number, forceEllipsis = false) => {
     ctx.font = font(size, weight);
     if (!forceEllipsis && ctx.measureText(value).width <= maxWidth) return value;
-    // Slice by Unicode code points so emojis/surrogate pairs are never split in half.
-    const chars = Array.from(value);
+    // Slice by grapheme clusters so multi-codepoint emojis (e.g. 👨‍👩‍👧‍👦, 🇳🇬) are never split in half.
+    const chars = splitGraphemes(value);
     if (forceEllipsis && ctx.measureText(`${value.trimEnd()}…`).width <= maxWidth) {
       return `${trimDanglingMarks(chars).join("")}…`;
     }
@@ -124,7 +126,7 @@ export async function renderGroupShareImage(artwork: GroupShareArtwork) {
       }
       if (line) output.push(line);
       line = "";
-      for (const character of word) {
+      for (const character of splitGraphemes(word)) {
         if (line && ctx.measureText(line + character).width > width) {
           output.push(line);
           line = "";
@@ -167,7 +169,7 @@ export async function renderGroupShareImage(artwork: GroupShareArtwork) {
 
   const nameSize = artwork.kind === "bank" || isStory ? 37 : 30;
   const trimmedName = artwork.name.trim();
-  const nameChars = Array.from(trimmedName);
+  const nameChars = splitGraphemes(trimmedName);
   const name = nameChars.length > 180 ? `${trimDanglingMarks(nameChars.slice(0, 179)).join("")}…` : trimmedName;
   const nameLines = lines(name, nameSize, 770);
   const lineLimit = isStory ? 3 : 2;
@@ -336,8 +338,16 @@ export async function renderGroupShareImage(artwork: GroupShareArtwork) {
 
     if (overflowContributors.length > 0) {
       const overflowTotal = overflowContributors.reduce((sum, item) => sum + item.amount, 0);
-      const overflowLabel = `+${overflowContributors.length} more contributor${overflowContributors.length === 1 ? "" : "s"}`;
       const overflowAmount = nairaCompact.format(overflowTotal);
+      ctx.font = font(13, 700);
+      const overflowAmountWidth = ctx.measureText(overflowAmount).width;
+      const maxOverflowLabelWidth = Math.max(80, panelW - padX * 2 - overflowAmountWidth - 14);
+      const overflowLabel = truncateText(
+        `+${overflowContributors.length} more contributor${overflowContributors.length === 1 ? "" : "s"}`,
+        12.5,
+        600,
+        maxOverflowLabelWidth
+      );
       text(overflowLabel, panelX + padX, rowY + 21, 12.5, 600, palette.muted);
       ctx.textAlign = "right";
       text(overflowAmount, panelX + panelW - padX, rowY + 21, 13, 700, palette.muted);

@@ -62,7 +62,14 @@ async function resolveProtectedCover(key: string, reference: string): Promise<st
       // Use a data: URL instead of a blob: object URL so covers render cleanly under strict
       // CSP image policies and never suffer from URL.revokeObjectURL race conditions.
       const dataUrl = await readFileAsDataUrl(data);
-      setCachedCover(key, dataUrl);
+      // Do not re-populate a previous user's private cover after sign-out or account switch.
+      if (
+        lastActiveUserScope === null ||
+        key.startsWith(`${lastActiveUserScope}:`) ||
+        key.startsWith("guest:")
+      ) {
+        setCachedCover(key, dataUrl);
+      }
       return dataUrl;
     })
     .catch(() => undefined)

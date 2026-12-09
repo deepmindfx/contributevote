@@ -39,6 +39,15 @@ import {
   toBankAccountGroupName,
   visibleGroupNameLength,
 } from "@/lib/groupName";
+import {
+  cleanGroupDescriptionInput,
+  getGroupDescriptionError,
+  getLiveGroupDescriptionHint,
+  GROUP_DESCRIPTION_MAX_LENGTH,
+  GROUP_DESCRIPTION_MAX_LINES,
+  GROUP_DESCRIPTION_SOFT_INPUT_CAP,
+  visibleDescriptionLength,
+} from "@/lib/groupDescription";
 import { cn } from "@/lib/utils";
 
 export type GroupDetails = {
@@ -119,6 +128,10 @@ export function getDetailsError(data: GroupDetails) {
   if (data.startDate && data.endDate && data.endDate < data.startDate) {
     return { field: "group-end", message: "Choose an end date on or after the start date." };
   }
+  const descriptionError = getGroupDescriptionError(data.description);
+  if (descriptionError) {
+    return { field: "group-description", message: descriptionError };
+  }
   return null;
 }
 
@@ -176,7 +189,14 @@ export default function DetailsStep({
       onContinue();
       return;
     }
-    if (nextError.field === "group-end" && advanced.current) advanced.current.open = true;
+    if (
+      (nextError.field === "group-end" ||
+        nextError.field === "group-amount" ||
+        nextError.field === "group-description") &&
+      advanced.current
+    ) {
+      advanced.current.open = true;
+    }
     const field = event.currentTarget.elements.namedItem(nextError.field);
     if (field instanceof HTMLElement) field.focus();
   };
@@ -312,7 +332,7 @@ export default function DetailsStep({
                     name="group-name"
                     placeholder="e.g. Umar Sani Wedding Fund"
                     required
-                    maxLength={GROUP_NAME_SOFT_INPUT_CAP}
+                    maxLength={GROUP_NAME_SOFT_INPUT_CAP * 2}
                     value={formData.name}
                     onChange={(event) => handleChange("name", cleanGroupNameInput(event.target.value))}
                     className={cn(
@@ -630,18 +650,64 @@ export default function DetailsStep({
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="group-description" className="text-sm font-semibold">
-                  Description or house rules{" "}
-                  <span className="font-normal text-muted-foreground">· Optional</span>
-                </Label>
-                <Textarea
-                  id="group-description"
-                  rows={3}
-                  placeholder="Share contribution expectations, payout goals, or deadlines for members..."
-                  className="rounded-xl text-base md:text-sm"
-                  value={formData.description}
-                  onChange={(event) => handleChange("description", event.target.value)}
-                />
+                {(() => {
+                  const descLen = visibleDescriptionLength(formData.description);
+                  const liveDescHint = getLiveGroupDescriptionHint(formData.description);
+                  const isOverDescLimit = descLen > GROUP_DESCRIPTION_MAX_LENGTH;
+                  return (
+                    <>
+                      <div className="flex items-center justify-between gap-2">
+                        <Label htmlFor="group-description" className="text-sm font-semibold">
+                          Description or house rules{" "}
+                          <span className="font-normal text-muted-foreground">· Optional</span>
+                        </Label>
+                        <span
+                          className={cn(
+                            "text-xs font-semibold tabular-nums",
+                            isOverDescLimit
+                              ? "text-destructive"
+                              : descLen >= GROUP_DESCRIPTION_MAX_LENGTH - 50
+                                ? "text-amber-600 dark:text-amber-400"
+                                : "text-muted-foreground"
+                          )}
+                        >
+                          {descLen}/{GROUP_DESCRIPTION_MAX_LENGTH}
+                        </span>
+                      </div>
+                      <Textarea
+                        id="group-description"
+                        name="group-description"
+                        rows={4}
+                        maxLength={GROUP_DESCRIPTION_SOFT_INPUT_CAP * 2}
+                        placeholder="Share contribution expectations, payout goals, or deadlines for members..."
+                        className={cn(
+                          "rounded-xl text-base md:text-sm",
+                          (isOverDescLimit || liveDescHint) &&
+                            "border-amber-500/70 focus-visible:ring-amber-500/40"
+                        )}
+                        value={formData.description}
+                        onChange={(event) =>
+                          handleChange("description", cleanGroupDescriptionInput(event.target.value))
+                        }
+                        {...fieldError("group-description")}
+                      />
+                      <p className="text-[11px] text-muted-foreground">
+                        Up to {GROUP_DESCRIPTION_MAX_LENGTH} characters (max {GROUP_DESCRIPTION_MAX_LINES} lines) · Plain text, numbers, basic punctuation &amp; emojis allowed — no website links or HTML tags.
+                      </p>
+                      {liveDescHint && error?.field !== "group-description" && (
+                        <p
+                          role="status"
+                          className={cn(
+                            "text-xs font-medium",
+                            isOverDescLimit ? "text-destructive" : "text-amber-600 dark:text-amber-400"
+                          )}
+                        >
+                          {liveDescHint}
+                        </p>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             </div>
           </details>
