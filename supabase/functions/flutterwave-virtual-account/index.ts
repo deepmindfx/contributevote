@@ -126,7 +126,42 @@ Deno.serve(async (req: Request) => {
       txRef = `GROUP_${groupId}_VA`;
       narration = `Virtual account for ${sanitizeAccountLabel(group.name)}`;
     } else if (isAccountNumber(primary?.accountNumber)) {
-      return json({ success: true, account: existing, bonusAmount: 0, data: {
+      const requestedBvn = typeof body.bvn === 'string' ? body.bvn.replace(/\D/g, '').trim() : '';
+      if (requestedBvn) {
+        if (!/^\d{11}$/.test(requestedBvn)) {
+          return json({ success: false, error: 'Enter a valid 11-digit BVN.' }, 400);
+        }
+        if (profile.bvn && profile.bvn !== requestedBvn) {
+          return json({ success: false, error: 'A different BVN is already linked to this account.' }, 400);
+        }
+        if (!profile.bvn) {
+          const { data: existingBvnOwner } = await supabaseAdmin
+            .from('profiles')
+            .select('id')
+            .eq('bvn', requestedBvn)
+            .neq('id', user.id)
+            .maybeSingle();
+          if (existingBvnOwner) {
+            return json({ success: false, error: 'This BVN is already associated with another CollectiPay account.' }, 409);
+          }
+          const nextPrefs = {
+            ...(profile.preferences && typeof profile.preferences === 'object' ? profile.preferences : {}),
+            bvnVerifiedAt: new Date().toISOString(),
+          };
+          const { error: legacyBvnError } = await supabaseAdmin
+            .from('profiles')
+            .update({ bvn: requestedBvn, preferences: nextPrefs })
+            .eq('id', user.id)
+            .is('bvn', null);
+          if (legacyBvnError) {
+            const msg = legacyBvnError.code === '23505'
+              ? 'This BVN is already associated with another CollectiPay account.'
+              : 'Could not verify your BVN right now. Please try again.';
+            return json({ success: false, error: msg }, legacyBvnError.code === '23505' ? 409 : 500);
+          }
+        }
+      }
+      return json({ success: true, account: existing, bonusAmount: 0, bvn_last4: (profile.bvn || requestedBvn).slice(-4) || undefined, data: {
         account_number: primary.accountNumber, bank_name: primary.bankName,
         flw_ref: existing.flwRef, order_ref: existing.orderRef, account_reference: existing.accountReference,
       } });
@@ -135,11 +170,15 @@ Deno.serve(async (req: Request) => {
     const config = await getFlutterwaveConfig({ supabaseAdmin });
     if (!config.secretKey) return json({ success: false, error: 'Bank account setup is temporarily unavailable.' }, 503);
 
-    let bvn = (forGroup ? String(profile.bvn || '') : typeof body.bvn === 'string' ? body.bvn : '').trim();
+    const bodyBvn = typeof body.bvn === 'string' ? body.bvn.replace(/\D/g, '').trim() : '';
+    let bvn = (forGroup ? (String(profile.bvn || '').trim() || bodyBvn) : bodyBvn).trim();
     let verificationId: string | undefined;
     const resuming = !forGroup && typeof body.verificationId === 'string';
     if (!resuming && !/^\d{11}$/.test(bvn)) {
-      return json({ success: false, error: forGroup ? 'Save your BVN before setting up the group account.' : 'Enter a valid 11-digit BVN.' }, 400);
+      return json({ success: false, error: 'Enter a valid 11-digit BVN.' }, 400);
+    }
+    if (forGroup && profile.bvn && bodyBvn && profile.bvn !== bodyBvn) {
+      return json({ success: false, error: 'A different BVN is already linked to this account.' }, 400);
     }
     if (resuming) {
       if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.verificationId)) {
@@ -159,30 +198,45 @@ Deno.serve(async (req: Request) => {
     }
     const cleanBvn = bvn.trim();
     if (!/^\d{11}$/.test(cleanBvn)) {
-      return json({ success: false, error: forGroup ? 'Save your BVN before setting up the group account.' : 'Enter a valid 11-digit BVN.' }, 400);
+      return json({ success: false, error: 'Enter a valid 11-digit BVN.' }, 400);
     }
-    if (!forGroup) {
-      if (profile.bvn && profile.bvn !== cleanBvn) {
-        return json({ success: false, error: 'A different BVN is already linked to this account.' }, 400);
-      }
-      if (!profile.bvn) {
-        const { data: existingBvnOwner } = await supabaseAdmin
-          .from('profiles')
-          .select('id')
-          .eq('bvn', cleanBvn)
-          .neq('id', user.id)
-          .maybeSingle();
-        if (existingBvnOwner) {
-          return json({ success: false, error: 'This BVN is already associated with another CollectiPay account.' }, 409);
-        }
+    if (profile.bvn && profile.bvn !== cleanBvn) {
+      return json({ success: false, error: 'A different BVN is already linked to this account.' }, 400);
+    }
+    if (!profile.bvn) {
+      const { data: existingBvnOwner } = await supabaseAdmin
+        .from('profiles')
+        .select('id')
+        .eq('bvn', cleanBvn)
+        .neq('id', user.id)
+        .maybeSingle();
+      if (existingBvnOwner) {
+        return json({ success: false, error: 'This BVN is already associated with another CollectiPay account.' }, 409);
       }
     }
+
+    const persistConfirmedBvnIfUnset = async () => {
+      if (profile.bvn) return;
+      const nextPrefs = {
+        ...(profile.preferences && typeof profile.preferences === 'object' ? profile.preferences : {}),
+        bvnVerifiedAt: new Date().toISOString(),
+      };
+      const { error: bvnSaveError } = await supabaseAdmin
+        .from('profiles')
+        .update({ bvn: cleanBvn, preferences: nextPrefs })
+        .eq('id', user.id)
+        .is('bvn', null);
+      if (bvnSaveError) {
+        console.warn('Could not persist confirmed BVN after group VA creation', { code: bvnSaveError.code });
+      }
+    };
 
     const linkGroupAccount = async (groupId: string, account: Record<string, unknown>) => {
       const { data, error } = await supabaseAdmin.rpc('service_save_group_bank_account', {
         p_user_id: user.id, p_group_id: groupId, p_account: account,
       });
       if (error || !data) return json({ success: false, error: 'Couldn’t link the confirmed group bank account. Retry setup.' }, 503);
+      await persistConfirmedBvnIfUnset();
       return json({ success: true, data });
     };
     const rememberProviderAccount = async (groupId: string, account: Record<string, unknown>, attemptId?: string) => {

@@ -196,22 +196,12 @@ export default function GroupDetail() {
         return;
       }
 
-      if (!/^\d{11}$/.test(userBvn || "")) {
-        const { data: bvnRes, error: bvnErr } = await (supabase as any).rpc('save_user_bvn', {
-          p_bvn: cleanBvn,
-        });
-        if (bvnErr || !bvnRes?.success) {
-          toast.error(bvnRes?.error || bvnErr?.message || 'BVN verification failed');
-          return;
-        }
-        void refreshCurrentUser();
-      }
-
-      const accountData = await createGroupVirtualAccount(group.id);
+      const accountData = await createGroupVirtualAccount(group.id, cleanBvn);
 
       if (accountData.success && accountData.responseBody) {
         toast.success('Bank account created successfully.');
         setShowBvnDialog(false);
+        void refreshCurrentUser();
         updateCachedGroup({
           account_number: accountData.responseBody.account_number,
           account_name: accountData.responseBody.account_name || toBankAccountGroupName(group.name),

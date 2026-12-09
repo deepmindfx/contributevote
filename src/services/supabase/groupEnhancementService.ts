@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { EdgeFunctionService } from '@/services/supabase/edgeFunctionService';
 
 // Category definitions (visual icons rendered via CategoryIcon component)
 export const CATEGORIES = [
@@ -25,15 +26,27 @@ export const CATEGORIES = [
 
 export type CategoryValue = typeof CATEGORIES[number]['value'];
 
-// Verify & save user BVN for mandatory AML/KYC group creation gate
+// Verify & save user BVN via Flutterwave virtual account verification (never unverified client RPC)
 export async function saveUserBvn(
   bvn: string
 ): Promise<{ success: boolean; bvn_last4?: string; message?: string; error?: string; code?: string }> {
-  const { data, error } = await (supabase as any).rpc('save_user_bvn', {
-    p_bvn: bvn.replace(/\D/g, '').slice(0, 11),
-  });
-  if (error) throw error;
-  return data;
+  const clean = bvn.replace(/\D/g, '').slice(0, 11);
+  if (clean.length !== 11) {
+    return { success: false, error: 'Please enter a valid 11-digit BVN.' };
+  }
+  const result = await EdgeFunctionService.createVirtualAccount({ bvn: clean });
+  if (!result?.success) {
+    return {
+      success: false,
+      error: result?.error || 'Could not verify your BVN with our bank partner. Please check the number and try again.',
+      code: result?.code,
+    };
+  }
+  return {
+    success: true,
+    bvn_last4: result.bvn_last4 || clean.slice(-4),
+    message: 'BVN verified successfully.',
+  };
 }
 
 // Check if user can create group for free or needs to pay

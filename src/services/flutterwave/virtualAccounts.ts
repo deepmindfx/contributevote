@@ -79,9 +79,14 @@ export const verifyTransaction = async (
 /**
  * Create a virtual account for a contribution group via Supabase Edge Function
  */
-export const createGroupVirtualAccount = async (groupId: string) => {
+export const createGroupVirtualAccount = async (groupId: string, bvn?: string) => {
   try {
-    const result = await EdgeFunctionService.createVirtualAccount({ purpose: 'group', groupId });
+    const cleanBvn = typeof bvn === 'string' ? bvn.replace(/\D/g, '').slice(0, 11) : undefined;
+    const result = await EdgeFunctionService.createVirtualAccount({
+      purpose: 'group',
+      groupId,
+      ...(cleanBvn && cleanBvn.length === 11 ? { bvn: cleanBvn } : {}),
+    });
 
     if (!result?.success || typeof result.data?.account_number !== 'string' || !/^\d{10}$/.test(result.data.account_number)) {
       return {
