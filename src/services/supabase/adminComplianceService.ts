@@ -113,6 +113,17 @@ export interface PaymentGatewaySettings {
   updated_at: string | null;
 }
 
+export interface AiAssistantSettings {
+  provider: string;
+  enabled: boolean;
+  has_api_key: boolean;
+  api_key_masked: string | null;
+  gemini_model: string;
+  hourly_limit_per_user: number;
+  allow_cover_photo_analysis: boolean;
+  updated_at: string | null;
+}
+
 export const SPOTLIGHT_LABEL_PRESETS = [
   "Most Needed",
   "Urgent Cause",
@@ -459,6 +470,93 @@ export const AdminComplianceService = {
         success: false,
         latencyMs: Math.round(performance.now() - started),
         error: err?.message || "Connection test failed",
+      };
+    }
+  },
+
+  async getAiSettings(): Promise<{
+    success: boolean;
+    data?: AiAssistantSettings;
+    error?: string;
+  }> {
+    const { data, error } = await (supabase as any).rpc("admin_get_ai_settings");
+    if (error) throw error;
+    return data;
+  },
+
+  async saveAiSettings(payload: {
+    enabled?: boolean;
+    apiKey?: string;
+    clearApiKey?: boolean;
+    model?: string;
+    hourlyLimit?: number;
+    allowCoverPhoto?: boolean;
+  }): Promise<{
+    success: boolean;
+    data?: AiAssistantSettings;
+    error?: string;
+  }> {
+    const { data, error } = await (supabase as any).rpc("admin_save_ai_settings", {
+      p_enabled: typeof payload.enabled === "boolean" ? payload.enabled : null,
+      p_api_key: payload.apiKey?.trim() ? payload.apiKey.trim() : null,
+      p_clear_api_key: Boolean(payload.clearApiKey),
+      p_model: payload.model?.trim() ? payload.model.trim() : null,
+      p_hourly_limit: typeof payload.hourlyLimit === "number" ? payload.hourlyLimit : null,
+      p_allow_cover_photo:
+        typeof payload.allowCoverPhoto === "boolean" ? payload.allowCoverPhoto : null,
+    });
+    if (error) throw error;
+    return data;
+  },
+
+  async testAiConnection(): Promise<{
+    success: boolean;
+    model?: string;
+    source?: string;
+    latencyMs: number;
+    error?: string;
+  }> {
+    const started = performance.now();
+    try {
+      const { data, error } = await supabase.functions.invoke("ai-group-copy", {
+        body: { action: "test" },
+      });
+      const latencyMs = Math.round(performance.now() - started);
+      if (error) {
+        let message = "Gemini connection test failed";
+        try {
+          const ctx = (error as { context?: unknown }).context;
+          if (ctx instanceof Response) {
+            const parsed = await ctx.json().catch(() => null);
+            if (typeof parsed?.error === "string" && parsed.error.trim()) {
+              message = parsed.error.trim();
+            }
+          }
+        } catch {
+          // ignore
+        }
+        return { success: false, latencyMs, error: message };
+      }
+      if (!data?.success) {
+        return {
+          success: false,
+          model: data?.model,
+          source: data?.source,
+          latencyMs: typeof data?.latencyMs === "number" ? data.latencyMs : latencyMs,
+          error: data?.error || "Gemini rejected the configured API key",
+        };
+      }
+      return {
+        success: true,
+        model: data.model,
+        source: data.source,
+        latencyMs: typeof data.latencyMs === "number" ? data.latencyMs : latencyMs,
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        latencyMs: Math.round(performance.now() - started),
+        error: err?.message || "Gemini connection test failed",
       };
     }
   },

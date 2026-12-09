@@ -61,6 +61,7 @@ import {
   WalletAdjustDialog,
 } from "@/components/admin/AdminActionDialogs";
 import { AdminPaymentSettings } from "@/components/admin/AdminPaymentSettings";
+import { AdminAiSettings } from "@/components/admin/AdminAiSettings";
 import { AdminPayoutHealth } from "@/components/admin/AdminPayoutHealth";
 import { AdminFailedTransferReviews } from "@/components/admin/AdminFailedTransferReviews";
 import { AdminPaymentReviews } from "@/components/admin/AdminPaymentReviews";
@@ -1716,6 +1717,7 @@ const AdminDashboard = () => {
                 <AdminPaymentReviews />
                 <AdminPaymentAlertSounds />
                 <AdminPaymentSettings onSettingsSaved={() => void loadPlatformData()} />
+                <AdminAiSettings onSettingsSaved={() => void loadPlatformData()} />
               </AdminView>
               <AdminView active={activeTab} value="failed-transfers" className="space-y-4">
                 <AdminFailedTransferReviews onOpenGateway={() => navigate(sectionHref("gateway"))} />

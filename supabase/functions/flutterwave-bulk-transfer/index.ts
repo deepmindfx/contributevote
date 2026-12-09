@@ -153,24 +153,29 @@ Deno.serve(async (req: Request) => {
           requiredWithProviderFee: requiredTotal,
           available: flwAvailable,
         });
-        await db.rpc("service_flag_failed_transfer", {
-          p_reference: `BULK_BLOCKED_${id}`,
-          p_user_id: user.id,
-          p_amount: requiredPrincipal,
-          p_fee: Number(preBatch.fee || 0),
-          p_failure_stage: "pre_debit_blocked",
-          p_provider_status: "BLOCKED_PRE_DEBIT",
-          p_provider_reason: adminReason,
-          p_user_message: userMsg,
-          p_wallet_action: "not_debited",
-          p_recipient_name: `${preBatch.recipient_count} bulk recipients`,
-          p_provider_balance_snapshot: flwAvailable,
-          p_bulk_batch_id: id,
-          p_metadata: {
-            recipient_count: preBatch.recipient_count,
-            required_with_provider_fee: requiredTotal,
-          },
-        }).catch(() => {});
+        try {
+          const { error: flagErr } = await db.rpc("service_flag_failed_transfer", {
+            p_reference: `BULK_BLOCKED_${id}`,
+            p_user_id: user.id,
+            p_amount: requiredPrincipal,
+            p_fee: Number(preBatch.fee || 0),
+            p_failure_stage: "pre_debit_blocked",
+            p_provider_status: "BLOCKED_PRE_DEBIT",
+            p_provider_reason: adminReason,
+            p_user_message: userMsg,
+            p_wallet_action: "not_debited",
+            p_recipient_name: `${preBatch.recipient_count} bulk recipients`,
+            p_provider_balance_snapshot: flwAvailable,
+            p_bulk_batch_id: id,
+            p_metadata: {
+              recipient_count: preBatch.recipient_count,
+              required_with_provider_fee: requiredTotal,
+            },
+          });
+          if (flagErr) console.warn("Could not flag pre-debit blocked bulk transfer:", flagErr.message);
+        } catch (flagEx) {
+          console.warn("Exception flagging pre-debit blocked bulk transfer:", flagEx);
+        }
         return json({ error: userMsg }, 503);
       }
     }

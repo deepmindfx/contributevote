@@ -26,6 +26,7 @@ type TargetMode = "title" | "description" | "both";
 type ToneMode = "warm" | "professional" | "faith" | "celebratory";
 
 interface AiGroupCopyRequest {
+  action?: "generate" | "test";
   target?: TargetMode;
   category?: string;
   categoryLabel?: string;
@@ -38,6 +39,56 @@ interface AiGroupCopyRequest {
   frequency?: string;
   endDate?: string;
   coverImageDataUrl?: string;
+}
+
+interface AiRuntimeSettings {
+  enabled: boolean;
+  apiKey: string;
+  model: string;
+  hourlyLimit: number;
+  allowCoverPhoto: boolean;
+  source: "database" | "env" | "none";
+}
+
+const AI_SETTINGS_CACHE_MS = 15_000;
+let cachedAiSettings: AiRuntimeSettings | null = null;
+let cachedAiSettingsAt = 0;
+
+async function getAiRuntimeSettings(
+  supabaseAdmin: any,
+  forceRefresh = false
+): Promise<AiRuntimeSettings> {
+  const now = Date.now();
+  if (!forceRefresh && cachedAiSettings && now - cachedAiSettingsAt < AI_SETTINGS_CACHE_MS) {
+    return cachedAiSettings;
+  }
+
+  const envKey = (Deno.env.get("GEMINI_API_KEY") || Deno.env.get("GOOGLE_AI_STUDIO_API_KEY") || "").trim();
+  const envModel = (Deno.env.get("GEMINI_MODEL") || "").trim();
+
+  let dbRow: any = null;
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("platform_ai_settings")
+      .select("enabled, gemini_api_key, gemini_model, hourly_limit_per_user, allow_cover_photo_analysis")
+      .eq("id", "default")
+      .maybeSingle();
+    if (!error && data) dbRow = data;
+  } catch (err) {
+    console.warn("Could not read platform_ai_settings:", err);
+  }
+
+  const dbKey = String(dbRow?.gemini_api_key || "").trim();
+  const apiKey = dbKey || envKey;
+  const source: AiRuntimeSettings["source"] = dbKey ? "database" : envKey ? "env" : "none";
+  const model = String(dbRow?.gemini_model || "").trim() || envModel || "gemini-2.5-flash-lite";
+  const hourlyLimit = Math.min(100, Math.max(1, Number(dbRow?.hourly_limit_per_user) || 20));
+  const enabled = dbRow?.enabled !== false;
+  const allowCoverPhoto = dbRow?.allow_cover_photo_analysis !== false;
+
+  cachedAiSettings = { enabled, apiKey, model, hourlyLimit, allowCoverPhoto, source };
+  cachedAiSettingsAt = now;
+  return cachedAiSettings;
 }
 
 function visibleLength(text: string): number {
@@ -272,6 +323,81 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Invalid request payload." }, 400);
     }
 
+    // Admin-only live connection check from Super Admin -> Gateway & AI Settings
+    if (body.action === "test") {
+      const startedAt = Date.now();
+      const { data: adminProfile } = await supabaseAdmin
+        .from("profiles")
+        .select("role, status")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (adminProfile?.role !== "admin" || (adminProfile?.status && adminProfile.status !== "active")) {
+        return json({ success: false, error: "Active administrator access required." }, 403);
+      }
+
+      const settings = await getAiRuntimeSettings(supabaseAdmin, true);
+      if (!settings.apiKey) {
+        return json({
+          success: false,
+          error: "No Gemini API key is configured yet. Save a Google AI Studio key first.",
+          latencyMs: Date.now() - startedAt,
+          source: settings.source,
+        });
+      }
+
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(settings.model)}:generateContent`;
+      const probe = await fetch(endpoint, {
+        method: "POST",
+        signal: AbortSignal.timeout(12_000),
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": settings.apiKey,
+        },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: "Reply with OK" }] }],
+          generationConfig: { maxOutputTokens: 8, temperature: 0 },
+        }),
+      }).catch(() => null);
+
+      const latencyMs = Date.now() - startedAt;
+      if (!probe) {
+        return json({
+          success: false,
+          error: "Could not reach Google AI Studio API (network timeout).",
+          model: settings.model,
+          source: settings.source,
+          latencyMs,
+        });
+      }
+
+      const probeJson = await probe.json().catch(() => null);
+      if (!probe.ok) {
+        const apiMsg =
+          typeof probeJson?.error?.message === "string"
+            ? probeJson.error.message.trim().slice(0, 180)
+            : `Gemini returned HTTP ${probe.status}`;
+        return json({
+          success: false,
+          error: apiMsg,
+          model: settings.model,
+          source: settings.source,
+          latencyMs,
+        });
+      }
+
+      return json({
+        success: true,
+        model: settings.model,
+        source: settings.source,
+        latencyMs,
+      });
+    }
+
+    const aiSettings = await getAiRuntimeSettings(supabaseAdmin, false);
+    if (!aiSettings.enabled) {
+      return json({ error: "AI writing assistant is currently paused by platform administrators." }, 403);
+    }
+
     const target: TargetMode =
       body.target === "title" || body.target === "description" || body.target === "both"
         ? body.target
@@ -290,24 +416,24 @@ Deno.serve(async (req: Request) => {
     const endDate = String(body.endDate || "").trim().slice(0, 20);
     const goalLabel = formatNairaShort(body.targetAmount);
     const shareLabel = formatNairaShort(body.contributionAmount);
-    const image = parseImageDataUrl(body.coverImageDataUrl);
+    const image = aiSettings.allowCoverPhoto ? parseImageDataUrl(body.coverImageDataUrl) : null;
 
-    // Enforce per-user sliding-window quota (20 requests / hour) to protect free-tier API budget
+    // Enforce per-user sliding-window quota configured in Admin Settings to protect free-tier API budget
     const { data: quota, error: quotaError } = await supabaseAdmin.rpc("service_claim_ai_copy_quota", {
       p_user_id: user.id,
-      p_limit: 20,
+      p_limit: aiSettings.hourlyLimit,
       p_window_minutes: 60,
     });
     if (quotaError) {
       console.warn("Quota check error:", quotaError.message);
     } else if (quota && quota.allowed === false) {
       return json(
-        { error: "You’ve reached the hourly AI assistant limit (20/hour). Please try again shortly." },
+        { error: `You’ve reached the hourly AI assistant limit (${aiSettings.hourlyLimit}/hour). Please try again shortly.` },
         429
       );
     }
 
-    const geminiKey = (Deno.env.get("GEMINI_API_KEY") || Deno.env.get("GOOGLE_AI_STUDIO_API_KEY") || "").trim();
+    const geminiKey = aiSettings.apiKey;
     if (!geminiKey) {
       const fallback = buildFallbackSuggestions({
         target,
@@ -370,8 +496,7 @@ Deno.serve(async (req: Request) => {
       parts.push({ inlineData: { mimeType: image.mimeType, data: image.data } });
     }
 
-    const configuredModel = (Deno.env.get("GEMINI_MODEL") || "").trim();
-    const models = [...new Set([configuredModel || "gemini-2.5-flash-lite", "gemini-2.5-flash"])];
+    const models = [...new Set([aiSettings.model || "gemini-2.5-flash-lite", "gemini-2.5-flash"])];
 
     let rawResult: { titles: string[]; descriptions: string[] } | null = null;
     let usedModel = models[0];

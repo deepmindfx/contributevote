@@ -148,25 +148,30 @@ Deno.serve(async (req: Request) => {
           requiredWithProviderFee: requiredWithFee,
           available: flwAvailable,
         });
-        await supabaseAdmin.rpc('service_flag_failed_transfer', {
-          p_reference: reference,
-          p_user_id: user.id,
-          p_amount: numericAmount,
-          p_fee: Number(body.expected_fee) || 0,
-          p_failure_stage: 'pre_debit_blocked',
-          p_provider_status: 'BLOCKED_PRE_DEBIT',
-          p_provider_reason: adminReason,
-          p_user_message: userMsg,
-          p_wallet_action: 'not_debited',
-          p_recipient_name: beneficiary_name,
-          p_recipient_account: account_number,
-          p_recipient_bank: cleanBankName || account_bank,
-          p_provider_balance_snapshot: flwAvailable,
-          p_metadata: {
-            required_with_provider_fee: requiredWithFee,
-            provider_fee_buffer: flwFeeBuffer,
-          },
-        }).catch(() => {});
+        try {
+          const { error: flagErr } = await supabaseAdmin.rpc('service_flag_failed_transfer', {
+            p_reference: reference,
+            p_user_id: user.id,
+            p_amount: numericAmount,
+            p_fee: Number(body.expected_fee) || 0,
+            p_failure_stage: 'pre_debit_blocked',
+            p_provider_status: 'BLOCKED_PRE_DEBIT',
+            p_provider_reason: adminReason,
+            p_user_message: userMsg,
+            p_wallet_action: 'not_debited',
+            p_recipient_name: beneficiary_name,
+            p_recipient_account: account_number,
+            p_recipient_bank: cleanBankName || account_bank,
+            p_provider_balance_snapshot: flwAvailable,
+            p_metadata: {
+              required_with_provider_fee: requiredWithFee,
+              provider_fee_buffer: flwFeeBuffer,
+            },
+          });
+          if (flagErr) console.warn('Could not flag pre-debit blocked transfer:', flagErr.message);
+        } catch (flagEx) {
+          console.warn('Exception flagging pre-debit blocked transfer:', flagEx);
+        }
         throw new Error(userMsg);
       }
     }
@@ -257,26 +262,35 @@ Deno.serve(async (req: Request) => {
         typeof errPayload?.message === "string" && errPayload.message.trim()
           ? `HTTP ${submitted.response.status} from Flutterwave /transfers: ${errPayload.message.trim().slice(0, 240)}`
           : `Payout provider returned HTTP ${submitted.response.status} on POST /transfers.`;
-      await supabaseAdmin.rpc("service_flag_failed_transfer", {
-        p_reference: reference,
-        p_user_id: user.id,
-        p_amount: numericAmount,
-        p_fee: fee,
-        p_failure_stage: "provider_rejected",
-        p_provider_status: `HTTP_${submitted.response.status}`,
-        p_provider_reason: rejectionMsg,
-        p_user_message: "This transfer is being verified with our payment partner. Your funds remain protected.",
-        p_wallet_action: "manual_recovery_needed",
-        p_recipient_name: beneficiary_name,
-        p_recipient_account: account_number,
-        p_recipient_bank: cleanBankName || account_bank,
-        p_metadata: { http_status: submitted.response.status },
-      }).catch(() => {});
-      await supabaseAdmin.rpc("service_settle_priced_transfer", {
-        p_reference: reference,
-        p_status: "pending",
-        p_details: { provider_post_rejected: true, provider_http_status: submitted.response.status },
-      }).catch(() => {});
+      try {
+        const { error: flagErr } = await supabaseAdmin.rpc("service_flag_failed_transfer", {
+          p_reference: reference,
+          p_user_id: user.id,
+          p_amount: numericAmount,
+          p_fee: fee,
+          p_failure_stage: "provider_rejected",
+          p_provider_status: `HTTP_${submitted.response.status}`,
+          p_provider_reason: rejectionMsg,
+          p_user_message: "This transfer is being verified with our payment partner. Your funds remain protected.",
+          p_wallet_action: "manual_recovery_needed",
+          p_recipient_name: beneficiary_name,
+          p_recipient_account: account_number,
+          p_recipient_bank: cleanBankName || account_bank,
+          p_metadata: { http_status: submitted.response.status },
+        });
+        if (flagErr) console.warn("Could not flag provider-rejected transfer:", flagErr.message);
+      } catch (flagEx) {
+        console.warn("Exception flagging provider-rejected transfer:", flagEx);
+      }
+      try {
+        await supabaseAdmin.rpc("service_settle_priced_transfer", {
+          p_reference: reference,
+          p_status: "pending",
+          p_details: { provider_post_rejected: true, provider_http_status: submitted.response.status },
+        });
+      } catch (settleEx) {
+        console.warn("Exception recording provider post rejection:", settleEx);
+      }
     } else {
       await submitted?.response.body?.cancel().catch(() => {});
     }
@@ -285,10 +299,17 @@ Deno.serve(async (req: Request) => {
     return await currentReceipt();
   } catch (error) {
     console.error('Error processing transfer:', error);
+    const isInternalRuntimeError =
+      error instanceof TypeError || error instanceof ReferenceError || error instanceof RangeError;
+    const safeMessage = isInternalRuntimeError
+      ? 'We couldn’t process this transfer right now. Your wallet balance is safe — please try again shortly.'
+      : error instanceof Error
+        ? error.message
+        : String(error);
 
     return new Response(JSON.stringify({
       status: 'error',
-      message: error instanceof Error ? error.message : String(error),
+      message: safeMessage,
     }), {
       status: 400,
       headers: { 'Content-Type': 'application/json', ...corsHeaders },

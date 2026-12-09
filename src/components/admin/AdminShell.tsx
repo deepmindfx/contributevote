@@ -49,7 +49,7 @@ const navigation = [
       { id: "aml", label: "AML alerts", icon: ShieldAlert },
       { id: "penalties", label: "Compliance notices", icon: Gavel },
       { id: "audit", label: "Audit log", icon: ClipboardList },
-      { id: "gateway", label: "Payment gateway", icon: KeyRound },
+      { id: "gateway", label: "Gateway & AI keys", icon: KeyRound },
     ],
   },
 ] as const;

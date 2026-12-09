@@ -179,6 +179,33 @@ export type Database = {
           },
         ]
       }
+      ai_copy_usage: {
+        Row: {
+          created_at: string
+          id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_copy_usage_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       aml_alerts: {
         Row: {
           alert_key: string | null
@@ -1821,6 +1848,51 @@ export type Database = {
           },
         ]
       }
+      platform_ai_settings: {
+        Row: {
+          allow_cover_photo_analysis: boolean
+          enabled: boolean
+          gemini_api_key: string | null
+          gemini_model: string
+          hourly_limit_per_user: number
+          id: string
+          provider: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          allow_cover_photo_analysis?: boolean
+          enabled?: boolean
+          gemini_api_key?: string | null
+          gemini_model?: string
+          hourly_limit_per_user?: number
+          id?: string
+          provider?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          allow_cover_photo_analysis?: boolean
+          enabled?: boolean
+          gemini_api_key?: string | null
+          gemini_model?: string
+          hourly_limit_per_user?: number
+          id?: string
+          provider?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "platform_ai_settings_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       platform_fee_ledger: {
         Row: {
           amount: number
@@ -2922,6 +2994,7 @@ export type Database = {
         Args: { p_days?: number }
         Returns: Json
       }
+      admin_get_ai_settings: { Args: Record<PropertyKey, never>; Returns: Json }
       admin_get_fixed_savings: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -3021,6 +3094,17 @@ export type Database = {
       }
       admin_review_failed_transfer: {
         Args: { p_note?: string; p_review_id: string; p_status: string }
+        Returns: Json
+      }
+      admin_save_ai_settings: {
+        Args: {
+          p_allow_cover_photo?: boolean
+          p_api_key?: string
+          p_clear_api_key?: boolean
+          p_enabled?: boolean
+          p_hourly_limit?: number
+          p_model?: string
+        }
         Returns: Json
       }
       admin_save_fixed_savings: {
@@ -3707,6 +3791,10 @@ export type Database = {
       }
       service_authorize_bulk_transfer: {
         Args: { p_batch_id: string; p_pin: string; p_user_id: string }
+        Returns: Json
+      }
+      service_claim_ai_copy_quota: {
+        Args: { p_limit?: number; p_user_id: string; p_window_minutes?: number }
         Returns: Json
       }
       service_claim_bank_lookup_quota: {
