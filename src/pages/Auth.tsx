@@ -11,6 +11,7 @@ import AuthForm from "@/components/auth/AuthForm";
 import { CollectiPayMark } from "@/components/ui/BrandLoader";
 import { useSupabaseUser } from "@/contexts/SupabaseUserContext";
 import { hasStoredSupabaseSession } from "@/integrations/supabase/client";
+import { hasRecoveryUrlParams } from "@/lib/authRecovery";
 import { safeReturnPath } from "@/lib/safeReturnPath";
 import "@/styles/auth.css";
 
@@ -46,12 +47,23 @@ const FEATURE_CARDS = [
 ] as const;
 
 export default function Auth() {
-  const { isAuthenticated, loading, sessionUnavailable, retrySession, logout } = useSupabaseUser();
+  const {
+    isAuthenticated,
+    isPasswordRecovery,
+    loading,
+    sessionUnavailable,
+    retrySession,
+    logout,
+  } = useSupabaseUser();
   const location = useLocation();
   const [search, setSearch] = useSearchParams();
   const mode = search.get("mode") === "signup" ? "signup" : "signin";
   const requestedDestination = location.state?.returnUrl || search.get("redirect");
   const destination = safeReturnPath(requestedDestination, window.location.origin) ?? "/dashboard";
+
+  if (isPasswordRecovery || hasRecoveryUrlParams(location.search, location.hash)) {
+    return <Navigate to={`/reset-password${location.search}${location.hash}`} replace />;
+  }
 
   const changeMode = (nextMode: "signin" | "signup") => {
     setSearch(

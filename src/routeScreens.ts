@@ -56,6 +56,8 @@ function screen<T extends ComponentType>(load: () => Promise<{ default: T }>) {
 export const screens = {
   index: screen(() => import("./pages/Index")),
   auth: screen(() => import("./pages/Auth")),
+  forgotPassword: screen(() => import("./pages/ForgotPassword")),
+  resetPassword: screen(() => import("./pages/ResetPassword")),
   adminAuth: screen(() => import("./pages/AdminAuth")),
   staffEntry: screen(() => import("./pages/StaffEntry")),
   dashboard: screen(() => import("./pages/Dashboard")),
@@ -86,6 +88,8 @@ export const screens = {
 const routes: Record<string, keyof typeof screens> = {
   "/": "index",
   "/auth": "auth",
+  "/forgot-password": "forgotPassword",
+  "/reset-password": "resetPassword",
   "/dashboard": "dashboard",
   "/create-group": "createGroup",
   "/settings": "settings",

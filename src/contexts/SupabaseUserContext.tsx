@@ -48,6 +48,8 @@ interface SupabaseUserContextType {
   unreadNotificationCount: number;
   isAdmin: boolean;
   isAuthenticated: boolean;
+  isPasswordRecovery: boolean;
+  clearPasswordRecovery: () => void;
   loading: boolean;
   sessionUnavailable: boolean;
   retrySession: () => Promise<void>;
@@ -83,6 +85,8 @@ export function SupabaseUserProvider({ children }: { children: ReactNode }) {
   const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [sessionUnavailable, setSessionUnavailable] = useState(false);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
+  const clearPasswordRecovery = useCallback(() => setIsPasswordRecovery(false), []);
 
   const sessionOwner = useRef<string | null>();
   const profileOwner = useRef<string>();
@@ -335,7 +339,19 @@ export function SupabaseUserProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') syncSession(session?.user ?? null);
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true);
+        syncSession(session?.user ?? null);
+        return;
+      }
+      if (event === 'SIGNED_OUT') {
+        setIsPasswordRecovery(false);
+        syncSession(null);
+        return;
+      }
+      if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
+        syncSession(session?.user ?? null);
+      }
     });
     void retrySession();
     return () => {
@@ -682,6 +698,7 @@ export function SupabaseUserProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setUsers([]);
     setNotifications([]);
+    setIsPasswordRecovery(false);
     setSessionUnavailable(false);
     setLoading(false);
 
@@ -723,6 +740,8 @@ export function SupabaseUserProvider({ children }: { children: ReactNode }) {
         unreadNotificationCount,
         isAdmin,
         isAuthenticated,
+        isPasswordRecovery,
+        clearPasswordRecovery,
         loading,
         sessionUnavailable,
         retrySession,

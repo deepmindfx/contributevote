@@ -1,20 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { Compass, Eye, EyeOff, Loader2, MailCheck } from "lucide-react";
 import { Link } from "react-router-dom";
-import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
 import { useSupabaseUser } from "@/contexts/SupabaseUserContext";
-import { supabase } from "@/integrations/supabase/client";
 import {
   meetsPasswordRequirements,
   PASSWORD_MIN_LENGTH,
@@ -30,13 +19,13 @@ function PasswordField({
   value,
   onChange,
   creating = false,
-  onForgotClick,
+  forgotEmail,
 }: {
   id: string;
   value: string;
   onChange: (value: string) => void;
   creating?: boolean;
-  onForgotClick?: () => void;
+  forgotEmail?: string;
 }) {
   const [visible, setVisible] = useState(false);
 
@@ -46,14 +35,14 @@ function PasswordField({
         <Label htmlFor={id} className="cb-auth-label">
           Password
         </Label>
-        {!creating && onForgotClick && (
-          <button
-            type="button"
-            onClick={onForgotClick}
+        {!creating && (
+          <Link
+            to="/forgot-password"
+            state={forgotEmail?.trim() ? { email: forgotEmail.trim() } : undefined}
             className="cb-auth-forgot"
           >
             Forgot password?
-          </button>
+          </Link>
         )}
       </div>
 
@@ -105,45 +94,11 @@ export default function AuthForm({
   const [errorMessage, setErrorMessage] = useState("");
   const [registrationEmail, setRegistrationEmail] = useState("");
 
-  // Forgot password modal state
-  const [resetOpen, setResetOpen] = useState(false);
-  const [resetEmail, setResetEmail] = useState("");
-  const [resetPending, setResetPending] = useState(false);
-
   const switchMode = (nextMode: AuthMode) => {
     if (pending || nextMode === mode) return;
     setErrorMessage("");
     setRegistrationEmail("");
     onModeChange(nextMode);
-  };
-
-  const openForgotModal = () => {
-    setResetEmail(login.email.trim());
-    setResetOpen(true);
-  };
-
-  const handlePasswordReset = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const targetEmail = resetEmail.trim();
-    if (!targetEmail || resetPending) return;
-    setResetPending(true);
-    try {
-      const { error } = await supabase.auth.resetPasswordForEmail(targetEmail, {
-        redirectTo: `${window.location.origin}/auth`,
-      });
-      if (error) {
-        toast.error(error.message || "Could not send password reset link.");
-      } else {
-        toast.success(`Password reset link sent to ${targetEmail}`);
-        setResetOpen(false);
-      }
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Could not send password reset link."
-      );
-    } finally {
-      setResetPending(false);
-    }
   };
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -216,7 +171,7 @@ export default function AuthForm({
               id="login-password"
               value={login.password}
               onChange={(password) => setLogin({ ...login, password })}
-              onForgotClick={openForgotModal}
+              forgotEmail={login.email}
             />
 
             {errorMessage && (
@@ -366,55 +321,6 @@ export default function AuthForm({
           </p>
         </div>
       )}
-
-      {/* Cashbuddy-style Clean Forgot Password Modal */}
-      <Dialog open={resetOpen} onOpenChange={setResetOpen}>
-        <DialogContent className="max-w-sm rounded-2xl border border-slate-200 bg-white text-slate-900">
-          <DialogHeader>
-            <DialogTitle className="font-['Instrument_Sans',sans-serif] text-lg font-bold text-slate-900">
-              Reset your password
-            </DialogTitle>
-            <DialogDescription className="text-sm text-slate-500">
-              Enter your account email and we’ll send you a secure reset link.
-            </DialogDescription>
-          </DialogHeader>
-
-          <form onSubmit={handlePasswordReset} className="space-y-4 pt-1">
-            <div className="space-y-1.5">
-              <Label htmlFor="reset-email" className="text-xs font-semibold text-slate-700">
-                Email address
-              </Label>
-              <Input
-                id="reset-email"
-                type="email"
-                required
-                placeholder="you@example.com"
-                value={resetEmail}
-                onChange={(e) => setResetEmail(e.target.value)}
-                className="h-11 rounded-xl border-slate-200 bg-slate-50/70 text-sm text-slate-900 focus-visible:bg-white"
-              />
-            </div>
-
-            <DialogFooter className="gap-2 sm:gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setResetOpen(false)}
-                className="h-10 rounded-xl border-slate-200 text-slate-700"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={resetPending || !resetEmail.trim()}
-                className="h-10 rounded-xl bg-[#071913] font-semibold text-white hover:bg-[#0d2b21]"
-              >
-                {resetPending ? "Sending…" : "Send Reset Link"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
     </>
   );
 }

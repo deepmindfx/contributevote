@@ -17,6 +17,7 @@ import { preloadLinkedScreen, preloadScreen, preloadWorkspaceScreens, recoverFro
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { isAdminQueryKey } from "@/lib/adminQueries";
+import { hasRecoveryUrlParams } from "@/lib/authRecovery";
 
 // Error Boundary Component
 interface ErrorBoundaryState {
@@ -178,7 +179,7 @@ const ProtectedRoute = ({ children }: { children: ReactNode }) => {
 };
 
 const AppRoutes = () => {
-  const { user, isAuthenticated, isAdmin } = useSupabaseUser();
+  const { user, isAuthenticated, isAdmin, isPasswordRecovery } = useSupabaseUser();
   useEffect(() => {
     if (isAuthenticated && isAdmin) return;
     queryClient.removeQueries({
@@ -186,18 +187,20 @@ const AppRoutes = () => {
     });
   }, [isAuthenticated, isAdmin, user?.id]);
   const darkMode = usesDarkMode(user?.preferences);
-  const { pathname } = useLocation();
+  const { pathname, search, hash } = useLocation();
   const navType = useNavigationType();
   const normalizedPath = pathname.replace(/\/$/, "") || "/";
-  const isGuestLightRoute =
-    !isAuthenticated &&
-    (normalizedPath === "/" ||
-      normalizedPath === "/auth" ||
-      normalizedPath === "/discover" ||
-      normalizedPath === "/faq" ||
-      normalizedPath.startsWith("/join/") ||
-      normalizedPath.startsWith("/invite/") ||
-      normalizedPath.startsWith("/contribute/share/"));
+  const isLightOnlyRoute =
+    normalizedPath === "/reset-password" ||
+    normalizedPath === "/forgot-password" ||
+    (!isAuthenticated &&
+      (normalizedPath === "/" ||
+        normalizedPath === "/auth" ||
+        normalizedPath === "/discover" ||
+        normalizedPath === "/faq" ||
+        normalizedPath.startsWith("/join/") ||
+        normalizedPath.startsWith("/invite/") ||
+        normalizedPath.startsWith("/contribute/share/")));
   const workspaceLink = getWorkspaceLink(pathname);
   const isWorkspace = isAuthenticated && !isAdmin && Boolean(workspaceLink && workspaceLink.to !== "/admin");
 
@@ -206,8 +209,8 @@ const AppRoutes = () => {
   }, [pathname]);
   
   useEffect(() => {
-    applyAppearance(isGuestLightRoute ? false : darkMode);
-  }, [darkMode, isGuestLightRoute, pathname]);
+    applyAppearance(isLightOnlyRoute ? false : darkMode);
+  }, [darkMode, isLightOnlyRoute, pathname]);
 
   // Quietly warm core authenticated tabs & screens during idle time so taps feel instant like a native app
   useEffect(() => {
@@ -223,10 +226,21 @@ const AppRoutes = () => {
       ? "cp-screen-stage cp-screen-enter-tab"
       : "cp-screen-stage cp-screen-enter-push";
 
+  // Ensure any Supabase password recovery link always lands on /reset-password
+  if (
+    normalizedPath !== "/reset-password" &&
+    (hasRecoveryUrlParams(search, hash) ||
+      (isPasswordRecovery && (normalizedPath === "/" || normalizedPath === "/auth")))
+  ) {
+    return <Navigate to={`/reset-password${search}${hash}`} replace />;
+  }
+
   const routes = (
     <Routes>
       <Route path="/" element={<screens.index />} />
       <Route path="/auth" element={<screens.auth />} />
+      <Route path="/forgot-password" element={<screens.forgotPassword />} />
+      <Route path="/reset-password" element={<screens.resetPassword />} />
       <Route path="/admin-login" element={<main className="min-h-dvh bg-background" aria-label="Page unavailable" />} />
       <Route path="/staff-entry" element={<screens.staffEntry />} />
       <Route path="/discover" element={<screens.discover />} />
