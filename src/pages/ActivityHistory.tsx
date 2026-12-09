@@ -164,6 +164,14 @@ const ActivityHistory = () => {
     const failureReason = getFailureReason(meta, tx.status);
     const parsedFee = meta.fee != null ? Number(meta.fee) : NaN;
 
+    const isFailedTransfer =
+      rawType === "transfer" &&
+      ["failed", "rejected", "cancelled", "canceled", "error"].includes(
+        (tx.status || "").toLowerCase()
+      );
+    const refundedTotal = Number(
+      meta.total_debited ?? Number(tx.amount || 0) + (Number.isFinite(parsedFee) ? parsedFee : 0) + (Number(meta.vat) || 0)
+    );
     const extraRows = isGroupPayout
       ? [
           {
@@ -180,10 +188,14 @@ const ActivityHistory = () => {
             highlight: true,
           },
         ]
-      : failureReason
+      : isFailedTransfer || failureReason
       ? [
-          { label: "Failure Reason", value: failureReason },
-          { label: "Wallet Refund", value: meta.payout_recovery_id ? "Returned after provider review" : "Refunded automatically", highlight: true },
+          ...(failureReason ? [{ label: "Status Note", value: failureReason }] : []),
+          {
+            label: "Wallet Refund",
+            value: `₦${refundedTotal.toLocaleString("en-NG", { maximumFractionDigits: 2 })} safely returned to your wallet`,
+            highlight: true,
+          },
         ]
       : undefined;
 

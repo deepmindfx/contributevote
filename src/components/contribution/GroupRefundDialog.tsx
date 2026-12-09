@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -27,6 +27,7 @@ export function GroupRefundDialog({ groupId, groupName, votingThreshold, onSucce
   const [percentage, setPercentage] = useState('100');
   const [pinDialogOpen, setPinDialogOpen] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const submittingRef = useRef(false);
   const { user } = useSupabaseUser();
 
   const MIN_REASON_LENGTH = 20;
@@ -63,7 +64,8 @@ export function GroupRefundDialog({ groupId, groupName, votingThreshold, onSucce
   };
 
   const executeRefundRequest = async (pin: string) => {
-    if (!user) return;
+    if (!user || submittingRef.current) return;
+    submittingRef.current = true;
     setPinDialogOpen(false);
     setIsProcessing(true);
 
@@ -86,6 +88,7 @@ export function GroupRefundDialog({ groupId, groupName, votingThreshold, onSucce
     } catch (error) {
       console.error('Error creating refund request:', error);
     } finally {
+      submittingRef.current = false;
       setIsProcessing(false);
     }
   };

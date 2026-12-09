@@ -11,6 +11,8 @@ type Overview = {
   payout_health: { worker_stale: boolean; stalled_payouts: number } | null;
   wallet_approvals: number;
   payout_approvals: number;
+  failed_transfers_open?: number;
+  failed_transfers_low_balance?: number;
   incoming_review: number;
   legacy_card_review: number;
   support_work: number;
@@ -29,7 +31,7 @@ type Overview = {
   admins: { id: string; name: string | null; status: string; pin_ready: boolean }[];
 };
 
-export type AdminOperationsDestination = "users" | "gateway" | "governance" | "support";
+export type AdminOperationsDestination = "users" | "gateway" | "governance" | "support" | "failed-transfers";
 
 export function AdminOperationsOverview({ adminId, onOpen }: {
   adminId: string;
@@ -56,6 +58,15 @@ export function AdminOperationsOverview({ adminId, onOpen }: {
   const ready = activeAdmins.filter(admin => admin.pin_ready).length;
   const work = data ? [
     { label: "Wallet debit approvals", value: data.wallet_approvals, detail: "Debit requests awaiting a decision", tab: "users", icon: Wallet },
+    {
+      label: "Failed transfers to review",
+      value: data.failed_transfers_open ?? 0,
+      detail: data.failed_transfers_low_balance
+        ? `${data.failed_transfers_low_balance} due to low Flutterwave wallet balance · Open to inspect`
+        : "Flagged transfer failures & provider diagnostics",
+      tab: "failed-transfers",
+      icon: ShieldAlert,
+    },
     { label: "Payout approvals", value: data.payout_approvals, detail: "Recoveries awaiting a decision", tab: "gateway", icon: ShieldCheck },
     { label: "Incoming payments", value: data.incoming_review, detail: data.legacy_card_review ? data.legacy_card_review + " awaiting manual card review" : "Waiting for account matching or settlement", tab: "gateway", icon: Inbox },
     { label: "Delayed bank payouts", value: data.payout_health?.stalled_payouts ?? null, detail: data.payout_health?.worker_stale ? "Reconciliation worker is overdue" : "Dispatched and pending over five minutes", tab: "gateway", icon: Clock3 },

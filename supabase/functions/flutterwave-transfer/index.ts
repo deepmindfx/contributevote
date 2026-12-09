@@ -1,8 +1,12 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { flutterwaveFetch, getFlutterwaveConfig } from "../_shared/flutterwaveConfig.ts";
+import { flutterwaveFetch, getFlutterwaveConfig, getFlutterwaveNgnBalance } from "../_shared/flutterwaveConfig.ts";
 
-import { reconcileBankTransfer, rememberPayoutId, transferReconciliationFields } from "../_shared/reconcileBankTransfer.ts";
+import {
+  reconcileBankTransfer,
+  rememberPayoutId,
+  transferReconciliationFields,
+} from "../_shared/reconcileBankTransfer.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -67,16 +71,36 @@ Deno.serve(async (req: Request) => {
         .eq('type', 'transfer').eq('user_id', user.id).eq('reference_id', reference).maybeSingle();
       if (error || !row) throw new Error('Transfer is unavailable');
       let status = row.status;
-      if (status === 'pending' && Date.now() - Date.parse(row.updated_at || row.created_at) > 20_000) {
+      let completeMessage =
+        typeof (row.metadata as Record<string, unknown> | null)?.complete_message === 'string'
+          ? String((row.metadata as Record<string, unknown>).complete_message)
+          : undefined;
+      if (status === 'pending' && Date.now() - Date.parse(row.created_at) > 2_000) {
         status = await reconcileBankTransfer(supabaseAdmin, row, config).catch(() => row.status);
+        if (status !== row.status) {
+          const { data: refreshed } = await supabaseAdmin
+            .from('transactions')
+            .select('status,metadata')
+            .eq('type', 'transfer')
+            .eq('user_id', user.id)
+            .eq('reference_id', reference)
+            .maybeSingle();
+          if (refreshed?.status) status = refreshed.status;
+          const refreshedMeta = refreshed?.metadata as Record<string, unknown> | null;
+          if (typeof refreshedMeta?.complete_message === 'string') {
+            completeMessage = refreshedMeta.complete_message;
+          }
+        }
       }
-      return new Response(JSON.stringify({ status }), { headers: { 'Content-Type': 'application/json', ...corsHeaders } });
+      return new Response(JSON.stringify({ status, complete_message: completeMessage }), {
+        headers: { 'Content-Type': 'application/json', ...corsHeaders },
+      });
     }
     if (!config.transfersEnabled) {
       throw new Error('Bank transfers are temporarily paused by platform administrators.');
     }
     if (!config.secretKey) {
-      throw new Error('Flutterwave secret key is not configured');
+      throw new Error('Bank transfers are temporarily unavailable. Please try again shortly.');
     }
 
     const { account_bank, bank_name, account_number, amount, narration, currency, beneficiary_name, transaction_pin } = body;
@@ -102,6 +126,51 @@ Deno.serve(async (req: Request) => {
     if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(body.attempt_id || '')) throw new Error('Review this transfer again.');
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(user.id + ':' + body.attempt_id.toLowerCase()));
     const reference = 'TRF_' + Array.from(new Uint8Array(digest, 0, 16), (byte) => byte.toString(16).padStart(2, '0')).join('');
+
+    // Pre-check Flutterwave NGN payout liquidity on new attempts before debiting the user's wallet.
+    const { data: existingAttempt } = await supabaseAdmin
+      .from('transactions')
+      .select('id')
+      .eq('type', 'transfer')
+      .eq('reference_id', reference)
+      .maybeSingle();
+    if (!existingAttempt) {
+      const flwAvailable = await getFlutterwaveNgnBalance(config);
+      const flwFeeBuffer = numericAmount <= 5000 ? 11 : numericAmount <= 50000 ? 27 : 54;
+      if (flwAvailable !== null && flwAvailable < numericAmount + flwFeeBuffer) {
+        const requiredWithFee = numericAmount + flwFeeBuffer;
+        const userMsg =
+          'Bank transfers are temporarily unavailable due to a payment partner service interruption. Your wallet balance is safe and was not debited — please try again shortly.';
+        const adminReason =
+          `Pre-debit liquidity guard blocked transfer: Flutterwave NGN available balance (₦${flwAvailable.toLocaleString('en-NG', { maximumFractionDigits: 2 })}) is below required ₦${requiredWithFee.toLocaleString('en-NG', { maximumFractionDigits: 2 })} (₦${numericAmount.toLocaleString('en-NG', { maximumFractionDigits: 2 })} + ₦${flwFeeBuffer} provider fee buffer). User wallet was not debited.`;
+        console.warn('Blocking bank transfer before debit: Flutterwave NGN balance insufficient', {
+          requested: numericAmount,
+          requiredWithProviderFee: requiredWithFee,
+          available: flwAvailable,
+        });
+        await supabaseAdmin.rpc('service_flag_failed_transfer', {
+          p_reference: reference,
+          p_user_id: user.id,
+          p_amount: numericAmount,
+          p_fee: Number(body.expected_fee) || 0,
+          p_failure_stage: 'pre_debit_blocked',
+          p_provider_status: 'BLOCKED_PRE_DEBIT',
+          p_provider_reason: adminReason,
+          p_user_message: userMsg,
+          p_wallet_action: 'not_debited',
+          p_recipient_name: beneficiary_name,
+          p_recipient_account: account_number,
+          p_recipient_bank: cleanBankName || account_bank,
+          p_provider_balance_snapshot: flwAvailable,
+          p_metadata: {
+            required_with_provider_fee: requiredWithFee,
+            provider_fee_buffer: flwFeeBuffer,
+          },
+        }).catch(() => {});
+        throw new Error(userMsg);
+      }
+    }
+
     const { data: reserved, error: reserveError } = await supabaseAdmin.rpc('service_authorize_bank_transfer', {
       p_user_id: user.id, p_reference: reference, p_amount: numericAmount, p_expected_fee: body.expected_fee,
       p_metadata: {
@@ -116,19 +185,22 @@ Deno.serve(async (req: Request) => {
     });
     if (reserveError || !reserved?.success) throw new Error(reserveError?.message || reserved?.error || 'Could not reserve the transfer');
     const fee = Number(reserved.fee);
-    const transferReceipt = (status: string, transactionId?: string) =>
+    const transferReceipt = (status: string, transactionId?: string, completeMessage?: string) =>
       new Response(JSON.stringify({
         status: 'success',
         data: {
           id: transactionId, reference, amount: numericAmount, fee, fee_reason: reserved.fee_reason, status,
           created_at: reserved.created_at || new Date().toISOString(), full_name: beneficiary_name, account_number,
           bank_name: reserved.bank_name || cleanBankName || account_bank, narration,
+          ...(completeMessage ? { complete_message: completeMessage } : {}),
         },
       }), { headers: { 'Content-Type': 'application/json', ...corsHeaders } });
     const currentReceipt = async (fallbackStatus = 'pending') => {
-      const { data } = await supabaseAdmin.from('transactions').select('id,status')
+      const { data } = await supabaseAdmin.from('transactions').select('id,status,metadata')
         .eq('user_id', user.id).eq('reference_id', reference).maybeSingle();
-      return transferReceipt(data?.status || fallbackStatus, data?.id);
+      const meta = data?.metadata as Record<string, unknown> | null;
+      const msg = typeof meta?.complete_message === 'string' ? meta.complete_message : undefined;
+      return transferReceipt(data?.status || fallbackStatus, data?.id, msg);
     };
 
     if (reserved.replayed && reserved.status !== 'pending') return await currentReceipt(reserved.status);
@@ -147,14 +219,64 @@ Deno.serve(async (req: Request) => {
         callback_url: config.webhookUrl,
       },
     }, config).catch(() => null);
+    const transferRowSnapshot = {
+      user_id: user.id,
+      reference_id: reference,
+      amount: numericAmount,
+      status: "pending",
+      created_at: reserved.created_at || new Date().toISOString(),
+      metadata: { account_bank, account_number, dispatch_guard: true, dispatched_at: new Date().toISOString() },
+    };
+
     if (submitted?.response.ok) {
       const acknowledgement = await submitted.response.json().catch(() => null);
       if (acknowledgement?.status === "success") {
-        await rememberPayoutId(supabaseAdmin, {
-          user_id: user.id, reference_id: reference, amount: numericAmount, status: "pending",
-          created_at: reserved.created_at, metadata: { account_bank, account_number },
-        }, acknowledgement.data).catch(() => {});
+        await rememberPayoutId(supabaseAdmin, transferRowSnapshot, acknowledgement.data).catch(() => {});
+        const ackId = String(acknowledgement.data?.id || "");
+        const ackStatus = String(acknowledgement.data?.status || "").toUpperCase();
+        const isTerminalAck = ["SUCCESSFUL", "FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(ackStatus);
+        if (/^[1-9][0-9]{0,19}$/.test(ackId)) {
+          const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+          // Fast synchronous confirmation: most Nigerian bank transfers settle in 2-5s on Flutterwave.
+          // Check immediately on terminal ack, or poll twice (1.8s + 2.2s) so users see "Sent!" right away.
+          const delays = isTerminalAck ? [0] : [1800, 2200];
+          for (const delay of delays) {
+            if (delay > 0) await sleep(delay);
+            const settled = await reconcileBankTransfer(supabaseAdmin, transferRowSnapshot, config, {
+              recordId: ackId,
+            }).catch(() => "pending");
+            if (settled !== "pending") break;
+          }
+        }
       }
+    } else if (submitted && submitted.response.status >= 400 && submitted.response.status < 500) {
+      // Never auto-refund on an unverified HTTP 4xx response (e.g. duplicate reference or proxy error).
+      // Record the full diagnostic exclusively in admin-only failed_transfer_reviews while keeping the debit protected.
+      const errPayload = await submitted.response.json().catch(() => null);
+      const rejectionMsg =
+        typeof errPayload?.message === "string" && errPayload.message.trim()
+          ? `HTTP ${submitted.response.status} from Flutterwave /transfers: ${errPayload.message.trim().slice(0, 240)}`
+          : `Payout provider returned HTTP ${submitted.response.status} on POST /transfers.`;
+      await supabaseAdmin.rpc("service_flag_failed_transfer", {
+        p_reference: reference,
+        p_user_id: user.id,
+        p_amount: numericAmount,
+        p_fee: fee,
+        p_failure_stage: "provider_rejected",
+        p_provider_status: `HTTP_${submitted.response.status}`,
+        p_provider_reason: rejectionMsg,
+        p_user_message: "This transfer is being verified with our payment partner. Your funds remain protected.",
+        p_wallet_action: "manual_recovery_needed",
+        p_recipient_name: beneficiary_name,
+        p_recipient_account: account_number,
+        p_recipient_bank: cleanBankName || account_bank,
+        p_metadata: { http_status: submitted.response.status },
+      }).catch(() => {});
+      await supabaseAdmin.rpc("service_settle_priced_transfer", {
+        p_reference: reference,
+        p_status: "pending",
+        p_details: { provider_post_rejected: true, provider_http_status: submitted.response.status },
+      }).catch(() => {});
     } else {
       await submitted?.response.body?.cancel().catch(() => {});
     }

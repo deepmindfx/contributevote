@@ -6,6 +6,7 @@ import { useBankDirectory } from "@/hooks/useBankDirectory";
 import { cn } from "@/lib/utils";
 import type { BulkTransferBatch } from "@/services/supabase/bulkTransferService";
 import { supportLink } from "@/services/supabase/supportService";
+import { getFailureReason } from "@/utils/transactionDisplay";
 
 const naira = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" });
 export const bulkMoney = (amount: number) => naira.format(amount);
@@ -79,7 +80,13 @@ export function BulkTransferDetails({ batch, showReferences = false, actions }: 
                   <p className="text-sm font-semibold leading-snug">{row.beneficiary_name}</p>
                   <p className="mt-0.5 text-xs text-muted-foreground">{bankNames.get(row.account_bank) ?? `Bank ${row.account_bank}`} · Account {row.account_number}</p>
                   {row.narration && <p className="text-xs text-muted-foreground">{row.narration}</p>}
-                  {row.message && <p className="text-xs text-muted-foreground">{row.message}</p>}
+                  {row.message && (
+                    <p className="text-xs text-muted-foreground">
+                      {row.status === "failed" && !showReferences
+                        ? getFailureReason({ complete_message: row.message }, row.status) || row.message
+                        : row.message}
+                    </p>
+                  )}
                   {showReferences && <p className="break-all font-mono text-xs text-muted-foreground">{row.reference}</p>}
                 </div>
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs tabular-nums sm:grid sm:text-right">

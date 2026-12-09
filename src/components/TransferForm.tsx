@@ -16,6 +16,7 @@ import {
   Lock,
   Pencil,
   Receipt,
+  RefreshCw,
   Repeat2,
   Send,
   Star,
@@ -61,6 +62,8 @@ import { cn } from "@/lib/utils";
 import { useSupabaseUser } from "@/contexts/SupabaseUserContext";
 import { useSupabaseContribution } from "@/contexts/SupabaseContributionContext";
 import { ApiService } from "@/services/supabase/apiService";
+import { getFailureReason } from "@/utils/transactionDisplay";
+import { applyFormattedAmountChange, formatAmountInputDisplay } from "@/utils/amountInput";
 
 type Transfer = {
   bank: BankOption;
@@ -82,6 +85,7 @@ type TransferReceipt = {
   account_number?: string;
   bank_name?: string;
   narration?: string;
+  complete_message?: string;
 };
 
 const ngn = new Intl.NumberFormat("en-NG", {
@@ -148,11 +152,22 @@ export default function TransferForm() {
 
   const beneficiaries = beneficiariesQuery.data || [];
 
-  const updateTransferStatus = useCallback((status: string) => {
-    setReceipt((previous) => (previous && previous.status !== status ? { ...previous, status } : previous));
+  const updateTransferStatus = useCallback((status: string, completeMessage?: string) => {
+    setReceipt((previous) => {
+      if (!previous) return previous;
+      const nextMessage = completeMessage ?? previous.complete_message;
+      if (previous.status === status && previous.complete_message === nextMessage) return previous;
+      return { ...previous, status, complete_message: nextMessage };
+    });
+    reloadAllowance();
     void Promise.allSettled([refreshCurrentUser(), refreshContributionData(true)]);
-  }, [refreshCurrentUser, refreshContributionData]);
-  useTransferStatus(receipt?.reference, receipt?.status, user?.id, updateTransferStatus);
+  }, [refreshCurrentUser, refreshContributionData, reloadAllowance]);
+  const { checkingNow: checkingTransferStatus, checkNow: checkTransferStatusNow } = useTransferStatus(
+    receipt?.reference,
+    receipt?.status,
+    user?.id,
+    updateTransferStatus
+  );
 
   const stage = receipt ? "receipt" : review ? "review" : step;
   const bankCode = bank?.code;
@@ -435,6 +450,11 @@ export default function TransferForm() {
     const bankLabel = receipt.bank_name || review.bank.name;
     const acctLabel = receipt.account_number || review.account;
     const recipientFullName = receipt.full_name || review.recipient;
+    const failureReason = failed
+      ? getFailureReason({ complete_message: receipt.complete_message }, status) ||
+        "This transfer could not be completed by the bank network right now. Your full amount has been safely returned to your CollectiPay wallet."
+      : undefined;
+    const refundedTotal = Math.round((Number(receipt.amount ?? review.amount) + Number(receipt.fee ?? review.fee)) * 100) / 100;
     const receiptPayload = {
       kind: "transfer" as const,
       title: "Bank transfer",
@@ -453,6 +473,12 @@ export default function TransferForm() {
         subtitle: acctLabel,
         bankName: bankLabel,
       },
+      extraRows: failed
+        ? [
+            ...(failureReason ? [{ label: "Status Note", value: failureReason }] : []),
+            { label: "Wallet Refund", value: `${money(refundedTotal)} safely returned to your wallet`, highlight: true },
+          ]
+        : undefined,
     };
 
     const currentSaved = beneficiaries.find(
@@ -469,6 +495,46 @@ export default function TransferForm() {
             recipientSubline={`${bankLabel} · ${formatAccountNumberSpaced(acctLabel)}`}
             variant="transfer"
           />
+
+          {!complete && !failed && (
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-border/80 bg-muted/40 px-4 py-2.5 text-xs">
+              <span className="text-muted-foreground">
+                {checkingTransferStatus
+                  ? "Checking live status with the bank…"
+                  : "Confirming with receiving bank automatically."}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 shrink-0 gap-1.5 rounded-lg px-2.5 text-xs font-semibold"
+                disabled={checkingTransferStatus}
+                onClick={checkTransferStatusNow}
+              >
+                <RefreshCw
+                  size={12}
+                  className={cn(checkingTransferStatus && "animate-spin")}
+                  aria-hidden="true"
+                />
+                {checkingTransferStatus ? "Checking…" : "Check now"}
+              </Button>
+            </div>
+          )}
+
+          {failed && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/8 px-4 py-3 text-xs leading-relaxed text-foreground"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+              <div className="space-y-1">
+                <p className="font-bold text-foreground">
+                  Transfer not completed · <span className="text-emerald-700 dark:text-emerald-300">{money(refundedTotal)} safely returned to your wallet</span>
+                </p>
+                {failureReason && <p className="text-muted-foreground">{failureReason}</p>}
+              </div>
+            </div>
+          )}
 
           {/* 2x2 Native Quick Action Grid */}
           <div className="grid grid-cols-2 gap-2.5">
@@ -931,16 +997,10 @@ export default function TransferForm() {
                   inputMode="decimal"
                   autoComplete="off"
                   placeholder="100.00 – 500,000.00"
-                  value={amount}
+                  value={formatAmountInputDisplay(amount)}
                   className="h-auto min-w-0 border-0 bg-transparent px-1 py-0 text-3xl font-extrabold tracking-tight tabular-nums shadow-none focus-visible:ring-0 md:text-3xl"
                   onChange={(event) => {
-                    const stripped = event.target.value.replace(/,/g, "").replace(/[^0-9.]/g, "");
-                    const [whole, ...decimals] = stripped.split(".");
-                    const sanitized =
-                      decimals.length > 0
-                        ? `${whole}.${decimals.join("").slice(0, 2)}`
-                        : whole;
-                    setAmount(sanitized);
+                    applyFormattedAmountChange(event.target, setAmount);
                     setError("");
                   }}
                 />

@@ -4,6 +4,8 @@ import type { Database } from "@/integrations/supabase/types";
 export type AdminTransaction = Database["public"]["Tables"]["transactions"]["Row"] & {
   profiles?: { name: string | null; email: string | null };
   contribution_groups?: { name: string | null };
+  admin_failure_reason?: string | null;
+  admin_failure_category?: string | null;
 };
 
 const kinds = new Map<string, CollectiPayReceiptData["kind"]>([
@@ -23,6 +25,24 @@ export function adminTransactionReceipt(transaction: AdminTransaction): Collecti
   const title = debitAdjustment ? "Wallet debit adjustment"
     : creditAdjustment ? "Wallet credit adjustment"
     : isPenaltyTransaction(transaction) ? "Compliance Penalty" : undefined;
+  const meta = (transaction.metadata && typeof transaction.metadata === "object" && !Array.isArray(transaction.metadata))
+    ? (transaction.metadata as Record<string, unknown>)
+    : {};
+  const extraRows: Array<{ label: string; value: string; highlight?: boolean }> = [];
+  if (transaction.admin_failure_reason) {
+    extraRows.push({
+      label: "Provider Reason (Admin)",
+      value: transaction.admin_failure_reason,
+      highlight: true,
+    });
+  }
+  if (transaction.type === "transfer" && transaction.status === "failed" && meta.refunded_automatically === true) {
+    const refunded = Number(meta.total_debited ?? transaction.amount ?? 0);
+    extraRows.push({
+      label: "Wallet Refund",
+      value: `₦${refunded.toLocaleString("en-NG", { maximumFractionDigits: 2 })} auto-refunded`,
+    });
+  }
 
   return {
     kind: debitAdjustment ? "withdrawal" : kind,
@@ -42,5 +62,6 @@ export function adminTransactionReceipt(transaction: AdminTransaction): Collecti
       name: transaction.profiles?.name || transaction.profiles?.email || "CollectiPay Member",
       subtitle: transaction.profiles?.email || undefined,
     },
+    extraRows: extraRows.length > 0 ? extraRows : undefined,
   };
 }

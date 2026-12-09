@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useBankDirectory } from "@/hooks/useBankDirectory";
 import { parseBulkAmount, type BulkRecipientInput } from "@/lib/bulkTransfers";
+import { applyFormattedAmountChange, formatAmountInputDisplay } from "@/utils/amountInput";
 import type { BankOption } from "@/services/supabase/beneficiaryService";
 import type { BulkTransferSettings } from "@/services/supabase/bulkTransferService";
 
@@ -113,8 +114,8 @@ export function BulkTransferRecipientsForm({ settings, active, busy, error, onEd
               </div>
               <div className="min-w-0 space-y-1.5">
                 <Label htmlFor="bulk-recipient-amount">Amount (₦)</Label>
-                <Input id="bulk-recipient-amount" inputMode="decimal" placeholder="0.00" value={editor.amount}
-                  onChange={(event) => edit({ ...editor, amount: event.target.value })} className="h-11 rounded-xl" disabled={busy} />
+                <Input id="bulk-recipient-amount" type="text" inputMode="decimal" placeholder="0.00" value={formatAmountInputDisplay(editor.amount)}
+                  onChange={(event) => applyFormattedAmountChange(event.target, (sanitized) => edit({ ...editor, amount: sanitized }))} className="h-11 rounded-xl tabular-nums" disabled={busy} />
               </div>
             </div>
             {editorError && <p role="alert" className="text-sm text-destructive">{editorError}</p>}

@@ -12,6 +12,7 @@ import {
   Grid2x2,
   ImagePlus,
   Search,
+  Sparkles,
   Sun,
   Trash2,
 } from "lucide-react";
@@ -49,6 +50,9 @@ import {
   visibleDescriptionLength,
 } from "@/lib/groupDescription";
 import { cn } from "@/lib/utils";
+import { applyFormattedAmountChange, formatAmountInputDisplay } from "@/utils/amountInput";
+import { AiGroupCopyDialog } from "./AiGroupCopyDialog";
+import type { AiCopyTarget } from "@/services/supabase/aiGroupCopyService";
 
 export type GroupDetails = {
   name: string;
@@ -155,8 +159,15 @@ export default function DetailsStep({
   const [error, setError] = useState<ReturnType<typeof getDetailsError>>(null);
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
   const [categoryQuery, setCategoryQuery] = useState("");
+  const [aiDialogOpen, setAiDialogOpen] = useState(false);
+  const [aiTarget, setAiTarget] = useState<AiCopyTarget>("both");
   const advanced = useRef<HTMLDetailsElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const openAiAssistant = (mode: AiCopyTarget) => {
+    setAiTarget(mode);
+    setAiDialogOpen(true);
+  };
 
   const visibleCategories = useMemo(() => {
     const featured = CATEGORIES.filter((c) => FEATURED_CATEGORY_VALUES.includes(c.value));
@@ -310,22 +321,32 @@ export default function DetailsStep({
               const containsEmoji = !liveHint && hasGroupNameEmoji(formData.name);
               return (
                 <>
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <Label htmlFor="group-name" className="text-sm font-semibold">
                       Group name
                     </Label>
-                    <span
-                      className={cn(
-                        "text-xs font-semibold tabular-nums",
-                        isOverLimit
-                          ? "text-destructive"
-                          : nameLen >= GROUP_NAME_MAX_LENGTH - 3
-                            ? "text-amber-600 dark:text-amber-400"
-                            : "text-muted-foreground"
-                      )}
-                    >
-                      {nameLen}/{GROUP_NAME_MAX_LENGTH}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openAiAssistant("title")}
+                        className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/8 px-2.5 py-1 text-[11px] font-bold text-primary transition-colors hover:bg-primary/15"
+                      >
+                        <Sparkles className="h-3 w-3" aria-hidden="true" />
+                        {formData.name.trim() ? "Optimize with AI" : "AI title"}
+                      </button>
+                      <span
+                        className={cn(
+                          "text-xs font-semibold tabular-nums",
+                          isOverLimit
+                            ? "text-destructive"
+                            : nameLen >= GROUP_NAME_MAX_LENGTH - 3
+                              ? "text-amber-600 dark:text-amber-400"
+                              : "text-muted-foreground"
+                        )}
+                      >
+                        {nameLen}/{GROUP_NAME_MAX_LENGTH}
+                      </span>
+                    </div>
                   </div>
                   <Input
                     id="group-name"
@@ -391,14 +412,17 @@ export default function DetailsStep({
               <Input
                 id="group-goal"
                 name="group-goal"
-                type="number"
+                type="text"
                 inputMode="decimal"
-                min="0.01"
-                step="any"
-                placeholder="250000"
+                autoComplete="off"
+                placeholder="250,000"
                 required
-                value={formData.targetAmount}
-                onChange={(event) => handleChange("targetAmount", event.target.value)}
+                value={formatAmountInputDisplay(formData.targetAmount)}
+                onChange={(event) =>
+                  applyFormattedAmountChange(event.target, (sanitized) =>
+                    handleChange("targetAmount", sanitized)
+                  )
+                }
                 className="h-12 rounded-xl pl-9 text-base font-semibold tabular-nums"
                 {...fieldError("group-goal")}
               />
@@ -537,6 +561,33 @@ export default function DetailsStep({
             </div>
           </div>
 
+          {/* Smart AI Title & Description Banner */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/20 bg-gradient-to-r from-primary/8 via-accent/35 to-primary/5 px-4 py-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-foreground sm:text-sm">
+                  Need help writing your title or description?
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  AI can craft or polish both from your category{coverPreviewUrl ? ", cover photo," : ""} or a short note.
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => openAiAssistant("both")}
+              className="h-9 shrink-0 gap-1.5 rounded-xl border-primary/30 bg-background font-semibold text-primary hover:bg-primary/10"
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              Write with AI
+            </Button>
+          </div>
+
           {/* Expandable Schedule, Suggested Share & Rules */}
           <details ref={advanced} className="overflow-hidden rounded-2xl border bg-muted/20">
             <summary className="app-disclosure px-4">
@@ -576,13 +627,16 @@ export default function DetailsStep({
                   <Input
                     id="group-amount"
                     name="group-amount"
-                    type="number"
+                    type="text"
                     inputMode="decimal"
-                    min="0.01"
-                    step="any"
-                    placeholder="e.g. 25000"
-                    value={formData.contributionAmount}
-                    onChange={(event) => handleChange("contributionAmount", event.target.value)}
+                    autoComplete="off"
+                    placeholder="e.g. 25,000"
+                    value={formatAmountInputDisplay(formData.contributionAmount)}
+                    onChange={(event) =>
+                      applyFormattedAmountChange(event.target, (sanitized) =>
+                        handleChange("contributionAmount", sanitized)
+                      )
+                    }
                     className="h-11 rounded-xl pl-8 tabular-nums"
                     {...fieldError("group-amount")}
                   />
@@ -656,23 +710,33 @@ export default function DetailsStep({
                   const isOverDescLimit = descLen > GROUP_DESCRIPTION_MAX_LENGTH;
                   return (
                     <>
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <Label htmlFor="group-description" className="text-sm font-semibold">
                           Description or house rules{" "}
                           <span className="font-normal text-muted-foreground">· Optional</span>
                         </Label>
-                        <span
-                          className={cn(
-                            "text-xs font-semibold tabular-nums",
-                            isOverDescLimit
-                              ? "text-destructive"
-                              : descLen >= GROUP_DESCRIPTION_MAX_LENGTH - 50
-                                ? "text-amber-600 dark:text-amber-400"
-                                : "text-muted-foreground"
-                          )}
-                        >
-                          {descLen}/{GROUP_DESCRIPTION_MAX_LENGTH}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openAiAssistant("description")}
+                            className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/8 px-2.5 py-1 text-[11px] font-bold text-primary transition-colors hover:bg-primary/15"
+                          >
+                            <Sparkles className="h-3 w-3" aria-hidden="true" />
+                            {formData.description.trim() ? "Optimize with AI" : "AI description"}
+                          </button>
+                          <span
+                            className={cn(
+                              "text-xs font-semibold tabular-nums",
+                              isOverDescLimit
+                                ? "text-destructive"
+                                : descLen >= GROUP_DESCRIPTION_MAX_LENGTH - 50
+                                  ? "text-amber-600 dark:text-amber-400"
+                                  : "text-muted-foreground"
+                            )}
+                          >
+                            {descLen}/{GROUP_DESCRIPTION_MAX_LENGTH}
+                          </span>
+                        </div>
                       </div>
                       <Textarea
                         id="group-description"
@@ -800,6 +864,31 @@ export default function DetailsStep({
           </div>
         </DialogContent>
       </Dialog>
+
+      <AiGroupCopyDialog
+        open={aiDialogOpen}
+        onOpenChange={setAiDialogOpen}
+        initialTarget={aiTarget}
+        category={formData.category}
+        draftName={formData.name}
+        draftDescription={formData.description}
+        targetAmount={formData.targetAmount}
+        contributionAmount={formData.contributionAmount}
+        frequency={formData.frequency}
+        endDate={formData.endDate}
+        coverPreviewUrl={coverPreviewUrl}
+        onApplyTitle={(title) => {
+          setError(null);
+          handleChange("name", title);
+        }}
+        onApplyDescription={(description) => {
+          setError(null);
+          handleChange("description", description);
+          if (advanced.current) {
+            advanced.current.open = true;
+          }
+        }}
+      />
     </>
   );
 }

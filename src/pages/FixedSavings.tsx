@@ -5,6 +5,7 @@ import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDownToLine, ArrowRight, Clock3, LockKeyhole, Snowflake } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { applyFormattedAmountChange, formatAmountInputDisplay } from "@/utils/amountInput";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -322,9 +323,9 @@ function AccountSavings({ owner }: { owner: string }) {
               <h2 className="app-section-title">Lock money</h2>
               <div className="space-y-1.5">
                 <Label htmlFor="savings-amount">Amount in naira</Label>
-                <Input id="savings-amount" className="h-12" inputMode="decimal" placeholder="0.00" value={amount} disabled={checkingQuote || pendingConfirmation} onChange={(event) => {
+                <Input id="savings-amount" type="text" className="h-12 tabular-nums" inputMode="decimal" placeholder="0.00" value={formatAmountInputDisplay(amount)} disabled={checkingQuote || pendingConfirmation} onChange={(event) => {
                   if (quote) clearSavedQuote();
-                  setAmount(event.target.value);
+                  applyFormattedAmountChange(event.target, setAmount);
                 }} required={!quote || quoteExpired} />
                 <p className="text-xs text-muted-foreground">{naira.format(Number(user?.wallet_balance || 0))} available in your wallet</p>
                 {maximum != null && <p className="text-xs text-muted-foreground">Per lock {naira.format(minimum)} to {naira.format(maximum)}</p>}

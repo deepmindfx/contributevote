@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  Activity, BarChart3, Building2, ChevronDown, ChevronRight, ClipboardList, Gavel, KeyRound,
+  Activity, AlertTriangle, BarChart3, Building2, ChevronDown, ChevronRight, ClipboardList, Gavel, KeyRound,
   LayoutDashboard, LifeBuoy, LogOut, Menu, PanelLeftClose, PanelLeftOpen, ReceiptText, RefreshCw, ShieldAlert,
   Snowflake, Users, Vote, ArrowDownToLine, ListOrdered,
 } from "lucide-react";
@@ -35,6 +35,7 @@ const navigation = [
     label: "Payments",
     items: [
       { id: "ledger", label: "Ledger", icon: ReceiptText },
+      { id: "failed-transfers", label: "Failed transfers", icon: AlertTriangle },
       { id: "external", label: "Outside payments", icon: ArrowDownToLine },
       { id: "bulk-transfers", label: "Bulk transfers", icon: ListOrdered },
       { id: "ice-vault", label: "Ice Vault", icon: Snowflake },

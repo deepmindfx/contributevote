@@ -13,7 +13,7 @@ export async function reconcileBankTransfer(
 ): Promise<string> {
   const reference = row.reference_id;
   const meta = row.metadata ?? {};
-  const observeOnly = lookup.auditRecovered === true && row.status === "failed" && Boolean(meta.payout_recovery_id);
+  const observeOnly = lookup.auditRecovered === true && row.status === "failed" && Boolean(meta.payout_recovery_id || meta.refunded_automatically);
   if (row.status !== "pending" && !observeOnly) return row.status;
   if (meta.dispatch_guard && !meta.dispatched_at) {
     if (Date.now() - Date.parse(row.created_at) < 120_000) return row.status;
@@ -62,7 +62,10 @@ export async function reconcileBankTransfer(
       lookup.onProviderStatus?.("NOT_FOUND");
     }
   } else unavailable = true;
-  if (unavailable) lookup.onUnavailable?.();
+  if (unavailable) {
+    lookup.onUnavailable?.();
+    if (!lookup.issue) return row.status;
+  }
   return pending(lookup.issue);
 }
 
@@ -84,15 +87,24 @@ export function findMatchingProviderIds(row: TransferRow, candidates: any[]) {
 
 async function settleVerifiedBankTransfer(db: any, row: TransferRow, match: any) {
   const state = String(match?.status || "").toUpperCase();
-  const status = state === "SUCCESSFUL" ? "completed" : ["FAILED", "CANCELLED", "CANCELED"].includes(state) ? "failed" : "pending";
+  const status = state === "SUCCESSFUL" ? "completed" : ["FAILED", "CANCELLED", "CANCELED", "REVERSED"].includes(state) ? "failed" : "pending";
   const bankName = typeof match?.bank_name === "string" && match.bank_name.trim()
     ? match.bank_name.trim().slice(0, 120)
     : undefined;
   const completeMessage = typeof match?.complete_message === "string" && match.complete_message.trim()
     ? match.complete_message.trim().slice(0, 240)
     : undefined;
+  if (status === "pending") {
+    const meta = row.metadata ?? {};
+    const sameLookupId = String(meta.payout_lookup_id ?? "") === String(match.id);
+    const sameBank = !bankName || String(meta.bank_name ?? "") === bankName;
+    if (sameLookupId && sameBank) {
+      return "pending";
+    }
+  }
   return writeTransferStatus(db, row, status, {
     provider_checked: true,
+    provider_status: state,
     flutterwave_id: match.id,
     ...(status === "pending" ? { payout_lookup_id: String(match.id) } : {}),
     ...(bankName ? { bank_name: bankName } : {}),

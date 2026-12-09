@@ -146,14 +146,60 @@ export function listFlutterwaveTransfers(query: URLSearchParams, signal: AbortSi
 export async function getFlutterwaveTransfer(id: string, config: FlutterwaveRuntimeConfig) {
   const path = "/transfers/" + encodeURIComponent(id);
   const viaRelay = Boolean(config.staticIpProxyUrl && config.staticIpProxySecret);
-  const read = async (request: ReturnType<typeof flutterwaveFetch>) => {
+  const read = async (request: ReturnType<typeof flutterwaveFetch>, label: string) => {
     const remote = await request.catch(() => null);
-    const payload = remote?.response.ok ? await remote.response.json().catch(() => null) : null;
-    return payload?.status === "success" ? payload : null;
+    if (!remote?.response.ok) {
+      const status = remote?.response.status ?? 0;
+      await remote?.response.body?.cancel().catch(() => {});
+      throw new Error(`${label}:${status}`);
+    }
+    const payload = await remote.response.json().catch(() => null);
+    if (payload?.status !== "success") {
+      throw new Error(`${label}:non_success`);
+    }
+    return payload;
   };
-  const payload = await read(flutterwaveFetch(path, { method: "GET", signal: AbortSignal.timeout(viaRelay ? 4000 : 9000) }, config));
-  if (payload || !viaRelay) return payload;
-  return read(directTransferLookup(path, AbortSignal.timeout(5000), config));
+  if (!viaRelay) {
+    return read(flutterwaveFetch(path, { method: "GET", signal: AbortSignal.timeout(6000) }, config), "direct").catch(
+      (err) => {
+        console.warn("getFlutterwaveTransfer unavailable", { id, reason: String(err?.message || err) });
+        return null;
+      }
+    );
+  }
+  // Read-only lookup: race static-IP relay and direct Flutterwave API in parallel so the fastest healthy path wins (~300ms).
+  try {
+    return await Promise.any([
+      read(flutterwaveFetch(path, { method: "GET", signal: AbortSignal.timeout(4000) }, config), "relay"),
+      read(directTransferLookup(path, AbortSignal.timeout(4500), config), "direct"),
+    ]);
+  } catch (agg) {
+    const reasons = agg instanceof AggregateError ? agg.errors.map((e) => String(e?.message || e)) : [String(agg)];
+    console.warn("getFlutterwaveTransfer unavailable on both paths", { id, reasons });
+    return null;
+  }
+}
+
+export async function getFlutterwaveNgnBalance(config: FlutterwaveRuntimeConfig): Promise<number | null> {
+  if (!config.secretKey) return null;
+  const viaRelay = Boolean(config.staticIpProxyUrl && config.staticIpProxySecret);
+  const read = async (request: ReturnType<typeof flutterwaveFetch>): Promise<number | null> => {
+    const remote = await request.catch(() => null);
+    if (!remote?.response.ok) {
+      await remote?.response.body?.cancel().catch(() => {});
+      return null;
+    }
+    const payload = await remote.response.json().catch(() => null);
+    if (payload?.status !== 'success') return null;
+    const raw = payload?.data?.available_balance;
+    const numeric = typeof raw === 'number' ? raw : Number(raw);
+    return Number.isFinite(numeric) ? numeric : null;
+  };
+  const balance = await read(
+    flutterwaveFetch('/balances/NGN', { method: 'GET', signal: AbortSignal.timeout(viaRelay ? 3000 : 3500) }, config)
+  );
+  if (balance !== null || !viaRelay) return balance;
+  return read(directTransferLookup('/balances/NGN', AbortSignal.timeout(3000), config));
 }
 
 function directTransferLookup(path: string, signal: AbortSignal, config: FlutterwaveRuntimeConfig) {

@@ -37,14 +37,19 @@ Deno.serve(async (req) => {
         if (row?.metadata?.dispatched_at) {
           const [recordId] = findMatchingProviderIds(row, [data]);
           let conflictingSuccess = false;
-          await reconcileBankTransfer(db, row, config, {
+          let providerUnavailable = false;
+          const settledStatus = await reconcileBankTransfer(db, row, config, {
             recordId,
             auditRecovered: true,
+            onUnavailable: () => { providerUnavailable = true; },
             onProviderStatus: status => { conflictingSuccess = status === "SUCCESSFUL" && row.status === "failed"; },
           });
           if (conflictingSuccess) {
             const { error: auditError } = await db.rpc("service_flag_payout_recovery_conflict", { p_reference: reference });
             if (auditError) throw auditError;
+          }
+          if (providerUnavailable && settledStatus === "pending") {
+            return json({ error: "Transfer verification temporarily unavailable" }, 503);
           }
         }
       }

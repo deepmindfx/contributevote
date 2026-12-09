@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import {
   AlertCircle,
@@ -10,6 +10,7 @@ import {
   Sparkles,
   Wallet,
 } from "lucide-react";
+import { applyFormattedAmountChange, formatAmountInputDisplay } from "@/utils/amountInput";
 import { toast } from "sonner";
 import { GroupCover } from "@/components/contribution/GroupCover";
 import { Input } from "@/components/ui/input";
@@ -51,6 +52,7 @@ const ContributeSharePage = () => {
       true;
   const [pinDialogOpen, setPinDialogOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const contributingRef = useRef(false);
   const { url: shareCoverUrl, loading: shareCoverLoading } = useGroupCoverState(
     contribution?.privacy === "public" ? contribution.cover_image_url : null
   );
@@ -92,8 +94,10 @@ const ContributeSharePage = () => {
   }, [id]);
 
   const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = parseFloat(e.target.value);
-    setAmount(isNaN(value) ? 0 : value);
+    applyFormattedAmountChange(e.target, (sanitized) => {
+      const value = parseFloat(sanitized);
+      setAmount(Number.isNaN(value) ? 0 : value);
+    }, { allowDecimals: false });
   };
 
   const handleContribute = async () => {
@@ -132,7 +136,8 @@ const ContributeSharePage = () => {
   };
 
   const executeContribution = async (verifiedPin: string) => {
-    if (!user || !contribution) return;
+    if (!user || !contribution || contributingRef.current) return;
+    contributingRef.current = true;
     setPinDialogOpen(false);
     setIsLoading(true);
     try {
@@ -151,6 +156,7 @@ const ContributeSharePage = () => {
     } catch (error: any) {
       toast.error(error?.message || "Failed to process contribution");
     } finally {
+      contributingRef.current = false;
       setIsLoading(false);
     }
   };
@@ -433,11 +439,11 @@ const ContributeSharePage = () => {
                 </Label>
                 <Input
                   id="amount"
-                  type="number"
-                  min={minContribution || 100}
-                  step="100"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
                   placeholder="Enter amount in Naira"
-                  value={amount || ""}
+                  value={amount ? formatAmountInputDisplay(String(amount)) : ""}
                   onChange={handleAmountChange}
                   className="h-12 rounded-xl border-[#d5e0db] bg-white text-base font-bold text-[#0f1729] tabular-nums"
                 />

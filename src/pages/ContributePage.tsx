@@ -9,6 +9,7 @@ import { Separator } from "@/components/ui/separator";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Wallet, ArrowLeft, AlertCircle } from "lucide-react";
+import { applyFormattedAmountChange, formatAmountInputDisplay } from "@/utils/amountInput";
 import { toast } from "sonner";
 import { useSupabaseUser } from "@/contexts/SupabaseUserContext";
 import { useSupabaseContribution } from "@/contexts/SupabaseContributionContext";
@@ -80,8 +81,10 @@ const ContributePage = () => {
   }, [id, contributions]);
 
   const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = parseFloat(e.target.value);
-    setAmount(isNaN(value) ? 0 : value);
+    applyFormattedAmountChange(e.target, (sanitized) => {
+      const value = parseFloat(sanitized);
+      setAmount(Number.isNaN(value) ? 0 : value);
+    }, { allowDecimals: false });
   };
 
   const handleContribute = async () => {
@@ -270,11 +273,11 @@ const ContributePage = () => {
               <Label htmlFor="amount">Contribution Amount (₦)</Label>
               <Input
                 id="amount"
-                type="number"
-                min={minContribution || 100}
-                step="100"
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
                 placeholder="Enter amount"
-                value={amount || ""}
+                value={amount ? formatAmountInputDisplay(String(amount)) : ""}
                 onChange={handleAmountChange}
               />
               {minContribution > 0 && (

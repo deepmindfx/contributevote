@@ -62,6 +62,7 @@ import {
 } from "@/components/admin/AdminActionDialogs";
 import { AdminPaymentSettings } from "@/components/admin/AdminPaymentSettings";
 import { AdminPayoutHealth } from "@/components/admin/AdminPayoutHealth";
+import { AdminFailedTransferReviews } from "@/components/admin/AdminFailedTransferReviews";
 import { AdminPaymentReviews } from "@/components/admin/AdminPaymentReviews";
 import { AdminPaymentAlertSounds } from "@/components/admin/AdminPaymentAlertSounds";
 import { AdminPricingRevenue } from "@/components/admin/AdminPricingRevenue";
@@ -1692,9 +1693,32 @@ const AdminDashboard = () => {
                  ================================================================ */}
               <AdminView active={activeTab} value="gateway" className="space-y-4">
                 <AdminPayoutHealth />
+                <div className="cp-card-native flex flex-wrap items-center justify-between gap-3 p-4">
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="flex items-center gap-2 text-sm font-semibold">
+                      <AlertTriangle className="h-4 w-4 text-destructive" aria-hidden="true" />
+                      Failed transfers &amp; root-cause analysis
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Inspect raw Flutterwave errors, low-balance blocks, impacted users, failing banks, and wallet refund status in the dedicated workspace.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => navigate(sectionHref("failed-transfers"))}
+                  >
+                    Open Failed transfers
+                    <ArrowUpRight className="ml-1.5 h-4 w-4" aria-hidden="true" />
+                  </Button>
+                </div>
                 <AdminPaymentReviews />
                 <AdminPaymentAlertSounds />
                 <AdminPaymentSettings onSettingsSaved={() => void loadPlatformData()} />
+              </AdminView>
+              <AdminView active={activeTab} value="failed-transfers" className="space-y-4">
+                <AdminFailedTransferReviews onOpenGateway={() => navigate(sectionHref("gateway"))} />
               </AdminView>
               <AdminView active={activeTab} value="pricing" className="space-y-4">
                 <AdminPricingRevenue />

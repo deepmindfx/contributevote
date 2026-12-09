@@ -88,7 +88,7 @@ const formatTime = (iso: string) => {
 export default function WalletHistory() {
   const [search, setSearch] = useSearchParams();
   const bankView = search.get("view") === "bank";
-  const { user } = useSupabaseUser();
+  const { user, refreshCurrentUser } = useSupabaseUser();
   const { contributions, transactions, transactionsLoading: loading, refreshContributionData } = useSupabaseContribution();
   const [refreshing, setRefreshing] = useState(false);
   const [currency, setCurrency] = useState<"NGN" | "USD">("NGN");
@@ -96,10 +96,41 @@ export default function WalletHistory() {
   const [query, setQuery] = useState("");
   const [groupNames, setGroupNames] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<(CollectiPayReceiptData & { supportUrl?: string }) | null>(null);
-  const updateReceiptStatus = useCallback((status: string) => {
-    setSelected((receipt) => receipt ? { ...receipt, status } : receipt);
-  }, []);
-  useTransferStatus(selected?.reference, selected?.status, user?.id, updateReceiptStatus);
+  const updateReceiptStatus = useCallback(
+    (status: string, completeMessage?: string) => {
+      setSelected((receipt) => {
+        if (!receipt) return receipt;
+        const normalized = status.toLowerCase();
+        const isFailed = ["failed", "rejected", "cancelled", "canceled", "error"].includes(normalized);
+        const failureReason = isFailed
+          ? getFailureReason({ complete_message: completeMessage }, status)
+          : undefined;
+        const refundTotal = Number(receipt.amount || 0) + Number(receipt.fee || 0) + Number(receipt.vat || 0);
+        return {
+          ...receipt,
+          status,
+          extraRows: isFailed
+            ? [
+                ...(failureReason ? [{ label: "Status Note", value: failureReason }] : []),
+                {
+                  label: "Wallet Refund",
+                  value: `${displayAmount(refundTotal, "NGN")} safely returned to your wallet`,
+                  highlight: true,
+                },
+              ]
+            : receipt.extraRows,
+        };
+      });
+      void Promise.allSettled([refreshCurrentUser(), refreshContributionData(true)]);
+    },
+    [refreshCurrentUser, refreshContributionData]
+  );
+  const { checkingNow: checkingReceiptStatus, checkNow: checkReceiptStatusNow } = useTransferStatus(
+    selected?.reference,
+    selected?.status,
+    user?.id,
+    updateReceiptStatus
+  );
 
   const virtualAccount = (user?.preferences as { virtualAccount?: unknown } | null)?.virtualAccount;
   const userId = user?.id;
@@ -223,16 +254,28 @@ export default function WalletHistory() {
     const groupPayout = type === "withdrawal" && Boolean(transaction.contribution_id) && meta.gross_amount != null;
     const va = virtualAccount as { accountNumber?: string; bankName?: string } | undefined;
 
+    const isFailedTransfer =
+      type === "transfer" &&
+      ["failed", "rejected", "cancelled", "canceled", "error"].includes(
+        (transaction.status || "").toLowerCase()
+      );
+    const refundedAmount = Number(
+      meta.total_debited ?? Number(transaction.amount || 0) + (Number.isFinite(fee) ? fee : 0) + (Number(meta.vat) || 0)
+    );
     const extraRows = groupPayout
       ? [
           { label: "Gross group withdrawal", value: displayAmount(Number(meta.gross_amount), "NGN") },
           { label: "Platform fee", value: displayAmount(fee || 0, "NGN") },
           { label: "Wallet credited", value: displayAmount(Number(transaction.amount), "NGN"), highlight: true },
         ]
-      : failureReason
+      : isFailedTransfer || failureReason
       ? [
-          { label: "Failure Reason", value: failureReason },
-          { label: "Wallet Refund", value: meta.payout_recovery_id ? "Returned after provider review" : "Refunded automatically", highlight: true },
+          ...(failureReason ? [{ label: "Status Note", value: failureReason }] : []),
+          {
+            label: "Wallet Refund",
+            value: `${displayAmount(refundedAmount, "NGN")} safely returned to your wallet`,
+            highlight: true,
+          },
         ]
       : undefined;
 
@@ -629,6 +672,23 @@ export default function WalletHistory() {
               doneLabel="Close receipt"
             />
           )}
+          {selected?.reference?.startsWith("TRF_") &&
+            ["new", "initiated", "pending", "processing"].includes((selected.status || "").toLowerCase()) && (
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full gap-2 bg-card"
+                disabled={checkingReceiptStatus}
+                onClick={checkReceiptStatusNow}
+              >
+                <RefreshCw
+                  size={15}
+                  className={cn(checkingReceiptStatus && "animate-spin")}
+                  aria-hidden="true"
+                />
+                {checkingReceiptStatus ? "Checking bank status…" : "Check live bank status"}
+              </Button>
+            )}
           {selected?.supportUrl && <Button asChild variant="secondary" className="w-full"><Link to={selected.supportUrl}>Get help with this transaction</Link></Button>}
         </DialogContent>
       </Dialog>

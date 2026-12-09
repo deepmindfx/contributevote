@@ -136,13 +136,66 @@ export function getFailureReason(
   meta: Record<string, unknown>,
   status?: string | null
 ): string | undefined {
-  if (!status || !["failed", "rejected", "error"].includes(status.toLowerCase())) {
+  if (!status || !["failed", "rejected", "cancelled", "canceled", "error"].includes(status.toLowerCase())) {
     return undefined;
   }
   const raw = metaText(meta, "complete_message", "failureReason", "error", "reason");
-  if (!raw) return undefined;
-  if (raw.toLowerCase().includes("insufficient funds in customer wallet")) {
-    return "Payout settlement wallet is awaiting bank clearing (your CollectiPay wallet was automatically refunded).";
+  if (!raw) {
+    return "This transfer could not be completed by the bank network right now. Your full amount has been safely returned to your CollectiPay wallet.";
   }
-  return raw;
+
+  // Already sanitized user-safe copy from backend
+  if (raw.includes("safely returned to your CollectiPay wallet")) {
+    return raw;
+  }
+
+  const lower = raw.toLowerCase();
+
+  // Never expose internal payout-partner, liquidity, or merchant-wallet errors to end users
+  if (
+    lower.includes("insufficient funds") ||
+    lower.includes("insufficient balance") ||
+    lower.includes("customer wallet") ||
+    lower.includes("disburse failed") ||
+    lower.includes("settlement") ||
+    lower.includes("flutterwave") ||
+    lower.includes("ip whitelist") ||
+    lower.includes("unauthorized") ||
+    lower.includes("forbidden") ||
+    lower.includes("api key") ||
+    lower.includes("merchant") ||
+    lower.includes("payout provider") ||
+    lower.includes("never_dispatched")
+  ) {
+    return "This transfer could not be completed by the bank network right now. Your full amount has been safely returned to your CollectiPay wallet.";
+  }
+
+  if (
+    lower.includes("invalid account") ||
+    lower.includes("account not found") ||
+    lower.includes("no account") ||
+    lower.includes("account closed") ||
+    lower.includes("closed account") ||
+    lower.includes("dormant") ||
+    lower.includes("frozen") ||
+    lower.includes("restricted") ||
+    lower.includes("name mismatch") ||
+    lower.includes("invalid bank")
+  ) {
+    return "The receiving bank could not accept this transfer for the provided account details. Your full amount has been safely returned to your CollectiPay wallet.";
+  }
+
+  if (
+    lower.includes("timeout") ||
+    lower.includes("timed out") ||
+    lower.includes("network") ||
+    lower.includes("nip") ||
+    lower.includes("switch") ||
+    lower.includes("unavailable")
+  ) {
+    return "The receiving bank network could not complete this transfer at the moment. Your full amount has been safely returned to your CollectiPay wallet.";
+  }
+
+  // Default calm fallback so raw technical provider messages never alarm users
+  return "This transfer could not be completed by the bank network right now. Your full amount has been safely returned to your CollectiPay wallet.";
 }

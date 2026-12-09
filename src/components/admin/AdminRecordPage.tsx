@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 
 type View = "users" | "groups" | "ledger" | "user_ledger" | "aml" | "penalties" | "external" | "audit"
-  | "wallet_pending" | "wallet_history" | "payouts" | "inbound";
+  | "wallet_pending" | "wallet_history" | "payouts" | "inbound" | "failed_transfers";
 type Cursor = { id: string; cursor_at: string };
 type PageOptions = { status?: string; filter?: string; search?: string; enabled?: boolean; ownerId?: string };
 const pageSize = 25;

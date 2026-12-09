@@ -12,15 +12,15 @@ export async function runPayoutReconciliation(db: any, backup = false) {
     single: { resolved: 0, pending: 0, failed: 0 },
     bulk: { checked: 0, progressed: 0, failed: 0 },
   };
-  const cutoff = new Date(Date.now() - 30_000).toISOString();
+  const cutoff = new Date(Date.now() - 15_000).toISOString();
   const deadline = Date.now() + 45_000;
   try {
     const config = await getFlutterwaveConfig({ supabaseAdmin: db });
     const checkSingles = async () => {
       const { data, error } = await db.from("transactions").select(transferReconciliationFields)
         .eq("type", "transfer").eq("status", "pending").is("bulk_batch_id", null)
-        .filter("metadata->>pricing_reserved", "eq", "true").lt("updated_at", cutoff)
-        .order("updated_at").order("id").limit(32);
+        .filter("metadata->>pricing_reserved", "eq", "true").lt("created_at", cutoff)
+        .order("created_at").order("id").limit(32);
       if (error) throw error;
       const rows = (data ?? []) as TransferRow[];
       for (let offset = 0; offset < rows.length && Date.now() < deadline; offset += 8) {

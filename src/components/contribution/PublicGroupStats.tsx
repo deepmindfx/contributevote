@@ -1,7 +1,23 @@
-import { useEffect, useRef, useState } from "react";
-import { Building2, Calendar, Check, Copy, Info, ShieldCheck, Target, TrendingUp, Users } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Building2,
+  Calendar,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Info,
+  Search,
+  ShieldCheck,
+  Target,
+  TrendingUp,
+  Users,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { useShareGroupContributors } from "@/hooks/useShareGroupContributors";
+
+const CONTRIBUTORS_PAGE_SIZE = 10;
 
 interface PublicGroupStatsProps {
   groupId: string;
@@ -36,12 +52,15 @@ export function PublicGroupStats({
   showBankDetails = true,
 }: PublicGroupStatsProps) {
   const { data: contributors = [] } = useShareGroupContributors(groupId, true);
-  const [showAllContributors, setShowAllContributors] = useState(false);
+  const [contributorPage, setContributorPage] = useState(1);
+  const [contributorQuery, setContributorQuery] = useState("");
   const [copiedAccount, setCopiedAccount] = useState(false);
   const copyTimerRef = useRef<number>();
+  const listRef = useRef<HTMLUListElement | null>(null);
 
   useEffect(() => {
-    setShowAllContributors(false);
+    setContributorPage(1);
+    setContributorQuery("");
     setCopiedAccount(false);
   }, [groupId]);
 
@@ -57,7 +76,35 @@ export function PublicGroupStats({
   const remaining = Math.max(0, target - raised);
   const isFunded = target > 0 && raised >= target;
   const contributorsTotal = contributors.reduce((sum, item) => sum + item.amount, 0);
-  const visibleContributors = showAllContributors ? contributors : contributors.slice(0, 6);
+
+  const rankedContributors = useMemo(
+    () => contributors.map((item, idx) => ({ ...item, rank: idx + 1 })),
+    [contributors]
+  );
+
+  const filteredContributors = useMemo(() => {
+    const q = contributorQuery.trim().toLowerCase();
+    if (!q) return rankedContributors;
+    return rankedContributors.filter((item) => item.name.toLowerCase().includes(q));
+  }, [rankedContributors, contributorQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredContributors.length / CONTRIBUTORS_PAGE_SIZE));
+  const safePage = Math.min(contributorPage, totalPages);
+  const pageStart = (safePage - 1) * CONTRIBUTORS_PAGE_SIZE;
+  const pageEnd = Math.min(pageStart + CONTRIBUTORS_PAGE_SIZE, filteredContributors.length);
+  const visibleContributors = filteredContributors.slice(pageStart, pageEnd);
+
+  useEffect(() => {
+    if (contributorPage > totalPages) {
+      setContributorPage(totalPages);
+    }
+  }, [contributorPage, totalPages]);
+
+  const goToPage = (nextPage: number) => {
+    const clamped = Math.min(totalPages, Math.max(1, nextPage));
+    setContributorPage(clamped);
+    listRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   const copyAccountNumber = async () => {
     if (!accountNumber) return;
@@ -213,7 +260,7 @@ export function PublicGroupStats({
       {/* Public Contributors Ledger */}
       {contributors.length > 0 && (
         <div className="overflow-hidden rounded-2xl border border-[#e3ece7] bg-white">
-          <div className="flex items-center justify-between gap-2 border-b border-[#edf3f0] bg-[#f8fbf9] px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#edf3f0] bg-[#f8fbf9] px-4 py-3">
             <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#065f46]">
               <TrendingUp className="h-3.5 w-3.5 text-[#059669]" />
               Public Contributors
@@ -223,35 +270,103 @@ export function PublicGroupStats({
             </span>
           </div>
 
-          <ul className="divide-y divide-[#edf3f0]">
-            {visibleContributors.map((item, index) => (
-              <li
-                key={`${item.name}-${index}`}
-                className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm"
-              >
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#e8f4ee] text-[11px] font-bold text-[#065f46] tabular-nums">
-                    {index + 1}
-                  </span>
-                  <span className="truncate font-semibold text-[#0f1729]">{item.name}</span>
-                </div>
-                <span className="shrink-0 font-bold text-[#0f1729] tabular-nums">
-                  {formatNaira(item.amount)}
-                </span>
-              </li>
-            ))}
-          </ul>
+          {contributors.length > CONTRIBUTORS_PAGE_SIZE && (
+            <div className="border-b border-[#edf3f0] bg-[#fbfdfc] px-3.5 py-2.5">
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64717d]"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  value={contributorQuery}
+                  onChange={(e) => {
+                    setContributorQuery(e.target.value);
+                    setContributorPage(1);
+                  }}
+                  placeholder="Find a contributor…"
+                  aria-label="Search public contributors"
+                  className="h-8 w-full rounded-lg border border-[#d9e5df] bg-white pl-8 pr-8 text-xs text-[#0f1729] placeholder:text-[#7c8b85] focus:border-[#059669] focus:outline-none"
+                />
+                {contributorQuery && (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => {
+                      setContributorQuery("");
+                      setContributorPage(1);
+                    }}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-[#64717d] hover:bg-[#edf3f0] hover:text-[#0f1729]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
-          {contributors.length > 6 && (
-            <button
-              type="button"
-              onClick={() => setShowAllContributors((prev) => !prev)}
-              className="w-full border-t border-[#edf3f0] py-2.5 text-center text-xs font-bold text-[#059669] transition-colors hover:bg-[#f5f8f6]"
+          {visibleContributors.length > 0 ? (
+            <ul
+              ref={listRef}
+              className="max-h-[21rem] divide-y divide-[#edf3f0] overflow-y-auto overscroll-contain"
+              aria-label="Public contributors list"
             >
-              {showAllContributors
-                ? "Show fewer contributors"
-                : `Show all ${contributors.length} contributors`}
-            </button>
+              {visibleContributors.map((item) => (
+                <li
+                  key={`${item.rank}-${item.name}`}
+                  className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#e8f4ee] text-[11px] font-bold text-[#065f46] tabular-nums">
+                      {item.rank}
+                    </span>
+                    <span className="truncate font-semibold text-[#0f1729]">{item.name}</span>
+                  </div>
+                  <span className="shrink-0 font-bold text-[#0f1729] tabular-nums">
+                    {formatNaira(item.amount)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="px-4 py-6 text-center text-xs text-[#64717d]">
+              No contributors match “{contributorQuery.trim()}”.
+            </p>
+          )}
+
+          {filteredContributors.length > CONTRIBUTORS_PAGE_SIZE && (
+            <nav
+              aria-label="Contributors pagination"
+              className="flex flex-wrap items-center justify-between gap-2 border-t border-[#edf3f0] bg-[#fbfdfc] px-3.5 py-2.5 text-xs"
+            >
+              <span className="text-[#64717d] tabular-nums">
+                Showing <strong className="font-semibold text-[#0f1729]">{pageStart + 1}–{pageEnd}</strong> of{" "}
+                <strong className="font-semibold text-[#0f1729]">{filteredContributors.length}</strong>
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => goToPage(safePage - 1)}
+                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#d5e0db] bg-white px-2.5 font-semibold text-[#0f1729] transition-colors hover:bg-[#f2f8f5] disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  Prev
+                </button>
+                <span className="px-1 font-semibold text-[#4b5b53] tabular-nums">
+                  {safePage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => goToPage(safePage + 1)}
+                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#d5e0db] bg-white px-2.5 font-semibold text-[#0f1729] transition-colors hover:bg-[#f2f8f5] disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  Next
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            </nav>
           )}
 
           <div className="flex items-center justify-between border-t border-[#dfe8e3] bg-[#f2f8f5] px-4 py-3 text-xs">
