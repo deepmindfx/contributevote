@@ -38,7 +38,8 @@ BEGIN
     RAISE EXCEPTION 'Group name must be between 3 and 35 characters (used as the bank account name).';
   END IF;
 
-  IF v_name ~ '[[:cntrl:]<>@#$%*/\\|{}\[\]^=;:?"`~+!()_]' THEN
+  -- In PostgreSQL POSIX regex, literal ']' must come first inside [...]
+  IF v_name ~ '[]<>@#$%*/\|{}[^=;:?"`~+!()_[:cntrl:]]' THEN
     RAISE EXCEPTION 'Group name cannot contain special symbols or control characters.';
   END IF;
 

@@ -28,6 +28,7 @@ export function GroupJoinPreview({
   error,
   inviter,
   headerAction,
+  topContent,
   onRetry,
   children,
 }: {
@@ -36,6 +37,7 @@ export function GroupJoinPreview({
   error: string;
   inviter?: string;
   headerAction?: ReactNode;
+  topContent?: ReactNode;
   onRetry?: () => void;
   children?: ReactNode;
 }) {
@@ -108,6 +110,7 @@ export function GroupJoinPreview({
                 <GroupCover url={group.cover_image_url} name={group.name} category={group.category} />
               )}
               <div className="space-y-5 p-5 sm:p-7">
+                {topContent}
                 <GroupRules group={group} />
                 {children}
               </div>

@@ -54,17 +54,16 @@ export default function JoinGroup() {
     }
   };
 
-  const accountNumber = [group?.account_number, group?.bank_details?.accountNumber]
+  const accountNumber = [group?.account_number, group?.account_details?.accountNumber, group?.account_details?.account_number]
     .find((value): value is string => typeof value === "string" && /^\d{10}$/.test(value));
   const bankName =
     group?.bank_name ||
     group?.account_details?.bank_name ||
-    group?.account_details?.bankName ||
-    group?.bank_details?.bankName;
+    group?.account_details?.bankName;
   const accountName =
     group?.account_name ||
     group?.account_details?.accountName ||
-    group?.bank_details?.accountName ||
+    group?.account_details?.account_name ||
     group?.name;
 
   const shareControl = group ? (
@@ -86,28 +85,30 @@ export default function JoinGroup() {
     />
   ) : null;
 
+  const publicStatsBlock = group ? (
+    <PublicGroupStats
+      groupId={group.id}
+      groupName={group.name}
+      currentAmount={Number(group.current_amount || 0)}
+      targetAmount={Number(group.target_amount || 0)}
+      frequency={group.frequency}
+      enableVotingRights={group.enable_voting_rights}
+      votingThreshold={group.voting_threshold}
+      accountNumber={accountNumber}
+      bankName={bankName}
+      accountName={accountName}
+    />
+  ) : null;
+
   return (
     <GroupJoinPreview
       group={group}
       loading={!current && Boolean(id)}
       headerAction={shareControl}
+      topContent={publicStatsBlock}
       error={current?.failed ? "We couldn’t load this group. Try again." : "This group is unavailable for public joining."}
       onRetry={current?.failed ? () => setRetry((value) => value + 1) : undefined}
     >
-      {group && (
-        <PublicGroupStats
-          groupId={group.id}
-          groupName={group.name}
-          currentAmount={Number(group.current_amount || 0)}
-          targetAmount={Number(group.target_amount || 0)}
-          frequency={group.frequency}
-          enableVotingRights={group.enable_voting_rights}
-          votingThreshold={group.voting_threshold}
-          accountNumber={accountNumber}
-          bankName={bankName}
-          accountName={accountName}
-        />
-      )}
       {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
       <div className="space-y-2.5 pt-1">
         {authLoading ? (
