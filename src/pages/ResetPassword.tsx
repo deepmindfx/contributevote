@@ -306,7 +306,7 @@ export default function ResetPassword() {
         redirectTo: `${window.location.origin}/reset-password`,
       });
       if (error) {
-        setRequestError(formatResetRequestError(error.message));
+        setRequestError(formatResetRequestError(error.message, error.code, error.status));
         return;
       }
       setLinkError("");

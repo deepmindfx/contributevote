@@ -73,16 +73,24 @@ export function formatRecoveryLinkError(
   return "This password reset link is no longer valid. Request a fresh link below.";
 }
 
-export function formatResetRequestError(message?: string): string {
+export function formatResetRequestError(
+  message?: string,
+  code?: string,
+  status?: number
+): string {
   const text = (message || "").trim();
   const lower = text.toLowerCase();
+  const lowerCode = (code || "").toLowerCase();
 
   if (
+    status === 429 ||
+    lowerCode.includes("rate_limit") ||
     lower.includes("rate limit") ||
     lower.includes("too many requests") ||
-    lower.includes("email rate limit exceeded")
+    lower.includes("email rate limit exceeded") ||
+    lower.includes("over_email_send_rate_limit")
   ) {
-    return "Too many reset emails were requested recently. Please wait a few minutes and try again.";
+    return "Password reset emails are temporarily at capacity. Please try again in the next hour.";
   }
 
   if (lower.includes("for security purposes, you can only request this after")) {

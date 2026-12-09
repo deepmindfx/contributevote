@@ -93,7 +93,7 @@ export default function ForgotPassword() {
         redirectTo: `${window.location.origin}/reset-password`,
       });
       if (error) {
-        const message = formatResetRequestError(error.message);
+        const message = formatResetRequestError(error.message, error.code, error.status);
         setErrorMessage(message);
         toast.error(message);
       } else {
