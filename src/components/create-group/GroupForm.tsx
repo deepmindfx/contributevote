@@ -403,7 +403,10 @@ function AccountGroupForm({ owner }: { owner: string }) {
         return;
       }
       quoteRevision.current++;
-      const eligibility = await checkGroupCreationEligibility(user.id);
+      const [eligibility] = await Promise.all([
+        checkGroupCreationEligibility(user.id),
+        refreshCurrentUser().catch(() => undefined),
+      ]);
       if (!mounted.current) return;
       setFreeRemaining(typeof eligibility?.free_remaining === "number" ? eligibility.free_remaining : null);
       if (eligibility?.can_create_group === false) {
@@ -628,6 +631,7 @@ function AccountGroupForm({ owner }: { owner: string }) {
             formData={formData}
             coverPreviewUrl={coverPreviewUrl}
             freeRemaining={freeRemaining}
+            walletBalance={Number(user?.wallet_balance ?? 0)}
             onPrivacyChange={(privacy) => update("privacy", privacy)}
             onVotingChange={(enabled) => update("enableVotingRights", enabled)}
             onThresholdChange={(threshold) => update("votingThreshold", threshold)}

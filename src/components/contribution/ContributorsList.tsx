@@ -76,7 +76,9 @@ export function ContributorsList({ groupId }: ContributorsListProps) {
     if (!searchQuery) return contributors;
     const lowerQuery = searchQuery.toLowerCase();
     return contributors.filter(c => {
-      const name = c.metadata?.senderName || c.profiles?.name || 'Anonymous';
+      const name = c.anonymous
+        ? 'Anonymous'
+        : c.contributor_name || c.metadata?.senderName || c.profiles?.name || 'Contributor';
       return name.toLowerCase().includes(lowerQuery);
     });
   }, [contributors, searchQuery]);
@@ -145,11 +147,10 @@ export function ContributorsList({ groupId }: ContributorsListProps) {
             {filteredContributors.map((contributor) => {
               const isBankTransfer = contributor.join_method === 'bank_transfer';
               const senderName = contributor.metadata?.senderName;
-              const name = isBankTransfer && senderName
-                ? senderName
-                : contributor.anonymous 
-                  ? 'Anonymous' 
-                  : contributor.profiles?.name || 'Unknown';
+              const name = contributor.anonymous
+                ? 'Anonymous'
+                : contributor.contributor_name ||
+                  (isBankTransfer && senderName ? senderName : contributor.profiles?.name || 'Contributor');
               const initials = name.substring(0, 2).toUpperCase();
               const hasVotingRights = (contributor as any).has_voting_rights;
 
@@ -232,11 +233,12 @@ export function ContributorsList({ groupId }: ContributorsListProps) {
           onOpenChange={setDialogOpen}
           contributorId={selectedContributor.id}
           contributorName={
-            selectedContributor.join_method === 'bank_transfer' && selectedContributor.metadata?.senderName
-              ? selectedContributor.metadata.senderName
-              : selectedContributor.anonymous
-                ? 'Anonymous'
-                : selectedContributor.profiles?.name || 'Unknown'
+            selectedContributor.anonymous
+              ? 'Anonymous'
+              : selectedContributor.contributor_name ||
+                (selectedContributor.join_method === 'bank_transfer' && selectedContributor.metadata?.senderName
+                  ? selectedContributor.metadata.senderName
+                  : selectedContributor.profiles?.name || 'Contributor')
           }
           groupId={groupId}
           groupName={groupName}

@@ -492,7 +492,7 @@ export default function GroupDetail() {
             )}
             <TabsContent value="overview" className="mt-3">
               <Card className="rounded-2xl px-4 sm:px-5">
-                <details>
+                <details open>
                   <summary className="app-disclosure">
                     <span className="font-semibold">Group rules</span>
                     <ChevronDown size={16} aria-hidden="true" />

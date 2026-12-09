@@ -5,7 +5,6 @@ import {
   Globe,
   Lock,
   ShieldCheck,
-  Sparkles,
   Vote,
 } from "lucide-react";
 import { CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
@@ -32,6 +31,7 @@ interface SettingsStepProps {
   formData: GroupDetails & GroupSettings;
   coverPreviewUrl?: string | null;
   freeRemaining?: number | null;
+  walletBalance?: number;
   onPrivacyChange: (privacy: GroupSettings["privacy"]) => void;
   onVotingChange: (enabled: boolean) => void;
   onThresholdChange: (threshold: number) => void;
@@ -44,6 +44,7 @@ export default function SettingsStep({
   formData,
   coverPreviewUrl,
   freeRemaining,
+  walletBalance,
   onPrivacyChange,
   onVotingChange,
   onThresholdChange,
@@ -58,6 +59,15 @@ export default function SettingsStep({
 
   const targetNum = Number(formData.targetAmount || 0);
   const isPublic = formData.privacy === "public";
+  const requiredFee = isPublic
+    ? 1000
+    : typeof freeRemaining === "number"
+      ? freeRemaining > 0
+        ? 0
+        : 500
+      : 0;
+  const hasInsufficientWallet =
+    requiredFee > 0 && typeof walletBalance === "number" && walletBalance < requiredFee;
   const privateFeeBadge =
     typeof freeRemaining === "number"
       ? freeRemaining > 0
@@ -338,12 +348,16 @@ export default function SettingsStep({
             </div>
             <div className="col-span-2 sm:col-span-1">
               <span className="block text-[#b6dcc9]">Creation Fee</span>
-              <span className="mt-0.5 inline-flex items-center gap-1 text-sm font-semibold text-[#dbf5b4]">
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="mt-0.5 block text-sm font-semibold tabular-nums text-[#dbf5b4]">
                 {feeDisplay}
               </span>
             </div>
           </div>
+          {hasInsufficientWallet && typeof walletBalance === "number" && (
+            <div className="mt-3 rounded-xl border border-amber-300/35 bg-amber-400/15 px-3 py-2 text-xs text-amber-100">
+              Wallet balance is <strong className="tabular-nums">₦{walletBalance.toLocaleString("en-NG", { maximumFractionDigits: 2 })}</strong>. You need <strong className="tabular-nums">₦{requiredFee.toLocaleString("en-NG")}</strong> in your wallet to create this {formData.privacy} pool.
+            </div>
+          )}
           </div>
         </div>
       </CardContent>
