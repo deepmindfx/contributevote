@@ -1,8 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import html2canvas from 'html2canvas';
 
-interface ContributionData {
+export interface ContributionData {
   id: string;
   amount: number;
   description: string;
@@ -12,7 +11,7 @@ interface ContributionData {
   created_at: string;
 }
 
-interface ReceiptData {
+export interface ReceiptData {
   contributorName: string;
   groupName: string;
   groupId: string;
@@ -21,396 +20,726 @@ interface ReceiptData {
   contributionCount: number;
 }
 
-export class PDFGenerator {
-  private static readonly BRAND_COLOR = '#10B981'; // Green
-  private static readonly SECONDARY_COLOR = '#1E293B'; // Slate
-  private static readonly LIGHT_GRAY = '#F1F5F9';
+export interface GroupMemberPdfRow {
+  name: string;
+  totalContributed: number;
+  contributionCount: number;
+  method: string;
+  lastContributedAt?: string | null;
+  hasVotingRights?: boolean;
+  anonymous?: boolean;
+}
 
+export interface GroupMembersReportData {
+  groupId?: string;
+  groupName: string;
+  category?: string | null;
+  privacy?: string | null;
+  frequency?: string | null;
+  targetAmount: number;
+  currentAmount: number;
+  bankName?: string | null;
+  accountNumber?: string | null;
+  members: GroupMemberPdfRow[];
+}
+
+const EVERGREEN = '#0b352a';
+const EVERGREEN_DEEP = '#07241c';
+const RING_OUTER = '#134a3c';
+const RING_INNER = '#1b5e4c';
+const BRAND_GREEN = '#158059';
+const FOREST = '#0f6a47';
+const LIME_PILL = '#dcf6b8';
+const INK = '#0f241d';
+const MUTED = '#526b62';
+const BORDER = '#d8e6de';
+const SOFT_BG = '#f6faf7';
+const PALE_GREEN = '#e9f6ee';
+const ZEBRA_BG = '#f4f9f6';
+
+const MONEY_FMT = new Intl.NumberFormat('en-NG', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/**
+ * jsPDF built-in Helvetica only supports WinAnsi/Latin-1 characters.
+ * Normalize punctuation and strip emojis/non-Latin-1 glyphs so exported PDFs
+ * never show garbled bytes (like "¦" or "â€™").
+ */
+function pdfSafe(raw?: string | null, fallback = ''): string {
+  const value = String(raw ?? '').trim();
+  if (!value) return fallback;
+  const cleaned = value
+    .replace(/₦/g, 'NGN ')
+    .replace(/[\u2018\u2019\u2032]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/\u2026/g, '...')
+    .replace(/\u2022|\u00B7/g, ' | ')
+    .replace(/\u00A0/g, ' ')
+    // Remove emojis and any characters outside basic printable ASCII + Latin-1
+    .replace(/[^\x20-\x7E\xA1-\xFF]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned || fallback;
+}
+
+function fmtNgn(amount: number): string {
+  const n = Number.isFinite(Number(amount)) ? Number(amount) : 0;
+  return `NGN ${MONEY_FMT.format(n)}`;
+}
+
+function fmtAmountPlain(amount: number): string {
+  const n = Number.isFinite(Number(amount)) ? Number(amount) : 0;
+  return MONEY_FMT.format(n);
+}
+
+function safeFileSlug(raw: string): string {
+  const slug = pdfSafe(raw, 'Group')
+    .replace(/[^A-Za-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 40);
+  return slug || 'Group';
+}
+
+function formatDate(dateString?: string | null): string {
+  if (!dateString) return '-';
+  const d = new Date(dateString);
+  if (Number.isNaN(d.getTime())) return '-';
+  return d.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function formatTime(dateString?: string | null): string {
+  if (!dateString) return '-';
+  const d = new Date(dateString);
+  if (Number.isNaN(d.getTime())) return '-';
+  return d.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+function formatDateTime(dateString?: string | null): string {
+  if (!dateString) return '-';
+  const d = new Date(dateString);
+  if (Number.isNaN(d.getTime())) return '-';
+  return `${formatDate(dateString)}, ${formatTime(dateString)}`;
+}
+
+function formatMethod(raw?: string | null): string {
+  const cleaned = pdfSafe(raw || 'Wallet', 'Wallet').replace(/_/g, ' ');
+  return cleaned.replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+function drawText(
+  doc: jsPDF,
+  value: string,
+  x: number,
+  y: number,
+  size: number,
+  color: string,
+  bold = false,
+  align: 'left' | 'right' | 'center' = 'left'
+) {
+  doc.setFont('helvetica', bold ? 'bold' : 'normal');
+  doc.setFontSize(size);
+  doc.setTextColor(color);
+  doc.text(pdfSafe(value), x, y, align !== 'left' ? { align } : undefined);
+}
+
+function drawBrandMark(doc: jsPDF, x: number, y: number, compact = false) {
+  const r = compact ? 3.2 : 4.2;
+  doc.setFillColor(BRAND_GREEN);
+  doc.circle(x + r, y - 1.2, r, 'F');
+  // Inner crisp white "C" ring
+  doc.setDrawColor('#ffffff');
+  doc.setLineWidth(compact ? 0.7 : 0.9);
+  doc.circle(x + r, y - 1.2, r * 0.56, 'S');
+  // Small opening notch on the right of the C
+  doc.setFillColor(BRAND_GREEN);
+  doc.rect(x + r + r * 0.25, y - 1.2 - r * 0.35, r * 0.65, r * 0.7, 'F');
+
+  drawText(doc, 'CollectiPay', x + r * 2 + 2.8, y, compact ? 11.5 : 15, '#ffffff', true);
+}
+
+function drawHeroRingBackdrop(doc: jsPDF, pageWidth: number, headerH: number) {
+  // Subtle concentric rings echoing the CollectiPayReceipt green medallion
+  doc.setFillColor(RING_OUTER);
+  doc.circle(pageWidth - 20, headerH * 0.48, 34, 'F');
+  doc.setFillColor(RING_INNER);
+  doc.circle(pageWidth - 20, headerH * 0.48, 22, 'F');
+  doc.setFillColor(EVERGREEN);
+  doc.circle(pageWidth - 20, headerH * 0.48, 12.5, 'F');
+  // Subtle accent bar on right notch to mimic the "C" watermark
+  doc.setFillColor(RING_OUTER);
+  doc.rect(pageWidth - 18, headerH * 0.48 - 7, 22, 14, 'F');
+}
+
+function drawVerifiedPill(doc: jsPDF, rightX: number, topY: number, label: string) {
+  const safeLabel = pdfSafe(label);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.5);
+  const pillW = Math.max(30, doc.getTextWidth(safeLabel) + 11);
+  const pillH = 6.8;
+  const x = rightX - pillW;
+
+  doc.setFillColor(LIME_PILL);
+  doc.roundedRect(x, topY, pillW, pillH, 3.4, 3.4, 'F');
+  doc.setFillColor(BRAND_GREEN);
+  doc.circle(x + 4, topY + pillH / 2, 1.35, 'F');
+  drawText(doc, safeLabel, x + 7.2, topY + 4.7, 7.5, EVERGREEN_DEEP, true);
+}
+
+function drawReceiptPerforation(doc: jsPDF, margin: number, pageWidth: number, y: number) {
+  doc.setDrawColor('#c5dacd');
+  doc.setLineWidth(0.35);
+  // Dashed receipt tear line across the card width
+  const startX = margin + 4;
+  const endX = pageWidth - margin - 4;
+  for (let x = startX; x < endX; x += 4.2) {
+    doc.line(x, y, Math.min(x + 2.2, endX), y);
+  }
+  // Subtle ticket cutouts on both sides
+  doc.setFillColor('#ffffff');
+  doc.circle(margin, y, 2.4, 'F');
+  doc.circle(pageWidth - margin, y, 2.4, 'F');
+}
+
+function drawContinuationHeader(doc: jsPDF, margin: number, pageWidth: number, rightLabel: string) {
+  doc.setFillColor(EVERGREEN);
+  doc.rect(0, 0, pageWidth, 17, 'F');
+  doc.setFillColor(LIME_PILL);
+  doc.rect(0, 16.2, pageWidth, 0.8, 'F');
+  drawBrandMark(doc, margin, 10.6, true);
+  drawText(doc, rightLabel, pageWidth - margin, 10.4, 8.5, '#c8e9d8', false, 'right');
+}
+
+function drawVerifiedFooter(doc: jsPDF, margin: number, pageWidth: number, pageHeight: number) {
+  const totalPages = doc.getNumberOfPages();
+  for (let page = 1; page <= totalPages; page++) {
+    doc.setPage(page);
+    const lineY = pageHeight - 16;
+    doc.setDrawColor(BORDER);
+    doc.setLineWidth(0.3);
+    doc.line(margin, lineY, pageWidth - margin, lineY);
+
+    // Green verification dot matching CollectiPayReceipt
+    doc.setFillColor(BRAND_GREEN);
+    doc.circle(margin + 1.5, pageHeight - 10.7, 1.2, 'F');
+    drawText(
+      doc,
+      'Verified by CollectiPay  |  support@collectipay.com.ng  |  collectipay.com.ng',
+      margin + 4.8,
+      pageHeight - 9.7,
+      7.5,
+      MUTED
+    );
+    drawText(
+      doc,
+      `Page ${page} of ${totalPages}`,
+      pageWidth - margin,
+      pageHeight - 9.7,
+      7.8,
+      INK,
+      true,
+      'right'
+    );
+  }
+}
+
+export class PDFGenerator {
   /**
-   * Generate a single contribution receipt with modern design
+   * Generate a single contribution receipt — flagship CollectiPay receipt aesthetic
    */
   static generateSingleReceipt(
     contribution: ContributionData,
     contributorName: string,
     groupName: string
   ): void {
-    const doc = new jsPDF();
+    const doc = new jsPDF({ format: 'a4', unit: 'mm', compress: true });
     const pageWidth = doc.internal.pageSize.getWidth();
     const pageHeight = doc.internal.pageSize.getHeight();
+    const margin = 16;
+    const cardW = pageWidth - margin * 2;
+    const safeGroup = pdfSafe(groupName, 'CollectiPay Group');
+    const safeName = pdfSafe(contributorName, 'Contributor');
+    const safeRef = pdfSafe(contribution.reference_id || contribution.id, 'N/A');
 
-    // Background
-    doc.setFillColor(241, 245, 249); // slate-100
+    doc.setProperties({
+      title: `CollectiPay Receipt - ${safeGroup}`,
+      author: 'CollectiPay',
+    });
+
+    // Soft outer canvas
+    doc.setFillColor('#eef4f0');
     doc.rect(0, 0, pageWidth, pageHeight, 'F');
 
-    // White card background
-    const cardMargin = 15;
-    const cardWidth = pageWidth - (cardMargin * 2);
-    doc.setFillColor(255, 255, 255);
-    doc.roundedRect(cardMargin, 20, cardWidth, pageHeight - 40, 3, 3, 'F');
+    // Outer white receipt container
+    doc.setFillColor('#ffffff');
+    doc.setDrawColor(BORDER);
+    doc.setLineWidth(0.35);
+    doc.roundedRect(margin, 14, cardW, 206, 4.5, 4.5, 'FD');
 
-    // Success icon (green circle with checkmark)
-    doc.setFillColor(74, 222, 128); // green-400
-    doc.circle(pageWidth / 2, 40, 8, 'F');
-    doc.setDrawColor(255, 255, 255);
-    doc.setLineWidth(2);
-    // Checkmark
-    doc.line(pageWidth / 2 - 3, 40, pageWidth / 2 - 1, 42);
-    doc.line(pageWidth / 2 - 1, 42, pageWidth / 2 + 3, 38);
+    // Deep evergreen receipt hero header
+    const heroH = 62;
+    doc.setFillColor(EVERGREEN);
+    doc.roundedRect(margin, 14, cardW, heroH, 4.5, 4.5, 'F');
+    doc.rect(margin, 14 + heroH - 6, cardW, 6, 'F');
+    drawHeroRingBackdrop(doc, pageWidth - margin, heroH + 14);
 
-    // Success text
-    doc.setFontSize(18);
-    doc.setTextColor(30, 41, 59); // slate-800
-    doc.setFont('helvetica', 'bold');
-    doc.text('Payment Success!', pageWidth / 2, 58, { align: 'center' });
+    drawBrandMark(doc, margin + 8, 28);
+    drawText(doc, 'CONTRIBUTION RECEIPT', margin + 19.2, 33, 7.5, '#b8decc', true);
+    drawVerifiedPill(doc, pageWidth - margin - 8, 22, (contribution.status || 'SUCCESSFUL').toUpperCase());
 
-    doc.setFontSize(10);
-    doc.setTextColor(100, 116, 139); // slate-500
-    doc.setFont('helvetica', 'normal');
-    doc.text('Your payment has been successfully done.', pageWidth / 2, 65, { align: 'center' });
+    drawText(doc, 'GROUP CONTRIBUTION', margin + 8, 49, 8, '#b8decc', true);
+    drawText(doc, fmtNgn(contribution.amount), margin + 8, 63, 24, '#ffffff', true);
+    drawText(doc, formatDateTime(contribution.created_at) + ' WAT', margin + 8, 70, 8.5, '#c8e9d8');
 
-    // Divider
-    doc.setDrawColor(226, 232, 240); // slate-200
-    doc.setLineWidth(0.5);
-    doc.line(cardMargin + 10, 72, pageWidth - cardMargin - 10, 72);
+    drawReceiptPerforation(doc, margin, pageWidth, 14 + heroH);
 
-    // Total Payment label
-    doc.setFontSize(10);
-    doc.setTextColor(100, 116, 139);
-    doc.text('Total Payment', pageWidth / 2, 82, { align: 'center' });
+    // From -> To card matching CollectiPayReceipt
+    const flowY = 14 + heroH + 8;
+    const innerX = margin + 8;
+    const innerW = cardW - 16;
+    doc.setFillColor(SOFT_BG);
+    doc.setDrawColor(BORDER);
+    doc.roundedRect(innerX, flowY, innerW, 38, 3, 3, 'FD');
 
-    // Amount
-    doc.setFontSize(32);
-    doc.setTextColor(30, 41, 59);
-    doc.setFont('helvetica', 'bold');
-    doc.text(`₦${contribution.amount.toLocaleString()}`, pageWidth / 2, 95, { align: 'center' });
+    drawText(doc, 'FROM CONTRIBUTOR', innerX + 6, flowY + 8, 7.5, MUTED, true);
+    drawText(doc, safeName, innerX + 6, flowY + 14, 11, INK, true);
 
-    // Details grid
-    let yPos = 108;
-    const boxWidth = (cardWidth - 30) / 2;
-    const boxHeight = 18;
-    const gap = 5;
+    doc.setDrawColor(BORDER);
+    doc.line(innerX + 6, flowY + 19, innerX + innerW - 6, flowY + 19);
 
-    // Helper function to draw detail box
-    const drawDetailBox = (x: number, y: number, label: string, value: string) => {
-      doc.setFillColor(241, 245, 249); // slate-100
-      doc.roundedRect(x, y, boxWidth, boxHeight, 2, 2, 'F');
-      
-      doc.setFontSize(8);
-      doc.setTextColor(100, 116, 139);
-      doc.setFont('helvetica', 'normal');
-      doc.text(label, x + boxWidth / 2, y + 6, { align: 'center' });
-      
-      doc.setFontSize(9);
-      doc.setTextColor(30, 41, 59);
-      doc.setFont('helvetica', 'bold');
-      const truncatedValue = value.length > 20 ? value.substring(0, 20) + '...' : value;
-      doc.text(truncatedValue, x + boxWidth / 2, y + 13, { align: 'center' });
-    };
+    drawText(doc, 'TO GROUP POOL', innerX + 6, flowY + 26, 7.5, MUTED, true);
+    drawText(doc, safeGroup, innerX + 6, flowY + 32, 11, INK, true);
 
-    // Row 1
-    drawDetailBox(cardMargin + 10, yPos, 'Ref Number', contribution.reference_id.substring(0, 16));
-    drawDetailBox(cardMargin + 10 + boxWidth + gap, yPos, 'Payment Time', 
-      `${this.formatDate(contribution.created_at)}, ${this.formatTime(contribution.created_at)}`);
-
-    // Row 2
-    yPos += boxHeight + gap;
-    drawDetailBox(cardMargin + 10, yPos, 'Payment Method', this.capitalizeFirst(contribution.payment_method));
-    drawDetailBox(cardMargin + 10 + boxWidth + gap, yPos, 'Sender Name', contributorName);
-
-    // Group name box (full width)
-    yPos += boxHeight + gap;
-    doc.setFillColor(241, 245, 249);
-    doc.roundedRect(cardMargin + 10, yPos, cardWidth - 20, boxHeight, 2, 2, 'F');
-    doc.setFontSize(8);
-    doc.setTextColor(100, 116, 139);
-    doc.text('Group', pageWidth / 2, yPos + 6, { align: 'center' });
-    doc.setFontSize(10);
-    doc.setTextColor(30, 41, 59);
-    doc.setFont('helvetica', 'bold');
-    doc.text(groupName, pageWidth / 2, yPos + 13, { align: 'center' });
-
-    // Description if available
+    // Detail rows
+    const rows: [string, string][] = [
+      ['Payment Method', formatMethod(contribution.payment_method)],
+      ['Status', formatMethod(contribution.status || 'Completed')],
+      ['Date & Time', formatDateTime(contribution.created_at) + ' WAT'],
+      ['Reference', safeRef],
+    ];
     if (contribution.description) {
-      yPos += boxHeight + gap;
-      doc.setFillColor(241, 245, 249);
-      doc.roundedRect(cardMargin + 10, yPos, cardWidth - 20, 20, 2, 2, 'F');
-      doc.setFontSize(8);
-      doc.setTextColor(100, 116, 139);
-      doc.setFont('helvetica', 'normal');
-      doc.text('Description', cardMargin + 15, yPos + 6);
-      doc.setFontSize(8);
-      doc.setTextColor(30, 41, 59);
-      const wrappedText = doc.splitTextToSize(contribution.description, cardWidth - 30);
-      doc.text(wrappedText, cardMargin + 15, yPos + 12);
+      rows.push(['Narration', pdfSafe(contribution.description)]);
     }
 
-    // Footer branding
-    yPos = pageHeight - 25;
-    doc.setFontSize(8);
-    doc.setTextColor(148, 163, 184); // slate-400
-    doc.setFont('helvetica', 'italic');
-    doc.text('Powered by Collectipay', pageWidth / 2, yPos, { align: 'center' });
-    doc.setFontSize(7);
-    doc.text(`Generated on ${new Date().toLocaleString()}`, pageWidth / 2, yPos + 5, { align: 'center' });
+    let rowY = flowY + 48;
+    rows.forEach(([label, val], idx) => {
+      if (idx > 0) {
+        doc.setDrawColor('#ebf2ee');
+        doc.line(innerX, rowY - 5, innerX + innerW, rowY - 5);
+      }
+      drawText(doc, label, innerX, rowY, 9, MUTED);
+      const wrapped = doc.splitTextToSize(val, innerW * 0.6) as string[];
+      wrapped.slice(0, 2).forEach((line, i) => {
+        drawText(doc, line, innerX + innerW, rowY + i * 4.5, 9.5, INK, true, 'right');
+      });
+      rowY += 11 + (Math.min(wrapped.length, 2) - 1) * 4.5;
+    });
 
-    // Save PDF
-    const fileName = `Collectipay_Receipt_${contribution.reference_id.substring(0, 12)}.pdf`;
+    // Bottom seal inside receipt card
+    doc.setFillColor(BRAND_GREEN);
+    doc.circle(innerX + 1.5, 211.5, 1.3, 'F');
+    drawText(doc, 'Verified by CollectiPay', innerX + 5, 212.5, 8.5, FOREST, true);
+    drawText(doc, 'collectipay.com.ng', innerX + innerW, 212.5, 8, MUTED, false, 'right');
+
+    const fileName = `CollectiPay_Receipt_${safeFileSlug(safeRef.slice(0, 14))}.pdf`;
     doc.save(fileName);
   }
 
   /**
-   * Generate full contribution history report — premium branded design
+   * Generate an individual contributor's full Contribution History PDF Report
+   * Designed to match CollectiPay's flagship Payment Receipt aesthetic
    */
   static generateFullReport(data: ReceiptData): void {
-    const doc = new jsPDF({ format: 'a4', unit: 'mm' });
+    const doc = new jsPDF({ format: 'a4', unit: 'mm', compress: true });
     const pageWidth = doc.internal.pageSize.getWidth();
     const pageHeight = doc.internal.pageSize.getHeight();
     const margin = 14;
     const contentW = pageWidth - margin * 2;
 
-    // ── Colour palette (matches bankStatement.ts) ──────────────────────────
-    const evergreen  = '#0c3027';
-    const forest     = '#146747';
-    const ink        = '#102c24';
-    const muted      = '#49655b';
-    const borderCol  = '#dce8df';
-    const limeAccent = '#ddf4b7';
-    const pale       = '#eaf5ee';
+    const safeGroup = pdfSafe(data.groupName, 'CollectiPay Group');
+    const safeContributor = pdfSafe(data.contributorName, 'Contributor');
+    const avg = data.contributionCount > 0 ? data.totalAmount / data.contributionCount : 0;
+    const nowIso = new Date().toISOString();
+    const reportCode = `CP-HST-${String(data.groupId || 'GRP').slice(0, 6).toUpperCase()}`;
 
-    const money = new Intl.NumberFormat('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const avg   = data.contributionCount > 0 ? data.totalAmount / data.contributionCount : 0;
-
-    // helper: set font and draw text
-    const txt = (value: string, x: number, y: number, size: number, color: string, bold = false, align: 'left'|'right'|'center' = 'left') => {
-      doc.setFont('helvetica', bold ? 'bold' : 'normal');
-      doc.setFontSize(size);
-      doc.setTextColor(color);
-      doc.text(value, x, y, align !== 'left' ? { align } : undefined);
-    };
-
-    // helper: draw brand mark (green circle + "C" + wordmark)
-    const brand = (x: number, y: number) => {
-      doc.setFillColor('#218f61');
-      doc.circle(x + 4, y - 1.5, 4, 'F');
-      txt('C', x + 1.75, y + 0.65, 17, '#ffffff', true);
-      txt('CollectiPay', x + 11, y, 16, '#ffffff', true);
-    };
-
-    // ── HEADER BAND ────────────────────────────────────────────────────────
-    doc.setFillColor(evergreen);
-    doc.rect(0, 0, pageWidth, 53, 'F');
-    // decorative circle
-    doc.setFillColor('#1d5e49');
-    doc.circle(pageWidth - 7, 0, 31, 'F');
-    // lime accent underline
-    doc.setFillColor(limeAccent);
-    doc.rect(margin, 50, 22, 1.2, 'F');
-
-    brand(margin, 15.5);
-    txt('Contribution History Report', margin, 33, 22, '#ffffff', true);
-    txt(data.groupName, margin, 42, 11, '#c8e9d8');
-    txt('NGN  |  WAT', pageWidth - margin, 42, 10, limeAccent, true, 'right');
-
-    // ── META ROW ──────────────────────────────────────────────────────────
-    txt('CONTRIBUTOR', margin, 64, 8, muted, true);
-    txt('GENERATED', pageWidth - margin, 64, 8, muted, true, 'right');
-
-    const nameLines = doc.splitTextToSize(data.contributorName.trim() || 'Unknown', contentW * 0.63) as string[];
-    nameLines.forEach((line, i) => txt(line, margin, 71 + i * 5, 13, ink, true));
-    txt(new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }), pageWidth - margin, 71, 11, ink, true, 'right');
-    txt(new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' WAT', pageWidth - margin, 77, 9, muted, false, 'right');
-
-    const metaBottomY = 71 + (nameLines.length - 1) * 5;
-
-    // ── SUMMARY METRIC TILES ──────────────────────────────────────────────
-    const summaryY = Math.max(85, metaBottomY + 8);
-    const gap      = 3;
-    const tile     = (contentW - gap * 2) / 3;
-    const metrics: [string, number][] = [
-      ['Total paid', data.totalAmount],
-      ['Contributions', data.contributionCount],
-      ['Average payment', avg],
-    ];
-
-    metrics.forEach(([label, value], idx) => {
-      const x = margin + idx * (tile + gap);
-      doc.setFillColor(idx === 0 ? pale : '#f6f9f7');
-      doc.setDrawColor(borderCol);
-      doc.roundedRect(x, summaryY, tile, 21, 2.4, 2.4, 'FD');
-      txt(label, x + 4, summaryY + 7, 9, forest, true);
-      const formatted = idx === 1 ? String(value) : '₦' + money.format(value);
-      doc.setFont('helvetica', 'bold').setFontSize(15);
-      txt(formatted, x + 4, summaryY + 15,
-        Math.min(15, (tile - 8) * 15 / Math.max(1, doc.getTextWidth(formatted))),
-        ink, true);
+    doc.setProperties({
+      title: `CollectiPay Contribution History - ${safeContributor}`,
+      author: 'CollectiPay',
+      subject: safeGroup,
     });
 
-    // ── TABLE SECTION ─────────────────────────────────────────────────────
-    const tableStart = summaryY + 32;
-    txt('Transaction detail', margin, tableStart, 13, ink, true);
-    txt(data.contributions.length + (data.contributions.length === 1 ? ' entry' : ' entries'),
-      pageWidth - margin, tableStart, 9, muted, false, 'right');
+    // ── EVERGREEN RECEIPT HERO HEADER ─────────────────────────────────────
+    const heroH = 58;
+    doc.setFillColor(EVERGREEN);
+    doc.rect(0, 0, pageWidth, heroH, 'F');
+    drawHeroRingBackdrop(doc, pageWidth, heroH);
+    doc.setFillColor(LIME_PILL);
+    doc.rect(0, heroH - 1.4, pageWidth, 1.4, 'F');
 
-    const tableData = data.contributions.map((c) => [
-      this.formatDate(c.created_at),
-      this.formatTime(c.created_at),
-      money.format(c.amount),
-      this.capitalizeFirst(c.payment_method).replace('_', ' '),
-      this.capitalizeFirst(c.status),
-      c.reference_id.length > 18 ? c.reference_id.substring(0, 18) + '…' : c.reference_id,
-    ]);
+    drawBrandMark(doc, margin, 15.5);
+    drawText(doc, 'CONTRIBUTION HISTORY REPORT', margin + 11.2, 20.5, 7.5, '#b8decc', true);
+    drawVerifiedPill(doc, pageWidth - margin, 9.5, 'VERIFIED STATEMENT');
+
+    drawText(doc, 'TOTAL CONTRIBUTED BY MEMBER', margin, 32, 8, '#b8decc', true);
+    drawText(doc, fmtNgn(data.totalAmount), margin, 44.5, 22, '#ffffff', true);
+    drawText(
+      doc,
+      `${safeGroup}  |  NGN  |  WAT`,
+      margin,
+      52,
+      9.5,
+      '#d5eee0'
+    );
+
+    // ── RECEIPT IDENTITY CARD ─────────────────────────────────────────────
+    const metaY = heroH + 7;
+    doc.setFillColor(SOFT_BG);
+    doc.setDrawColor(BORDER);
+    doc.setLineWidth(0.3);
+    doc.roundedRect(margin, metaY, contentW, 24, 3, 3, 'FD');
+
+    drawText(doc, 'CONTRIBUTOR', margin + 5, metaY + 6.5, 7.5, MUTED, true);
+    const nameLines = doc.splitTextToSize(safeContributor, contentW * 0.56) as string[];
+    drawText(doc, nameLines[0] || safeContributor, margin + 5, metaY + 13, 12, INK, true);
+    drawText(doc, `Pool: ${safeGroup}`.slice(0, 56), margin + 5, metaY + 19.5, 8.5, MUTED);
+
+    drawText(doc, 'GENERATED', pageWidth - margin - 5, metaY + 6.5, 7.5, MUTED, true, 'right');
+    drawText(doc, formatDateTime(nowIso) + ' WAT', pageWidth - margin - 5, metaY + 13, 9.5, INK, true, 'right');
+    drawText(doc, `Report ID: ${reportCode}`, pageWidth - margin - 5, metaY + 19.5, 8, MUTED, false, 'right');
+
+    // ── 3 KPI SUMMARY TILES ───────────────────────────────────────────────
+    const summaryY = metaY + 29;
+    const gap = 3;
+    const tileW = (contentW - gap * 2) / 3;
+    const metrics: [string, string, boolean][] = [
+      ['TOTAL PAID', fmtNgn(data.totalAmount), true],
+      ['CONTRIBUTIONS', `${data.contributionCount} ${data.contributionCount === 1 ? 'payment' : 'payments'}`, false],
+      ['AVERAGE PAYMENT', fmtNgn(avg), false],
+    ];
+
+    metrics.forEach(([label, formatted, highlight], idx) => {
+      const x = margin + idx * (tileW + gap);
+      doc.setFillColor(highlight ? PALE_GREEN : '#ffffff');
+      doc.setDrawColor(highlight ? '#b6dbc7' : BORDER);
+      doc.roundedRect(x, summaryY, tileW, 20, 2.8, 2.8, 'FD');
+      drawText(doc, label, x + 4.5, summaryY + 6.8, 7.5, FOREST, true);
+      doc.setFont('helvetica', 'bold').setFontSize(12.5);
+      const fittedSize = Math.min(12.5, ((tileW - 9) * 12.5) / Math.max(1, doc.getTextWidth(formatted)));
+      drawText(doc, formatted, x + 4.5, summaryY + 15, fittedSize, INK, true);
+    });
+
+    // ── LEDGER TABLE ──────────────────────────────────────────────────────
+    const tableTitleY = summaryY + 29;
+    drawText(doc, 'Payment Ledger', margin, tableTitleY, 12, INK, true);
+    drawText(
+      doc,
+      `${data.contributions.length} ${data.contributions.length === 1 ? 'record' : 'records'}`,
+      pageWidth - margin,
+      tableTitleY,
+      8.5,
+      MUTED,
+      false,
+      'right'
+    );
+
+    const tableData = data.contributions.map((c, idx) => {
+      const ref = pdfSafe(c.reference_id || c.id, '-');
+      return [
+        String(idx + 1),
+        `${formatDate(c.created_at)}\n${formatTime(c.created_at)}`,
+        formatMethod(c.payment_method),
+        formatMethod(c.status || 'Completed'),
+        ref.length > 22 ? `${ref.slice(0, 22)}...` : ref,
+        fmtAmountPlain(c.amount),
+      ];
+    });
 
     autoTable(doc, {
-      startY: tableStart + 4,
-      margin: { left: margin, right: margin, top: 23, bottom: 21 },
+      startY: tableTitleY + 4,
+      margin: { left: margin, right: margin, top: 23, bottom: 22 },
       theme: 'plain',
       showHead: 'everyPage',
       rowPageBreak: 'avoid',
-      head: [['Date', 'Time', 'Amount (NGN)', 'Method', 'Status', 'Reference']],
-      body: tableData.length ? tableData : [[{ content: 'No contributions recorded.', colSpan: 6 }]],
+      head: [['#', 'Date & Time', 'Method', 'Status', 'Reference', 'Amount (NGN)']],
+      body: tableData.length
+        ? tableData
+        : [[{ content: 'No verified contributions recorded yet.', colSpan: 6 }]],
+      foot: tableData.length
+        ? [[
+            { content: 'TOTAL CONTRIBUTED', colSpan: 5, styles: { halign: 'right', fontStyle: 'bold', textColor: EVERGREEN } },
+            { content: fmtAmountPlain(data.totalAmount), styles: { halign: 'right', fontStyle: 'bold', textColor: EVERGREEN } },
+          ]]
+        : undefined,
       styles: {
+        font: 'helvetica',
         fontSize: 8.5,
-        cellPadding: 2.5,
+        cellPadding: { top: 3, right: 2.5, bottom: 3, left: 2.5 },
         valign: 'middle',
         overflow: 'linebreak',
-        textColor: ink,
-        lineColor: borderCol,
+        textColor: INK,
+        lineColor: BORDER,
       },
-      headStyles: { fillColor: evergreen, textColor: '#ffffff', fontStyle: 'bold' },
-      alternateRowStyles: { fillColor: '#f3f8f5' },
+      headStyles: {
+        fillColor: EVERGREEN,
+        textColor: '#ffffff',
+        fontStyle: 'bold',
+        fontSize: 8,
+      },
+      footStyles: {
+        fillColor: PALE_GREEN,
+        textColor: EVERGREEN,
+        fontStyle: 'bold',
+        fontSize: 9,
+      },
+      alternateRowStyles: { fillColor: ZEBRA_BG },
       columnStyles: {
-        0: { cellWidth: 26 },
-        1: { cellWidth: 20 },
-        2: { cellWidth: 30, halign: 'right', fontStyle: 'bold', textColor: forest },
-        3: { cellWidth: 28 },
-        4: { cellWidth: 22, halign: 'center' },
-        5: { cellWidth: 'auto', fontSize: 7 },
+        0: { cellWidth: 10, halign: 'center', textColor: MUTED },
+        1: { cellWidth: 34 },
+        2: { cellWidth: 28 },
+        3: { cellWidth: 22, halign: 'center' },
+        4: { cellWidth: 'auto', fontSize: 7.5, textColor: MUTED },
+        5: { cellWidth: 32, halign: 'right', fontStyle: 'bold', textColor: FOREST },
       },
       didParseCell: ({ cell, column, section }) => {
-        if (section !== 'body') return;
-        // colour status badges
-        if (column.index === 4) {
-          cell.styles.fontStyle = 'bold';
-          const val = cell.text[0]?.toLowerCase() ?? '';
-          cell.styles.textColor =
-            val === 'completed' ? forest :
-            val === 'failed'    ? '#a02e41' :
-                                  '#8c5a1c';
-        }
+        if (section !== 'body' || column.index !== 3) return;
+        cell.styles.fontStyle = 'bold';
+        const val = (cell.text[0] || '').toLowerCase();
+        cell.styles.textColor =
+          val.includes('complet') || val.includes('success')
+            ? FOREST
+            : val.includes('fail')
+              ? '#b42336'
+              : '#9a6213';
       },
       willDrawPage: ({ pageNumber }) => {
         if (pageNumber === 1) return;
-        // repeat header on continuation pages
-        doc.setFillColor(evergreen);
-        doc.rect(0, 0, pageWidth, 18, 'F');
-        brand(margin, 11);
-        txt('Contribution History  /  ' + data.groupName, pageWidth - margin, 11, 9, '#c8e9d8', false, 'right');
+        drawContinuationHeader(doc, margin, pageWidth, `Contribution History  |  ${safeGroup}`);
       },
     });
 
-    // ── FOOTER (every page) ────────────────────────────────────────────────
-    const pages = doc.getNumberOfPages();
-    for (let page = 1; page <= pages; page++) {
-      doc.setPage(page);
-      doc.setDrawColor(borderCol);
-      doc.line(margin, pageHeight - 16, pageWidth - margin, pageHeight - 16);
-      txt(
-        'Official contribution report from CollectiPay  •  support@collectipay.com  •  collectipay.com.ng',
-        margin, pageHeight - 10, 7.5, muted
-      );
-      txt(page + ' / ' + pages, pageWidth - margin, pageHeight - 10, 8, ink, true, 'right');
-    }
+    drawVerifiedFooter(doc, margin, pageWidth, pageHeight);
 
-    // ── SAVE ───────────────────────────────────────────────────────────────
-    const fileName = `CollectiPay_Report_${data.groupName.replace(/\s+/g, '_')}_${Date.now()}.pdf`;
+    const fileName = `CollectiPay_History_${safeFileSlug(safeContributor)}_${safeFileSlug(safeGroup)}.pdf`;
     doc.save(fileName);
   }
 
   /**
-   * Add branded header to PDF
+   * Generate a flagship Receipt-Styled Group Members & Contributions Statement PDF
    */
-  private static addHeader(doc: jsPDF, pageWidth: number): void {
-    // Brand color bar
-    doc.setFillColor(this.BRAND_COLOR);
-    doc.rect(0, 0, pageWidth, 15, 'F');
-
-    // Logo/Brand name
-    doc.setFontSize(16);
-    doc.setTextColor('#FFFFFF');
-    doc.setFont('helvetica', 'bold');
-    doc.text('CollectiPay', pageWidth / 2, 10, { align: 'center' });
-
-    // Tagline
-    doc.setFontSize(8);
-    doc.setFont('helvetica', 'normal');
-    doc.text('Transparent Group Contributions', pageWidth / 2, 20, { align: 'center' });
-  }
-
-  /**
-   * Add footer to PDF
-   */
-  private static addFooter(doc: jsPDF, pageWidth: number): void {
+  static generateGroupMembersReport(data: GroupMembersReportData): void {
+    const doc = new jsPDF({ format: 'a4', unit: 'mm', compress: true });
+    const pageWidth = doc.internal.pageSize.getWidth();
     const pageHeight = doc.internal.pageSize.getHeight();
+    const margin = 14;
+    const contentW = pageWidth - margin * 2;
 
-    // Divider line
-    doc.setDrawColor(200);
+    const safeGroup = pdfSafe(data.groupName, 'CollectiPay Group');
+    const target = Number.isFinite(Number(data.targetAmount)) ? Number(data.targetAmount) : 0;
+    const membersTotal = data.members.reduce((sum, m) => sum + Number(m.totalContributed || 0), 0);
+    const raised = Number(data.currentAmount) > 0 ? Number(data.currentAmount) : membersTotal;
+    const progressPct = target > 0 ? Math.min(100, Math.max(0, (raised / target) * 100)) : 0;
+    const avgPerMember = data.members.length > 0 ? raised / data.members.length : 0;
+    const nowIso = new Date().toISOString();
+    const reportCode = `CP-GRP-${String(data.groupId || 'MEM').slice(0, 6).toUpperCase()}`;
+
+    doc.setProperties({
+      title: `CollectiPay Group Members Report - ${safeGroup}`,
+      author: 'CollectiPay',
+      subject: 'Official Group Contributions Statement',
+    });
+
+    // ── EVERGREEN RECEIPT HERO HEADER WITH PROGRESS BAR ───────────────────
+    const heroH = 66;
+    doc.setFillColor(EVERGREEN);
+    doc.rect(0, 0, pageWidth, heroH, 'F');
+    drawHeroRingBackdrop(doc, pageWidth, heroH);
+    doc.setFillColor(LIME_PILL);
+    doc.rect(0, heroH - 1.4, pageWidth, 1.4, 'F');
+
+    drawBrandMark(doc, margin, 15);
+    drawText(doc, 'GROUP MEMBERS STATEMENT', margin + 11.2, 20, 7.5, '#b8decc', true);
+    drawVerifiedPill(doc, pageWidth - margin, 9, 'OFFICIAL LEDGER');
+
+    drawText(doc, 'TOTAL POOL RAISED', margin, 30.5, 7.8, '#b8decc', true);
+    drawText(doc, fmtNgn(raised), margin, 42.5, 22, '#ffffff', true);
+
+    // Funding progress bar right inside the emerald header
+    const barW = Math.min(115, contentW * 0.65);
+    const barY = 47.5;
+    doc.setFillColor('#184f40');
+    doc.roundedRect(margin, barY, barW, 2.8, 1.4, 1.4, 'F');
+    if (progressPct > 0) {
+      doc.setFillColor(LIME_PILL);
+      doc.roundedRect(margin, barY, Math.max(3, (barW * progressPct) / 100), 2.8, 1.4, 1.4, 'F');
+    }
+    drawText(
+      doc,
+      target > 0
+        ? `${progressPct.toFixed(progressPct > 0 && progressPct < 1 ? 1 : 0)}% of ${fmtNgn(target)} goal`
+        : `${data.members.length} verified ${data.members.length === 1 ? 'contributor' : 'contributors'}`,
+      margin,
+      56.5,
+      8.5,
+      '#d5eee0'
+    );
+    drawText(doc, 'NGN  |  WAT', pageWidth - margin, 56.5, 8.5, LIME_PILL, true, 'right');
+
+    // ── POOL IDENTITY & RECEIPT META CARD ─────────────────────────────────
+    const metaY = heroH + 7;
+    const hasBank = Boolean(data.accountNumber);
+    const metaH = hasBank ? 28 : 23;
+    doc.setFillColor(SOFT_BG);
+    doc.setDrawColor(BORDER);
     doc.setLineWidth(0.3);
-    doc.line(20, pageHeight - 25, pageWidth - 20, pageHeight - 25);
+    doc.roundedRect(margin, metaY, contentW, metaH, 3, 3, 'FD');
 
-    // Footer text
-    doc.setFontSize(8);
-    doc.setTextColor(100);
-    doc.setFont('helvetica', 'italic');
-    doc.text(
-      'This is an official receipt from CollectiPay',
-      pageWidth / 2,
-      pageHeight - 18,
-      { align: 'center' }
-    );
-    doc.text(
-      'For inquiries, visit collectipay.com or contact support@collectipay.com',
-      pageWidth / 2,
-      pageHeight - 13,
-      { align: 'center' }
-    );
+    drawText(doc, 'GROUP POOL', margin + 5, metaY + 6.5, 7.5, MUTED, true);
+    const groupLines = doc.splitTextToSize(safeGroup, contentW * 0.56) as string[];
+    drawText(doc, groupLines[0] || safeGroup, margin + 5, metaY + 12.8, 11.5, INK, true);
 
-    // Verification note
-    doc.setFontSize(7);
-    doc.text(
-      `Generated on ${new Date().toLocaleString()} | Verify at collectipay.com/verify`,
-      pageWidth / 2,
-      pageHeight - 8,
-      { align: 'center' }
-    );
-  }
+    const metaBits = [
+      data.category ? formatMethod(data.category) : null,
+      data.privacy ? `${formatMethod(data.privacy)} Pool` : null,
+      data.frequency ? formatMethod(data.frequency) : null,
+    ].filter(Boolean);
+    drawText(doc, metaBits.join('  |  ') || 'CollectiPay Contribution Pool', margin + 5, metaY + 18.8, 8.2, MUTED);
 
-  /**
-   * Format date helper
-   */
-  private static formatDate(dateString: string): string {
-    const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
+    if (hasBank) {
+      const bankLine = `Pool Account: ${pdfSafe(data.accountNumber)} (${pdfSafe(data.bankName || 'Dedicated Virtual Account')})`;
+      drawText(doc, bankLine, margin + 5, metaY + 24.2, 8, FOREST, true);
+    }
+
+    drawText(doc, 'ISSUED', pageWidth - margin - 5, metaY + 6.5, 7.5, MUTED, true, 'right');
+    drawText(doc, formatDateTime(nowIso) + ' WAT', pageWidth - margin - 5, metaY + 12.8, 9.2, INK, true, 'right');
+    drawText(doc, `Statement ID: ${reportCode}`, pageWidth - margin - 5, metaY + 18.8, 8, MUTED, false, 'right');
+
+    // ── 3 KPI SUMMARY TILES ───────────────────────────────────────────────
+    const summaryY = metaY + metaH + 5;
+    const gap = 3;
+    const tileW = (contentW - gap * 2) / 3;
+    const metrics: [string, string, boolean][] = [
+      ['TOTAL RAISED', fmtNgn(raised), true],
+      [
+        'CONTRIBUTORS',
+        `${data.members.length} ${data.members.length === 1 ? 'member' : 'members'}`,
+        false,
+      ],
+      [target > 0 ? 'TARGET GOAL' : 'AVERAGE / MEMBER', fmtNgn(target > 0 ? target : avgPerMember), false],
+    ];
+
+    metrics.forEach(([label, formatted, highlight], idx) => {
+      const x = margin + idx * (tileW + gap);
+      doc.setFillColor(highlight ? PALE_GREEN : '#ffffff');
+      doc.setDrawColor(highlight ? '#b6dbc7' : BORDER);
+      doc.roundedRect(x, summaryY, tileW, 20, 2.8, 2.8, 'FD');
+      drawText(doc, label, x + 4.5, summaryY + 6.8, 7.5, FOREST, true);
+      doc.setFont('helvetica', 'bold').setFontSize(12.5);
+      const fittedSize = Math.min(12.5, ((tileW - 9) * 12.5) / Math.max(1, doc.getTextWidth(formatted)));
+      drawText(doc, formatted, x + 4.5, summaryY + 15, fittedSize, INK, true);
     });
-  }
 
-  /**
-   * Format time helper
-   */
-  private static formatTime(dateString: string): string {
-    const date = new Date(dateString);
-    return date.toLocaleTimeString('en-US', {
-      hour: '2-digit',
-      minute: '2-digit',
+    // ── RANKED MEMBERS TABLE ──────────────────────────────────────────────
+    const tableTitleY = summaryY + 29;
+    drawText(doc, 'Members Contribution Breakdown', margin, tableTitleY, 12, INK, true);
+    drawText(
+      doc,
+      `Sorted by highest contribution  |  ${data.members.length} total`,
+      pageWidth - margin,
+      tableTitleY,
+      8.2,
+      MUTED,
+      false,
+      'right'
+    );
+
+    const sortedMembers = [...data.members].sort(
+      (a, b) => Number(b.totalContributed || 0) - Number(a.totalContributed || 0)
+    );
+    const shareBase = membersTotal > 0 ? membersTotal : raised;
+
+    const rows = sortedMembers.map((member, index) => {
+      const amt = Number(member.totalContributed || 0);
+      const sharePct = shareBase > 0 ? `${Math.round((amt / shareBase) * 100)}%` : '0%';
+      const displayName = member.anonymous ? 'Anonymous' : pdfSafe(member.name, 'Contributor');
+      const countLabel = `${Math.max(1, Number(member.contributionCount || 1))}`;
+      return [
+        String(index + 1),
+        displayName,
+        formatMethod(member.method),
+        countLabel,
+        member.lastContributedAt ? `${formatDate(member.lastContributedAt)}\n${formatTime(member.lastContributedAt)}` : '-',
+        sharePct,
+        fmtAmountPlain(amt),
+      ];
     });
-  }
 
-  /**
-   * Capitalize first letter
-   */
-  private static capitalizeFirst(str: string): string {
-    return str.charAt(0).toUpperCase() + str.slice(1).toLowerCase();
+    autoTable(doc, {
+      startY: tableTitleY + 4,
+      margin: { left: margin, right: margin, top: 23, bottom: 22 },
+      theme: 'plain',
+      showHead: 'everyPage',
+      rowPageBreak: 'avoid',
+      head: [['#', 'Contributor', 'Channel', 'Count', 'Last Paid (WAT)', 'Share', 'Total (NGN)']],
+      body: rows.length
+        ? rows
+        : [[{ content: 'No member contributions recorded yet.', colSpan: 7 }]],
+      foot: rows.length
+        ? [[
+            { content: `TOTAL (${sortedMembers.length} ${sortedMembers.length === 1 ? 'MEMBER' : 'MEMBERS'})`, colSpan: 5, styles: { halign: 'right', fontStyle: 'bold', textColor: EVERGREEN } },
+            { content: '100%', styles: { halign: 'center', fontStyle: 'bold', textColor: EVERGREEN } },
+            { content: fmtAmountPlain(membersTotal), styles: { halign: 'right', fontStyle: 'bold', textColor: EVERGREEN } },
+          ]]
+        : undefined,
+      styles: {
+        font: 'helvetica',
+        fontSize: 8.5,
+        cellPadding: { top: 3, right: 2.5, bottom: 3, left: 2.5 },
+        valign: 'middle',
+        overflow: 'linebreak',
+        textColor: INK,
+        lineColor: BORDER,
+      },
+      headStyles: {
+        fillColor: EVERGREEN,
+        textColor: '#ffffff',
+        fontStyle: 'bold',
+        fontSize: 8,
+      },
+      footStyles: {
+        fillColor: PALE_GREEN,
+        textColor: EVERGREEN,
+        fontStyle: 'bold',
+        fontSize: 9,
+      },
+      alternateRowStyles: { fillColor: ZEBRA_BG },
+      columnStyles: {
+        0: { cellWidth: 10, halign: 'center', textColor: MUTED },
+        1: { cellWidth: 'auto', fontStyle: 'bold' },
+        2: { cellWidth: 26 },
+        3: { cellWidth: 14, halign: 'center' },
+        4: { cellWidth: 32 },
+        5: { cellWidth: 15, halign: 'center', textColor: MUTED },
+        6: { cellWidth: 30, halign: 'right', fontStyle: 'bold', textColor: FOREST },
+      },
+      willDrawPage: ({ pageNumber }) => {
+        if (pageNumber === 1) return;
+        drawContinuationHeader(doc, margin, pageWidth, `Group Members Statement  |  ${safeGroup}`);
+      },
+    });
+
+    drawVerifiedFooter(doc, margin, pageWidth, pageHeight);
+
+    const fileName = `CollectiPay_Members_${safeFileSlug(safeGroup)}.pdf`;
+    doc.save(fileName);
   }
 }

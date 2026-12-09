@@ -14,11 +14,13 @@ import {
   Clock, 
   ArrowRight, 
   Wallet, 
-  Landmark 
+  Landmark,
+  Download 
 } from 'lucide-react';
-import { Skeleton } from '@/components/ui/skeleton';
+import { toast } from 'sonner';
 import { ContributionHistoryDialog } from './ContributionHistoryDialog';
 import BrandLoader from '@/components/ui/BrandLoader';
+import { PDFGenerator } from '@/utils/pdfGenerator';
 
 interface ContributorsListProps {
   groupId: string;
@@ -31,6 +33,17 @@ export function ContributorsList({ groupId }: ContributorsListProps) {
   const [selectedContributor, setSelectedContributor] = useState<any>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [groupName, setGroupName] = useState('Group');
+  const [groupMeta, setGroupMeta] = useState<{
+    name: string;
+    target_amount: number;
+    current_amount: number;
+    category: string | null;
+    privacy: string | null;
+    frequency: string | null;
+    account_number: string | null;
+    bank_name: string | null;
+  } | null>(null);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
@@ -51,17 +64,27 @@ export function ContributorsList({ groupId }: ContributorsListProps) {
       const data = await ContributorService.getGroupContributors(groupId);
       setContributors(data);
       
-      // Fetch group name on initial load only
+      // Fetch group metadata on initial load only
       if (isInitialLoad) {
         const { supabase } = await import('@/integrations/supabase/client');
         const { data: groupData } = await supabase
           .from('contribution_groups')
-          .select('name')
+          .select('name, target_amount, current_amount, category, privacy, frequency, account_number, bank_name')
           .eq('id', groupId)
           .single();
         
         if (groupData) {
           setGroupName(groupData.name);
+          setGroupMeta({
+            name: groupData.name,
+            target_amount: Number(groupData.target_amount || 0),
+            current_amount: Number(groupData.current_amount || 0),
+            category: groupData.category ?? null,
+            privacy: groupData.privacy ?? null,
+            frequency: groupData.frequency ?? null,
+            account_number: groupData.account_number ?? null,
+            bank_name: groupData.bank_name ?? null,
+          });
         }
       }
     } catch (error) {
@@ -86,6 +109,49 @@ export function ContributorsList({ groupId }: ContributorsListProps) {
   const totalAmount = useMemo(() => {
     return contributors.reduce((sum, c) => sum + (c.total_contributed || 0), 0);
   }, [contributors]);
+
+  const handleExportMembersPdf = () => {
+    if (exportingPdf || contributors.length === 0) return;
+    setExportingPdf(true);
+    try {
+      const members = contributors.map((c) => {
+        const isBankTransfer = c.join_method === 'bank_transfer';
+        const senderName = c.metadata?.senderName;
+        const resolvedName = c.anonymous
+          ? 'Anonymous'
+          : c.contributor_name ||
+            (isBankTransfer && senderName ? senderName : c.profiles?.name || 'Contributor');
+        return {
+          name: resolvedName,
+          totalContributed: Number(c.total_contributed || 0),
+          contributionCount: Number(c.contribution_count || 1),
+          method: c.join_method || 'wallet',
+          lastContributedAt: c.last_contribution_at || c.joined_at || null,
+          hasVotingRights: Boolean(c.has_voting_rights),
+          anonymous: Boolean(c.anonymous),
+        };
+      });
+
+      PDFGenerator.generateGroupMembersReport({
+        groupId,
+        groupName: groupMeta?.name || groupName,
+        category: groupMeta?.category,
+        privacy: groupMeta?.privacy,
+        frequency: groupMeta?.frequency,
+        targetAmount: groupMeta?.target_amount ?? 0,
+        currentAmount: groupMeta?.current_amount ?? totalAmount,
+        bankName: groupMeta?.bank_name,
+        accountNumber: groupMeta?.account_number,
+        members,
+      });
+      toast.success('Group members PDF report downloaded');
+    } catch (error) {
+      console.error('Error exporting members PDF:', error);
+      toast.error('Could not generate the group members PDF report.');
+    } finally {
+      setExportingPdf(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -119,14 +185,30 @@ export function ContributorsList({ groupId }: ContributorsListProps) {
             </div>
           </div>
 
-          <div className="relative w-full md:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input 
-              placeholder="Search contributors..." 
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 bg-background/50 border-border/50 focus:bg-background transition-all"
-            />
+          <div className="flex items-center gap-2 w-full md:w-auto">
+            <div className="relative flex-1 md:w-60">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input 
+                placeholder="Search contributors..." 
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9 bg-background/50 border-border/50 focus:bg-background transition-all"
+              />
+            </div>
+            {contributors.length > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={exportingPdf}
+                onClick={handleExportMembersPdf}
+                title="Export combined group members PDF report"
+                className="h-10 shrink-0 gap-1.5 rounded-xl bg-background px-3 font-semibold"
+              >
+                <Download className="h-4 w-4 text-primary" aria-hidden="true" />
+                <span>{exportingPdf ? 'Exporting…' : 'Export PDF'}</span>
+              </Button>
+            )}
           </div>
         </div>
       </CardHeader>

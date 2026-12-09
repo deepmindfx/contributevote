@@ -133,7 +133,7 @@ export default function Discover() {
               <div className="flex flex-wrap items-center gap-3">
                 <Link to={startPath} className="cb-btn cb-btn--primary">
                   <Plus className="h-4 w-4" strokeWidth={2.5} />
-                  <span>Start a Public Pool</span>
+                  <span>Start a Pool</span>
                   <ArrowRight className="h-4 w-4" />
                 </Link>
               </div>

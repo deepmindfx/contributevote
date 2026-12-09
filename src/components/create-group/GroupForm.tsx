@@ -182,6 +182,7 @@ function AccountGroupForm({ owner }: { owner: string }) {
   useEffect(() => {
     if (step !== "settings" || !hasVerifiedBvn || accountRestricted) return;
     const revision = ++quoteRevision.current;
+    void refreshCurrentUser().catch(() => undefined);
     void checkGroupCreationEligibility(owner).then((eligibility) => {
       if (mounted.current && quoteRevision.current === revision && typeof eligibility?.free_remaining === "number") {
         setFreeRemaining(eligibility.free_remaining);
@@ -190,7 +191,7 @@ function AccountGroupForm({ owner }: { owner: string }) {
       if (mounted.current && quoteRevision.current === revision) setFreeRemaining(null);
     });
     return () => { quoteRevision.current++; };
-  }, [accountRestricted, hasVerifiedBvn, owner, step]);
+  }, [accountRestricted, hasVerifiedBvn, owner, refreshCurrentUser, step]);
 
   useEffect(() => {
     try {
