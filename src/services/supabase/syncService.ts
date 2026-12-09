@@ -2,7 +2,6 @@ import { supabase } from '@/integrations/supabase/client'
 import { UserService } from './userService'
 import { ContributionService } from './contributionService'
 import { TransactionService } from './transactionService'
-import { WalletService } from './walletService'
 
 export class SyncService {
   // Sync all user data and ensure consistency
@@ -17,12 +16,7 @@ export class SyncService {
       // IMPORTANT: We should NOT recalculate balance from all transactions
       // because the database functions already handle balance updates atomically.
       // The wallet balance in the profiles table is the source of truth.
-      
-      // Only check for new virtual account transactions (bank deposits)
-      const virtualAccount = await WalletService.getVirtualAccount(userId)
-      if (virtualAccount?.accountReference) {
-        await WalletService.getVirtualAccountTransactions(virtualAccount.accountReference, userId)
-      }
+      // Inbound virtual account deposits are credited strictly server-side via webhooks.
 
       // Return updated user data
       return await UserService.getUserById(userId)

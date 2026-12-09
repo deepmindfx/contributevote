@@ -137,10 +137,33 @@ export async function flutterwaveFetch(
   return { response, routedViaStaticIp: useRelay };
 }
 
+export interface ListFlutterwaveTransfersOptions {
+  from?: string;
+  to?: string;
+  page?: number;
+  size?: number;
+  batchId?: string;
+}
+
 // The payout relay can reject transfer-list queries. Discovery is read-only and
 // can use Flutterwave directly without sending any payout or relay credential.
-export function listFlutterwaveTransfers(query: URLSearchParams, signal: AbortSignal, config: FlutterwaveRuntimeConfig) {
-  return directTransferLookup(`/transfers?${query}`, signal, config);
+export function listFlutterwaveTransfers(
+  queryOrOptions: URLSearchParams | ListFlutterwaveTransfersOptions,
+  signal: AbortSignal,
+  config: FlutterwaveRuntimeConfig
+) {
+  let params: URLSearchParams;
+  if (queryOrOptions instanceof URLSearchParams) {
+    params = new URLSearchParams(queryOrOptions);
+  } else {
+    params = new URLSearchParams();
+    if (queryOrOptions.from) params.set('from', queryOrOptions.from);
+    if (queryOrOptions.to) params.set('to', queryOrOptions.to);
+    if (queryOrOptions.batchId) params.set('batch_id', queryOrOptions.batchId);
+    params.set('page', String(Math.max(1, Math.trunc(queryOrOptions.page ?? 1))));
+    params.set('size', String(Math.max(1, Math.min(100, Math.trunc(queryOrOptions.size ?? 50)))));
+  }
+  return directTransferLookup(`/transfers?${params}`, signal, config);
 }
 
 export async function getFlutterwaveTransfer(id: string, config: FlutterwaveRuntimeConfig) {

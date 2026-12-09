@@ -37,6 +37,7 @@ const ContributePage = () => {
   const isAnonymous = anonymousOverride ?? (user?.preferences as { anonymousContributions?: boolean } | null)?.anonymousContributions === true;
   const [pinDialogOpen, setPinDialogOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const submittingRef = useRef(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -125,8 +126,8 @@ const ContributePage = () => {
   };
 
   const executeContribution = async (verifiedPin: string) => {
-    if (!user || !contribution) return;
-    setPinDialogOpen(false);
+    if (!user || !contribution || submittingRef.current) return;
+    submittingRef.current = true;
     setIsLoading(true);
     try {
       const result = await WalletContributionService.contributeFromWallet(
@@ -137,13 +138,15 @@ const ContributePage = () => {
         verifiedPin
       );
 
-      if (result.success) {
-        await Promise.all([refreshCurrentUser(), refreshContributionData(true)]);
-        navigate(`/groups/${contribution.id}`);
+      if (!result.success) {
+        throw new Error(result.error || "Failed to process contribution");
       }
-    } catch (error: any) {
-      toast.error(error?.message || "Failed to process contribution");
+
+      setPinDialogOpen(false);
+      await Promise.all([refreshCurrentUser(), refreshContributionData(true)]);
+      navigate(`/groups/${contribution.id}`);
     } finally {
+      submittingRef.current = false;
       setIsLoading(false);
     }
   };
@@ -194,7 +197,7 @@ const ContributePage = () => {
 
   return (
     <div className="min-h-screen">
-      {isLoading && (
+      {isLoading && !pinDialogOpen && (
         <BrandLoader
           variant="overlay"
           badge="Group Contribution"
@@ -350,6 +353,7 @@ const ContributePage = () => {
         amount={amount}
         confirmLabel="Contribute Now"
         pending={isLoading}
+        verifyInAction={true}
         onVerified={executeContribution}
       />
     </div>

@@ -66,11 +66,10 @@ export function GroupRefundDialog({ groupId, groupName, votingThreshold, onSucce
   const executeRefundRequest = async (pin: string) => {
     if (!user || submittingRef.current) return;
     submittingRef.current = true;
-    setPinDialogOpen(false);
     setIsProcessing(true);
 
     try {
-      const result = await WalletContributionService.createRefundRequest(
+      await WalletContributionService.createRefundRequest(
         groupId,
         reason,
         refundType,
@@ -78,15 +77,12 @@ export function GroupRefundDialog({ groupId, groupName, votingThreshold, onSucce
         pin,
       );
 
-      if (result) {
-        setIsOpen(false);
-        setReason('');
-        setRefundType('full');
-        setPercentage('100');
-        onSuccess?.();
-      }
-    } catch (error) {
-      console.error('Error creating refund request:', error);
+      setPinDialogOpen(false);
+      setIsOpen(false);
+      setReason('');
+      setRefundType('full');
+      setPercentage('100');
+      onSuccess?.();
     } finally {
       submittingRef.current = false;
       setIsProcessing(false);
@@ -95,7 +91,7 @@ export function GroupRefundDialog({ groupId, groupName, votingThreshold, onSucce
 
   return (
     <>
-    {isProcessing && (
+    {isProcessing && !pinDialogOpen && (
       <BrandLoader
         variant="overlay"
         badge="Refund Proposal"
@@ -265,6 +261,7 @@ export function GroupRefundDialog({ groupId, groupName, votingThreshold, onSucce
       description={`Enter your 4-digit Transaction PIN to launch a group refund vote for ${groupName}.`}
       confirmLabel="Launch Refund Vote"
       pending={isProcessing}
+      verifyInAction={true}
       onVerified={executeRefundRequest}
     />
     </>

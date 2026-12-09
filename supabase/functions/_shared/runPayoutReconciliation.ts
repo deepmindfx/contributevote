@@ -20,7 +20,7 @@ export async function runPayoutReconciliation(db: any, backup = false) {
       const { data, error } = await db.from("transactions").select(transferReconciliationFields)
         .eq("type", "transfer").eq("status", "pending").is("bulk_batch_id", null)
         .filter("metadata->>pricing_reserved", "eq", "true").lt("created_at", cutoff)
-        .order("created_at").order("id").limit(32);
+        .order("updated_at", { ascending: true, nullsFirst: true }).order("id", { ascending: true }).limit(32);
       if (error) throw error;
       const rows = (data ?? []) as TransferRow[];
       for (let offset = 0; offset < rows.length && Date.now() < deadline; offset += 8) {

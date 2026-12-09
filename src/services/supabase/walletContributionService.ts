@@ -109,46 +109,47 @@ export const WalletContributionService = {
   },
 
   /**
-   * Create a recurring contribution schedule
+   * Create a recurring contribution schedule via PIN-verified RPC
    */
   async createRecurringContribution(
-    userId: string,
     groupId: string,
     amount: number,
     frequency: 'daily' | 'weekly' | 'monthly',
-    startDate?: Date,
-    endDate?: Date
-  ): Promise<RecurringContribution | null> {
-    try {
-      const nextDate = this.calculateNextContributionDate(frequency, startDate);
-
-      const { data, error } = await supabase
-        .from('recurring_contributions')
-        .insert({
-          user_id: userId,
-          group_id: groupId,
-          amount,
-          frequency,
-          start_date: startDate?.toISOString() || new Date().toISOString(),
-          end_date: endDate?.toISOString(),
-          next_contribution_date: nextDate.toISOString(),
-          is_active: true
-        })
-        .select()
-        .single();
-
-      if (error) throw error;
-
-      toast.success('Recurring contribution created!', {
-        description: `You'll contribute ₦${amount} ${frequency}`
-      });
-
-      return data as RecurringContribution;
-    } catch (error) {
-      console.error('Error creating recurring contribution:', error);
-      toast.error('Failed to create recurring contribution');
-      return null;
+    pin: string,
+    options?: {
+      requestId?: string;
+      startDate?: Date;
+      nextDate?: Date;
+      endDate?: Date;
     }
+  ): Promise<RecurringContribution> {
+    const nextDate = options?.nextDate ?? this.calculateNextContributionDate(frequency, options?.startDate);
+
+    const { data, error } = await (supabase as any).rpc('create_recurring_contribution', {
+      p_group_id: groupId,
+      p_amount: amount,
+      p_frequency: frequency,
+      p_next_date: nextDate.toISOString(),
+      p_pin: pin,
+      p_request_id: options?.requestId ?? null,
+      p_end_date: options?.endDate ? options.endDate.toISOString() : null,
+    });
+
+    if (error) {
+      console.error('Error creating recurring contribution:', error);
+      throw new Error(error.message || 'Failed to create recurring contribution');
+    }
+
+    const result = data as { success?: boolean; error?: string; recurring?: RecurringContribution } | null;
+    if (!result?.success) {
+      throw new Error(result?.error || 'Failed to create recurring contribution');
+    }
+
+    toast.success('Recurring contribution created!', {
+      description: `You'll contribute ₦${amount.toLocaleString()} ${frequency}`
+    });
+
+    return (result.recurring ?? result) as RecurringContribution;
   },
 
   /**
@@ -171,60 +172,92 @@ export const WalletContributionService = {
   },
 
   /**
-   * Cancel a recurring contribution
+   * Cancel a recurring contribution via server-side RPC
    */
   async cancelRecurringContribution(recurringId: string): Promise<boolean> {
     try {
-      const { error } = await supabase
-        .from('recurring_contributions')
-        .update({ is_active: false })
-        .eq('id', recurringId);
+      const { data, error } = await (supabase as any).rpc('cancel_recurring_contribution', {
+        p_recurring_id: recurringId,
+      });
 
       if (error) throw error;
+      const result = data as { success?: boolean; error?: string } | null;
+      if (!result?.success) {
+        toast.error(result?.error || 'Failed to cancel recurring contribution');
+        return false;
+      }
 
       toast.success('Recurring contribution cancelled');
       return true;
     } catch (error) {
       console.error('Error cancelling recurring contribution:', error);
-      toast.error('Failed to cancel recurring contribution');
+      toast.error(error instanceof Error ? error.message : 'Failed to cancel recurring contribution');
       return false;
     }
   },
 
   /**
-   * Schedule a one-time contribution
+   * Pause or resume a recurring contribution via server-side RPC.
+   * Resuming (isActive === true) requires the user's 4-digit Transaction PIN.
+   */
+  async toggleRecurringContribution(
+    recurringId: string,
+    isActive: boolean,
+    pin?: string
+  ): Promise<RecurringContribution> {
+    const { data, error } = await (supabase as any).rpc('toggle_recurring_contribution', {
+      p_recurring_id: recurringId,
+      p_is_active: isActive,
+      p_pin: isActive ? (pin ?? null) : null,
+    });
+
+    if (error) {
+      console.error('Error toggling recurring contribution:', error);
+      throw new Error(error.message || 'Failed to update recurring contribution');
+    }
+
+    const result = data as { success?: boolean; error?: string; recurring?: RecurringContribution } | null;
+    if (!result?.success) {
+      throw new Error(result?.error || 'Failed to update recurring contribution');
+    }
+
+    toast.success(isActive ? 'Recurring contribution resumed' : 'Recurring contribution paused');
+    return (result.recurring ?? result) as RecurringContribution;
+  },
+
+  /**
+   * Schedule a one-time contribution via PIN-verified RPC
    */
   async scheduleContribution(
-    userId: string,
     groupId: string,
     amount: number,
-    scheduledDate: Date
-  ): Promise<ScheduledContribution | null> {
-    try {
-      const { data, error } = await supabase
-        .from('scheduled_contributions')
-        .insert({
-          user_id: userId,
-          group_id: groupId,
-          amount,
-          scheduled_date: scheduledDate.toISOString(),
-          status: 'pending'
-        })
-        .select()
-        .single();
+    scheduledDate: Date,
+    pin: string,
+    requestId?: string
+  ): Promise<ScheduledContribution> {
+    const { data, error } = await (supabase as any).rpc('create_scheduled_contribution', {
+      p_group_id: groupId,
+      p_amount: amount,
+      p_scheduled_date: scheduledDate.toISOString(),
+      p_pin: pin,
+      p_request_id: requestId ?? null,
+    });
 
-      if (error) throw error;
-
-      toast.success('Contribution scheduled!', {
-        description: `Will be processed on ${scheduledDate.toLocaleDateString()}`
-      });
-
-      return data as ScheduledContribution;
-    } catch (error) {
+    if (error) {
       console.error('Error scheduling contribution:', error);
-      toast.error('Failed to schedule contribution');
-      return null;
+      throw new Error(error.message || 'Failed to schedule contribution');
     }
+
+    const result = data as { success?: boolean; error?: string; schedule?: ScheduledContribution } | null;
+    if (!result?.success) {
+      throw new Error(result?.error || 'Failed to schedule contribution');
+    }
+
+    toast.success('Contribution scheduled!', {
+      description: `Will be processed on ${scheduledDate.toLocaleDateString()}`
+    });
+
+    return (result.schedule ?? result) as ScheduledContribution;
   },
 
   /**
@@ -247,23 +280,26 @@ export const WalletContributionService = {
   },
 
   /**
-   * Cancel a scheduled contribution
+   * Cancel a scheduled contribution via server-side RPC
    */
   async cancelScheduledContribution(scheduledId: string): Promise<boolean> {
     try {
-      const { error } = await supabase
-        .from('scheduled_contributions')
-        .update({ status: 'cancelled' })
-        .eq('id', scheduledId)
-        .eq('status', 'pending');
+      const { data, error } = await (supabase as any).rpc('cancel_scheduled_contribution', {
+        p_schedule_id: scheduledId,
+      });
 
       if (error) throw error;
+      const result = data as { success?: boolean; error?: string } | null;
+      if (!result?.success) {
+        toast.error(result?.error || 'Failed to cancel scheduled contribution');
+        return false;
+      }
 
       toast.success('Scheduled contribution cancelled');
       return true;
     } catch (error) {
       console.error('Error cancelling scheduled contribution:', error);
-      toast.error('Failed to cancel scheduled contribution');
+      toast.error(error instanceof Error ? error.message : 'Failed to cancel scheduled contribution');
       return false;
     }
   },
@@ -277,23 +313,20 @@ export const WalletContributionService = {
     refundType: 'full' | 'partial',
     partialPercentage: number | undefined,
     pin: string,
-  ): Promise<GroupRefundRequest | null> {
-    try {
-      const { data, error } = await supabase.rpc('create_group_refund_request', {
-        p_group_id: groupId,
-        p_reason: reason,
-        p_refund_type: refundType,
-        p_percent: partialPercentage ?? null,
-        p_pin: pin,
-      });
-      const result = data as { request?: GroupRefundRequest; error?: string } | null;
-      if (error || !result?.request) throw new Error(result?.error || error?.message || 'Could not open the refund vote.');
-      toast.success('Refund vote opened.');
-      return result.request;
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not open the refund vote.');
-      return null;
+  ): Promise<GroupRefundRequest> {
+    const { data, error } = await supabase.rpc('create_group_refund_request', {
+      p_group_id: groupId,
+      p_reason: reason,
+      p_refund_type: refundType,
+      p_percent: partialPercentage ?? null,
+      p_pin: pin,
+    });
+    const result = data as { request?: GroupRefundRequest; error?: string } | null;
+    if (error || !result?.request) {
+      throw new Error(result?.error || error?.message || 'Could not open the refund vote.');
     }
+    toast.success('Refund vote opened.');
+    return result.request;
   },
 
   /**
@@ -412,9 +445,14 @@ export const WalletContributionService = {
       case 'weekly':
         next.setDate(next.getDate() + 7);
         break;
-      case 'monthly':
+      case 'monthly': {
+        const targetDay = next.getDate();
+        next.setDate(1);
         next.setMonth(next.getMonth() + 1);
+        const lastDay = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate();
+        next.setDate(Math.min(targetDay, lastDay));
         break;
+      }
     }
 
     return next;

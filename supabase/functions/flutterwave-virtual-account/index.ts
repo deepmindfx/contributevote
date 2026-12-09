@@ -157,6 +157,26 @@ Deno.serve(async (req: Request) => {
       if (!verified.bvn) return json({ success: false, error: verified.error }, 422);
       bvn = verified.bvn;
     }
+    const cleanBvn = bvn.trim();
+    if (!/^\d{11}$/.test(cleanBvn)) {
+      return json({ success: false, error: forGroup ? 'Save your BVN before setting up the group account.' : 'Enter a valid 11-digit BVN.' }, 400);
+    }
+    if (!forGroup) {
+      if (profile.bvn && profile.bvn !== cleanBvn) {
+        return json({ success: false, error: 'A different BVN is already linked to this account.' }, 400);
+      }
+      if (!profile.bvn) {
+        const { data: existingBvnOwner } = await supabaseAdmin
+          .from('profiles')
+          .select('id')
+          .eq('bvn', cleanBvn)
+          .neq('id', user.id)
+          .maybeSingle();
+        if (existingBvnOwner) {
+          return json({ success: false, error: 'This BVN is already associated with another CollectiPay account.' }, 409);
+        }
+      }
+    }
 
     const linkGroupAccount = async (groupId: string, account: Record<string, unknown>) => {
       const { data, error } = await supabaseAdmin.rpc('service_save_group_bank_account', {
@@ -199,16 +219,12 @@ Deno.serve(async (req: Request) => {
     } else {
       const { data: claimed } = await supabaseAdmin.rpc('service_claim_wallet_account_setup', { p_user_id: user.id });
       if (!claimed) return json({ success: false, error: 'Bank setup is in progress. Check again in a moment.' }, 409);
-      const { data: saved, error: saveError } = await supabaseUserClient.rpc('save_user_bvn', { p_bvn: bvn });
-      if (saveError || !saved?.success) {
-        return json({ success: false, error: saved?.error || 'Couldn’t save your BVN. Please try again.' }, 400);
-      }
     }
 
     const providerRequest = flutterwaveFetch('/virtual-account-numbers', {
       method: 'POST',
       signal: AbortSignal.timeout(20_000),
-      body: { email: user.email, tx_ref: txRef, bvn, narration, is_permanent: true, currency: 'NGN' },
+      body: { email: user.email, tx_ref: txRef, bvn: cleanBvn, narration, is_permanent: true, currency: 'NGN' },
     }, config);
     const providerResult = await providerRequest.catch((error) => {
       if (groupTarget) return null;
@@ -221,8 +237,12 @@ Deno.serve(async (req: Request) => {
     const providerAccount = readProviderAccount(data);
     if (!response.ok || result?.status !== 'success' || !providerAccount) {
       console.warn('Flutterwave did not confirm a usable virtual account', { status: response.status });
+      const orderRef = readOrderReference(data?.order_ref);
+      const isDeterministicRejection = [400, 422].includes(response.status)
+        && result?.status === 'error'
+        && !orderRef
+        && !/duplicate|already|exists|unique|conflict/i.test(String(result?.message || ''));
       if (groupTarget && groupAttempt) {
-        const orderRef = readOrderReference(data?.order_ref);
         if (response.ok && result?.status === 'success' && orderRef) {
           await rememberProviderAccount(groupTarget, { order_ref: orderRef }, groupAttempt);
           return groupBankPending(true);
@@ -231,6 +251,10 @@ Deno.serve(async (req: Request) => {
           && !orderRef && !/duplicate|already|exists|unique|conflict/i.test(String(result.message || ''));
         if (!rejected) return groupBankPending();
         await supabaseAdmin.from('group_bank_account_setups').delete().eq('group_id', groupTarget).eq('attempt_id', groupAttempt);
+      } else if (isDeterministicRejection) {
+        // Release the 90s personal setup claim row on deterministic validation rejections so the user can fix their BVN immediately.
+        const { error: releaseError } = await supabaseAdmin.rpc('service_release_wallet_account_setup', { p_user_id: user.id });
+        if (releaseError) console.warn('Could not release wallet_bank_account_requests claim row:', releaseError.message);
       }
       return json({ success: false, error: 'The bank couldn’t confirm your account. Check your BVN and try again.' }, 422);
     }
@@ -242,7 +266,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: completed, error: completeError } = await supabaseAdmin.rpc('service_complete_wallet_bank_account', {
       p_user_id: user.id,
-      p_bvn: bvn,
+      p_bvn: cleanBvn,
       p_live: config.mode === 'live' && !config.secretKey.startsWith('FLWSECK_TEST'),
       p_verification_id: verificationId ?? null,
       p_account: {

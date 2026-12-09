@@ -109,7 +109,6 @@ export function WithdrawalRequest({ groupId }: WithdrawalRequestProps) {
     attempt.current = request;
     try { sessionStorage.setItem(key, JSON.stringify(request)); } catch { /* The in-memory attempt still protects retries. */ }
     submitting.current = true;
-    setPinDialogOpen(false);
     setIsSubmitting(true);
 
     try {
@@ -119,6 +118,7 @@ export function WithdrawalRequest({ groupId }: WithdrawalRequestProps) {
           throw new Error(result.error || 'Failed to process withdrawal');
         }
 
+        setPinDialogOpen(false);
         toast.success(`${naira.format(withdrawalAmount - request.fee)} credited to your wallet`);
         clearAttempt();
         setAmount('');
@@ -133,6 +133,7 @@ export function WithdrawalRequest({ groupId }: WithdrawalRequestProps) {
         throw new Error(result.error || 'Failed to create withdrawal request');
       }
 
+      setPinDialogOpen(false);
       toast.success(
         `Withdrawal vote opened! ${result.data?.eligible_voters || eligibleVoterCount} eligible voter(s) can now vote.`
       );
@@ -142,12 +143,16 @@ export function WithdrawalRequest({ groupId }: WithdrawalRequestProps) {
       await refreshContributionData(true);
     } catch (error: any) {
       console.error('Error creating withdrawal request:', error);
-      toast.error(error?.message || 'Failed to create withdrawal request');
-      if (error?.message?.startsWith('The withdrawal fee changed') || error?.message?.startsWith('This group requires voting approval') ||
-        error?.message?.startsWith('This group uses direct admin withdrawals')) {
+      const message = error?.message || 'Failed to create withdrawal request';
+      if (message.startsWith('The withdrawal fee changed') || message.startsWith('This group requires voting approval') ||
+        message.startsWith('This group uses direct admin withdrawals')) {
         clearAttempt();
         reloadPricing();
+        setPinDialogOpen(false);
+        toast.error(message);
+        return;
       }
+      throw new Error(message);
     } finally {
       submitting.current = false;
       setIsSubmitting(false);
@@ -161,7 +166,7 @@ export function WithdrawalRequest({ groupId }: WithdrawalRequestProps) {
 
   return (
     <>
-      {isSubmitting && (
+      {isSubmitting && !pinDialogOpen && (
         <BrandLoader
           variant="overlay"
           badge={groupHasVotingRights ? 'Opening Vote' : 'Direct Payout'}
@@ -308,6 +313,7 @@ export function WithdrawalRequest({ groupId }: WithdrawalRequestProps) {
         amount={parseFloat(amount) || 0}
         confirmLabel={groupHasVotingRights ? 'Open Vote' : 'Withdraw Now'}
         pending={isSubmitting}
+        verifyInAction={true}
         onVerified={executeWithdrawal}
       />
     </>

@@ -39,13 +39,37 @@ Deno.serve(async (req) => {
       if (review.submitted_by === user.id) return json({ error: "A different administrator must verify this evidence." }, 409);
       const { data: payout, error: payoutError } = await db.from("transactions").select(transferReconciliationFields)
         .eq("id", review.transaction_id).maybeSingle();
-      if (payoutError || !payout || payout.status !== "pending") return json({ error: "The payout status changed. Refresh the review." }, 409);
+      if (payoutError || !payout) return json({ error: "The payout status changed. Refresh the review." }, 409);
+      if (payout.status === "failed") {
+        // Already auto-settled/refunded before admin approval: verify Admin B's PIN and close
+        // the redundant pending review cleanly without issuing a second refund.
+        const settledProviderStatus = String((payout.metadata as Record<string, unknown> | null)?.provider_status || "FAILED");
+        const { data: closed, error: closeError } = await db.rpc("service_decide_payout_recovery", {
+          p_admin_id: user.id,
+          p_review_id: body.review_id,
+          p_approve: false,
+          p_pin: body.pin,
+          p_provider_status: settledProviderStatus,
+        });
+        if (closeError) return json({ error: closeError.message }, 409);
+        if (closed?.error) return json({ error: closed.error }, 422);
+        return json({
+          ...closed,
+          already_settled: true,
+          transfer_status: "failed",
+          message: "This payout was already settled as failed and refunded to the user's wallet. The redundant review has been closed.",
+        });
+      }
+      if (payout.status !== "pending") return json({ error: "The payout status changed. Refresh the review." }, 409);
       const config = await getFlutterwaveConfig({ supabaseAdmin: db });
-      const status = await reconcileBankTransfer(db, payout, config, { onProviderStatus: value => { providerStatus = value; } });
+      const status = await reconcileBankTransfer(db, payout, config, {
+        observeOnly: true,
+        onProviderStatus: value => { providerStatus = value; },
+      });
       if (status === "completed" || providerStatus === "SUCCESSFUL") return json({ error: "Flutterwave reports this payout was paid." }, 409);
       const providerMatchesEvidence = review.basis === "reversed"
         ? providerStatus === "REVERSED"
-        : ["FAILED", "CANCELLED", "CANCELED"].includes(providerStatus ?? "");
+        : ["FAILED", "CANCELLED", "CANCELED", "NOT_FOUND"].includes(providerStatus ?? "");
       if (!providerMatchesEvidence) {
         return json({ error: "Flutterwave has not confirmed a compatible payout status. The wallet remains reserved." }, 409);
       }

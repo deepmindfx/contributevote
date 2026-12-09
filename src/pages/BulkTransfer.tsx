@@ -156,7 +156,7 @@ export default function BulkTransfer() {
             {batch.status === "expired" && <p className="text-sm text-muted-foreground">Return to all batches and review your recipients again for an updated quote.</p>}
             <TransactionPinDialog open={pinOpen && batch.status === "quoted"} onOpenChange={setPinOpen} pending={busy} amount={batch.total}
               title="Authorize bulk transfer" description={`Confirm the full amount for ${batch.recipient_count} recipients, including all fees and VAT.`}
-              confirmLabel="Send batch" onVerified={submit} />
+              confirmLabel="Send batch" verifyInAction={true} onVerified={submit} />
           </>}
         </> : <>
           {settings.data?.enabled ? (

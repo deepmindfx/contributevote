@@ -75,7 +75,10 @@ Deno.serve(async (req: Request) => {
         typeof (row.metadata as Record<string, unknown> | null)?.complete_message === 'string'
           ? String((row.metadata as Record<string, unknown>).complete_message)
           : undefined;
-      if (status === 'pending' && Date.now() - Date.parse(row.created_at) > 2_000) {
+      const updatedMs = row.updated_at ? Date.parse(row.updated_at) : NaN;
+      const createdMs = Date.parse(row.created_at);
+      const recentlyPolled = Number.isFinite(updatedMs) && (Date.now() - updatedMs < 5_000);
+      if (status === 'pending' && Number.isFinite(createdMs) && Date.now() - createdMs > 2_000 && !recentlyPolled) {
         status = await reconcileBankTransfer(supabaseAdmin, row, config).catch(() => row.status);
         if (status !== row.status) {
           const { data: refreshed } = await supabaseAdmin
@@ -122,12 +125,14 @@ Deno.serve(async (req: Request) => {
       throw new Error('Maximum transfer amount is ₦500,000');
     }
 
-    if (currency !== 'NGN' || !Number.isFinite(body.expected_fee)) throw new Error('Review the transfer fee before sending.');
+    const expectedFee = Number(body.expected_fee);
+    if (currency !== 'NGN' || !Number.isFinite(expectedFee) || expectedFee < 0) throw new Error('Review the transfer fee before sending.');
     if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(body.attempt_id || '')) throw new Error('Review this transfer again.');
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(user.id + ':' + body.attempt_id.toLowerCase()));
     const reference = 'TRF_' + Array.from(new Uint8Array(digest, 0, 16), (byte) => byte.toString(16).padStart(2, '0')).join('');
 
-    // Pre-check Flutterwave NGN payout liquidity on new attempts before debiting the user's wallet.
+    // Pre-check user auth, PIN, and wallet balance BEFORE probing Flutterwave NGN payout liquidity
+    // so unauthorized/unfunded/wrong-PIN callers cannot use liquidity checks as a balance oracle or spam admin reviews.
     const { data: existingAttempt } = await supabaseAdmin
       .from('transactions')
       .select('id')
@@ -135,6 +140,16 @@ Deno.serve(async (req: Request) => {
       .eq('reference_id', reference)
       .maybeSingle();
     if (!existingAttempt) {
+      const requiredDebit = Math.round((numericAmount + expectedFee) * 100) / 100;
+      const { data: precheck, error: precheckError } = await supabaseAdmin.rpc('service_precheck_transfer_auth', {
+        p_user_id: user.id,
+        p_pin: typeof transaction_pin === 'string' ? transaction_pin : null,
+        p_total_required: requiredDebit,
+      });
+      if (precheckError || precheck?.success !== true) {
+        throw new Error(precheck?.error || precheckError?.message || 'Unable to authorize this transfer.');
+      }
+
       const flwAvailable = await getFlutterwaveNgnBalance(config);
       const flwFeeBuffer = numericAmount <= 5000 ? 11 : numericAmount <= 50000 ? 27 : 54;
       if (flwAvailable !== null && flwAvailable < numericAmount + flwFeeBuffer) {
@@ -252,6 +267,44 @@ Deno.serve(async (req: Request) => {
             }).catch(() => "pending");
             if (settled !== "pending") break;
           }
+        }
+      } else {
+        // HTTP 200 with non-success acknowledgement: keep transaction pending (never auto-refund)
+        // and flag failed_transfer_reviews so ops can investigate immediately.
+        const ackStatus = typeof acknowledgement?.status === "string" && acknowledgement.status.trim()
+          ? acknowledgement.status.trim().toUpperCase().slice(0, 40)
+          : "NON_SUCCESS_ACK";
+        const ackMsg = typeof acknowledgement?.message === "string" && acknowledgement.message.trim()
+          ? `HTTP ${submitted.response.status} non-success acknowledgement (${ackStatus}) from Flutterwave /transfers: ${acknowledgement.message.trim().slice(0, 240)}`
+          : `Payout provider returned HTTP ${submitted.response.status} with non-success acknowledgement (${ackStatus}) on POST /transfers.`;
+        try {
+          const { error: flagErr } = await supabaseAdmin.rpc("service_flag_failed_transfer", {
+            p_reference: reference,
+            p_user_id: user.id,
+            p_amount: numericAmount,
+            p_fee: fee,
+            p_failure_stage: "provider_rejected",
+            p_provider_status: `HTTP_${submitted.response.status}_${ackStatus}`.slice(0, 60),
+            p_provider_reason: ackMsg,
+            p_user_message: "This transfer is being verified with our payment partner. Your funds remain protected.",
+            p_wallet_action: "manual_recovery_needed",
+            p_recipient_name: beneficiary_name,
+            p_recipient_account: account_number,
+            p_recipient_bank: cleanBankName || account_bank,
+            p_metadata: { http_status: submitted.response.status, ack_status: ackStatus },
+          });
+          if (flagErr) console.warn("Could not flag non-success ack transfer:", flagErr.message);
+        } catch (flagEx) {
+          console.warn("Exception flagging non-success ack transfer:", flagEx);
+        }
+        try {
+          await supabaseAdmin.rpc("service_settle_priced_transfer", {
+            p_reference: reference,
+            p_status: "pending",
+            p_details: { provider_post_rejected: true, provider_http_status: submitted.response.status },
+          });
+        } catch (settleEx) {
+          console.warn("Exception recording non-success ack on transfer:", settleEx);
         }
       }
     } else if (submitted && submitted.response.status >= 400 && submitted.response.status < 500) {

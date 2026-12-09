@@ -7,7 +7,8 @@ const resolved = (status: string | undefined) => status === "completed" || statu
 
 async function reconcileJob(db: any, job: Job, config: FlutterwaveRuntimeConfig) {
   const { data, error } = await db.from("transactions").select(transferReconciliationFields)
-    .eq("bulk_batch_id", job.id).eq("status", "pending").order("updated_at").order("reference_id");
+    .eq("bulk_batch_id", job.id).eq("status", "pending")
+    .order("updated_at", { ascending: true, nullsFirst: true }).order("reference_id", { ascending: true });
   if (error) throw error;
   const pending = (data ?? []) as TransferRow[];
   if (!pending.length) return { progress: false, failures: 0 };
@@ -41,13 +42,22 @@ async function reconcileJob(db: any, job: Job, config: FlutterwaveRuntimeConfig)
   // Check the oldest pending rows first. Each recorded check advances updated_at.
   // Batch-list statuses may lag; use the listing only to locate individual payouts.
   let unavailable = 0;
-  const outcomes = await Promise.allSettled(pending.slice(0, 8).map((row) => {
+  const outcomes = await Promise.allSettled(pending.slice(0, 8).map(async (row) => {
     const ids = findMatchingProviderIds(row, candidates);
-    return reconcileBankTransfer(db, row, config, {
-      recordId: ids.length === 1 ? ids[0] : undefined,
-      issue: issues.get(row.reference_id),
-      onUnavailable: () => { unavailable++; },
-    });
+    try {
+      return await reconcileBankTransfer(db, row, config, {
+        recordId: ids.length === 1 ? ids[0] : undefined,
+        issue: issues.get(row.reference_id),
+        onUnavailable: () => { unavailable++; },
+      });
+    } catch (err) {
+      await db.from("transactions")
+        .update({ updated_at: new Date().toISOString() })
+        .eq("type", "transfer")
+        .eq("reference_id", row.reference_id)
+        .eq("status", "pending");
+      throw err;
+    }
   }));
   return {
     progress: outcomes.some((outcome) => outcome.status === "fulfilled" && resolved(outcome.value)),

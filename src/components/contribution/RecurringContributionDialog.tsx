@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -9,6 +9,7 @@ import { useSupabaseUser } from '@/contexts/SupabaseUserContext';
 import { Repeat, Loader2, Calendar, Wallet, Zap, Flag, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import BrandLoader from '@/components/ui/BrandLoader';
+import { TransactionPinDialog } from '@/components/security/TransactionPinDialog';
 
 interface RecurringContributionDialogProps {
   groupId: string;
@@ -21,7 +22,17 @@ export function RecurringContributionDialog({ groupId, groupName, onSuccess }: R
   const [amount, setAmount] = useState('');
   const [frequency, setFrequency] = useState<'daily' | 'weekly' | 'monthly'>('monthly');
   const [endDate, setEndDate] = useState('');
+  const [pinDialogOpen, setPinDialogOpen] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const submittingRef = useRef(false);
+  const attemptRef = useRef<{
+    signature: string;
+    requestId: string;
+    amount: number;
+    frequency: 'daily' | 'weekly' | 'monthly';
+    nextDate: Date;
+    endDate?: Date;
+  } | null>(null);
   const { user } = useSupabaseUser();
 
   const todayLocalIso = (() => {
@@ -29,11 +40,12 @@ export function RecurringContributionDialog({ groupId, groupName, onSuccess }: R
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   })();
 
-  const handleCreate = async () => {
+  const handleCreate = () => {
+    if (submittingRef.current || isProcessing) return;
     const contributionAmount = parseFloat(amount);
 
-    if (!Number.isFinite(contributionAmount) || contributionAmount <= 0) {
-      toast.error('Please enter a valid amount');
+    if (!Number.isFinite(contributionAmount) || contributionAmount <= 0 || Math.round(contributionAmount * 100) / 100 !== contributionAmount) {
+      toast.error('Please enter a valid amount (up to 2 decimal places)');
       return;
     }
 
@@ -47,60 +59,71 @@ export function RecurringContributionDialog({ groupId, groupName, onSuccess }: R
       return;
     }
 
+    const firstRun = WalletContributionService.calculateNextContributionDate(frequency, new Date());
     let parsedEndDate: Date | undefined;
     if (endDate) {
       parsedEndDate = new Date(`${endDate}T23:59:59`);
-      const firstRun = WalletContributionService.calculateNextContributionDate(frequency, new Date());
       if (!Number.isFinite(parsedEndDate.getTime()) || parsedEndDate <= firstRun) {
         toast.error(`End date must be after the first scheduled run (${firstRun.toLocaleDateString()})`);
         return;
       }
     }
 
+    const signature = `${groupId}:${contributionAmount}:${frequency}:${endDate || ''}`;
+    if (attemptRef.current?.signature !== signature) {
+      attemptRef.current = {
+        signature,
+        requestId: crypto.randomUUID(),
+        amount: contributionAmount,
+        frequency,
+        nextDate: firstRun,
+        endDate: parsedEndDate,
+      };
+    }
+
+    setPinDialogOpen(true);
+  };
+
+  const executeCreate = async (pin: string) => {
+    if (!user || submittingRef.current) return;
+    const attempt = attemptRef.current;
+    if (!attempt) return;
+
+    submittingRef.current = true;
     setIsProcessing(true);
 
     try {
-      const result = await WalletContributionService.createRecurringContribution(
-        user.id,
+      await WalletContributionService.createRecurringContribution(
         groupId,
-        contributionAmount,
-        frequency,
-        new Date(),
-        parsedEndDate
+        attempt.amount,
+        attempt.frequency,
+        pin,
+        {
+          requestId: attempt.requestId,
+          nextDate: attempt.nextDate,
+          endDate: attempt.endDate,
+        }
       );
 
-      if (result) {
-        setIsOpen(false);
-        setAmount('');
-        setEndDate('');
-        onSuccess?.();
-      }
-    } catch (error) {
-      console.error('Error creating recurring contribution:', error);
+      attemptRef.current = null;
+      setPinDialogOpen(false);
+      setIsOpen(false);
+      setAmount('');
+      setEndDate('');
+      onSuccess?.();
     } finally {
+      submittingRef.current = false;
       setIsProcessing(false);
     }
   };
 
   const getNextContributionDate = () => {
-    const date = new Date();
-    switch (frequency) {
-      case 'daily':
-        date.setDate(date.getDate() + 1);
-        break;
-      case 'weekly':
-        date.setDate(date.getDate() + 7);
-        break;
-      case 'monthly':
-        date.setMonth(date.getMonth() + 1);
-        break;
-    }
-    return date.toLocaleDateString();
+    return WalletContributionService.calculateNextContributionDate(frequency, new Date()).toLocaleDateString();
   };
 
   return (
     <>
-    {isProcessing && (
+    {isProcessing && !pinDialogOpen && (
       <BrandLoader
         variant="overlay"
         badge="Auto-Save Plan"
@@ -108,7 +131,17 @@ export function RecurringContributionDialog({ groupId, groupName, onSuccess }: R
         submessage={`Scheduling recurring contributions to ${groupName}…`}
       />
     )}
-    <Dialog open={isOpen} onOpenChange={setIsOpen}>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (isProcessing) return;
+        setIsOpen(open);
+        if (!open) {
+          setPinDialogOpen(false);
+          attemptRef.current = null;
+        }
+      }}
+    >
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
           <Repeat className="h-4 w-4 mr-2" />
@@ -227,6 +260,18 @@ export function RecurringContributionDialog({ groupId, groupName, onSuccess }: R
         </div>
       </DialogContent>
     </Dialog>
+
+    <TransactionPinDialog
+      open={pinDialogOpen}
+      onOpenChange={setPinDialogOpen}
+      title="Authorize Recurring Contribution"
+      description={`Enter your 4-digit Transaction PIN to authorize automatic ${frequency} wallet deductions to ${groupName}.`}
+      amount={parseFloat(amount || '0') || undefined}
+      confirmLabel="Authorize & Create"
+      pending={isProcessing}
+      verifyInAction={true}
+      onVerified={executeCreate}
+    />
     </>
   );
 }

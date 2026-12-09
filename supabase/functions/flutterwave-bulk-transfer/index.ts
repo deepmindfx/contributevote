@@ -130,23 +130,48 @@ Deno.serve(async (req: Request) => {
     if (!config.secretKey) return json({ error: "Bank transfers are temporarily unavailable." }, 503);
     if (!config.transfersEnabled) return json({ error: "Bank transfers are paused." }, 409);
 
-    // Pre-check Flutterwave NGN liquidity (including per-recipient provider fee buffer) before reserving a new batch.
+    // Pre-check quote expiry, user auth/PIN/balance, and Flutterwave NGN liquidity before reserving a new batch.
     const { data: preBatch } = await db
       .from("bulk_transfer_batches")
-      .select("principal,fee,recipient_count,authorized_at")
+      .select("principal,fee,vat,recipients,recipient_count,authorized_at,expires_at")
       .eq("id", id)
       .eq("user_id", user.id)
       .maybeSingle();
     if (preBatch && !preBatch.authorized_at) {
+      const expiresMs = preBatch.expires_at ? Date.parse(preBatch.expires_at) : NaN;
+      if (!Number.isFinite(expiresMs) || expiresMs <= Date.now()) {
+        return json({ error: "This quote expired. Review the recipients to create a new quote." }, 409);
+      }
+
       const requiredPrincipal = Number(preBatch.principal || 0);
-      const feeBuffer = Math.max(Number(preBatch.fee || 0), Number(preBatch.recipient_count || 0) * 11);
-      const requiredTotal = requiredPrincipal + feeBuffer;
+      const quotedFee = Number(preBatch.fee || 0);
+      const quotedVat = Number(preBatch.vat || 0);
+      const totalWalletDebit = Math.round((requiredPrincipal + quotedFee + quotedVat) * 100) / 100;
+
+      const { data: precheck, error: precheckError } = await db.rpc("service_precheck_transfer_auth", {
+        p_user_id: user.id,
+        p_pin: typeof body.transaction_pin === "string" ? body.transaction_pin : null,
+        p_total_required: totalWalletDebit,
+      });
+      if (precheckError || precheck?.success !== true) {
+        return json({ error: precheck?.error || precheckError?.message || "Couldn’t authorize this batch." }, 409);
+      }
+
+      const tieredProviderFee = (amt: number) =>
+        amt <= 5000 ? 10.75 : amt <= 50000 ? 26.88 : 53.75;
+      const recipientRows = Array.isArray(preBatch.recipients) ? preBatch.recipients : [];
+      const feeBuffer = recipientRows.length > 0
+        ? Math.round(
+            recipientRows.reduce((sum: number, row: any) => sum + tieredProviderFee(Number(row?.amount || 0)), 0) * 100
+          ) / 100
+        : Math.round(Number(preBatch.recipient_count || 0) * 10.75 * 100) / 100;
+      const requiredTotal = Math.round((requiredPrincipal + feeBuffer) * 100) / 100;
       const flwAvailable = await getFlutterwaveNgnBalance(config);
       if (flwAvailable !== null && requiredPrincipal > 0 && flwAvailable < requiredTotal) {
         const userMsg =
           "Bank transfers are temporarily unavailable due to a payment partner service interruption. Your wallet balance is safe and was not debited — please try again shortly.";
         const adminReason =
-          `Pre-debit liquidity guard blocked bulk batch (${preBatch.recipient_count} recipients): Flutterwave NGN available balance (₦${flwAvailable.toLocaleString("en-NG", { maximumFractionDigits: 2 })}) is below required ₦${requiredTotal.toLocaleString("en-NG", { maximumFractionDigits: 2 })}. User wallet was not debited.`;
+          `Pre-debit liquidity guard blocked bulk batch (${preBatch.recipient_count} recipients): Flutterwave NGN available balance (₦${flwAvailable.toLocaleString("en-NG", { maximumFractionDigits: 2 })}) is below required ₦${requiredTotal.toLocaleString("en-NG", { maximumFractionDigits: 2 })} (₦${requiredPrincipal.toLocaleString("en-NG", { maximumFractionDigits: 2 })} principal + ₦${feeBuffer.toLocaleString("en-NG", { maximumFractionDigits: 2 })} provider fee buffer). User wallet was not debited.`;
         console.warn("Blocking bulk transfer before debit: Flutterwave NGN balance insufficient", {
           batchId: id,
           requestedPrincipal: requiredPrincipal,
@@ -158,7 +183,7 @@ Deno.serve(async (req: Request) => {
             p_reference: `BULK_BLOCKED_${id}`,
             p_user_id: user.id,
             p_amount: requiredPrincipal,
-            p_fee: Number(preBatch.fee || 0),
+            p_fee: Math.round((quotedFee + quotedVat) * 100) / 100,
             p_failure_stage: "pre_debit_blocked",
             p_provider_status: "BLOCKED_PRE_DEBIT",
             p_provider_reason: adminReason,
@@ -170,6 +195,7 @@ Deno.serve(async (req: Request) => {
             p_metadata: {
               recipient_count: preBatch.recipient_count,
               required_with_provider_fee: requiredTotal,
+              provider_fee_buffer: feeBuffer,
             },
           });
           if (flagErr) console.warn("Could not flag pre-debit blocked bulk transfer:", flagErr.message);
@@ -190,6 +216,7 @@ Deno.serve(async (req: Request) => {
     if (!Array.isArray(claim)) return json({ batch_id: id });
     const senderName = typeof profile?.name === "string" ? profile.name.trim() : "";
     const items: QuotedRecipient[] = claim;
+    let relayError = false;
     const { response } = await flutterwaveFetch("/bulk-transfers", {
       method: "POST", signal: AbortSignal.timeout(20_000),
       body: {
@@ -199,12 +226,59 @@ Deno.serve(async (req: Request) => {
           narration: [senderName, "CollectiPay", row.narration].filter(Boolean).join("/").slice(0, 100),
           callback_url: config.webhookUrl })),
       },
-    }, config).catch(() => ({ response: new Response(null, { status: 503 }) }));
+    }, config).catch((err) => {
+      relayError = true;
+      console.error("Flutterwave /bulk-transfers relay/network error", {
+        batchId: id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return { response: new Response(null, { status: 503 }) };
+    });
     const provider = await response.json().catch(() => null);
     const providerBatchId = String(provider?.data?.id ?? "");
     if (response.ok && provider?.status === "success" && providerId.test(providerBatchId)) {
       const { error } = await db.rpc("service_set_bulk_provider_id", { p_batch_id: id, p_provider_id: providerBatchId });
       if (error) console.warn("Couldn’t store the provider bulk batch ID", { code: error.code });
+    } else {
+      const providerMsg = typeof provider?.message === "string" && provider.message.trim()
+        ? provider.message.trim().slice(0, 240)
+        : "";
+      const reason = relayError
+        ? `Relay or network error calling POST /bulk-transfers for batch ${id} (${items.length} recipients).`
+        : `HTTP ${response.status} from Flutterwave /bulk-transfers (status=${String(provider?.status ?? "unknown")})${providerMsg ? `: ${providerMsg}` : ""}.`;
+      console.warn("Bulk transfer submission did not return a confirmed provider batch ID", {
+        batchId: id,
+        httpStatus: response.status,
+        relayError,
+        providerStatus: provider?.status ?? null,
+        providerMessage: providerMsg || null,
+      });
+      const batchPrincipal = Math.round(items.reduce((sum, row) => sum + Number(row.amount || 0), 0) * 100) / 100;
+      const batchFee = Math.round((Number(preBatch?.fee || 0) + Number(preBatch?.vat || 0)) * 100) / 100;
+      try {
+        const { error: flagErr } = await db.rpc("service_flag_failed_transfer", {
+          p_reference: `BULK_POST_ERR_${id}`,
+          p_user_id: user.id,
+          p_amount: batchPrincipal,
+          p_fee: batchFee,
+          p_failure_stage: "provider_rejected",
+          p_provider_status: relayError ? "RELAY_ERROR" : `HTTP_${response.status}`,
+          p_provider_reason: reason,
+          p_user_message: "This bulk transfer is being verified with our payment partner. Your funds remain protected.",
+          p_wallet_action: "manual_recovery_needed",
+          p_recipient_name: `${items.length} bulk recipients`,
+          p_bulk_batch_id: id,
+          p_metadata: {
+            http_status: response.status,
+            relay_error: relayError,
+            recipient_count: items.length,
+            provider_status: provider?.status ?? null,
+          },
+        });
+        if (flagErr) console.warn("Could not flag failed bulk transfer submission:", flagErr.message);
+      } catch (flagEx) {
+        console.warn("Exception flagging failed bulk transfer submission:", flagEx);
+      }
     }
     // The provider can accept a batch before an error or timeout reaches us.
     return json({ batch_id: id });

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import BrandLoader from "@/components/ui/BrandLoader";
+import { TransactionPinDialog } from "@/components/security/TransactionPinDialog";
 import { useSupabaseUser } from "@/contexts/SupabaseUserContext";
 import { useSupabaseContribution } from "@/contexts/SupabaseContributionContext";
 import {
@@ -117,6 +118,8 @@ function AccountGroupForm({ owner }: { owner: string }) {
   const [creating, setCreating] = useState(false);
   const [showFeeConfirmation, setShowFeeConfirmation] = useState(false);
   const [pendingFeeAmount, setPendingFeeAmount] = useState<number>(500);
+  const [pinDialogOpen, setPinDialogOpen] = useState(false);
+  const [pinTargetAttempt, setPinTargetAttempt] = useState<CreationAttempt | null>(null);
   const [bvnInput, setBvnInput] = useState("");
   const [verifyingBvn, setVerifyingBvn] = useState(false);
   const [coverPrepared, setCoverPrepared] = useState<CompressedBannerBlobResult | null>(null);
@@ -286,7 +289,7 @@ function AccountGroupForm({ owner }: { owner: string }) {
     navigate(`/groups/${attempt.groupId}`, { replace: true });
   };
 
-  const createGroup = async (expectedFee: number, retry?: CreationAttempt) => {
+  const createGroup = async (expectedFee: number, retry?: CreationAttempt, pin?: string | null) => {
     if (user?.id !== owner) return;
     const unresolved = retry ? null : readCreationAttempt(owner) ?? pendingAttempt;
     if (unresolved) {
@@ -294,6 +297,8 @@ function AccountGroupForm({ owner }: { owner: string }) {
       return;
     }
 
+    const usingPinDialog = Boolean(pin);
+    let pinClosed = false;
     setCreating(true);
     setShowFeeConfirmation(false);
     setBankSetupError("");
@@ -307,16 +312,10 @@ function AccountGroupForm({ owner }: { owner: string }) {
           const parsed = new Date(`${raw}${suffix}`);
           return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : null;
         };
-        let coverReference: string | null = null;
-        if (coverPrepared) {
-          if (uploadedCoverRef.current?.prepared === coverPrepared) {
-            coverReference = uploadedCoverRef.current.reference;
-          } else {
-            const uploaded = await uploadPreparedGroupCover(owner, coverPrepared);
-            coverReference = uploaded.coverReference;
-            uploadedCoverRef.current = { prepared: coverPrepared, reference: coverReference };
-          }
-        }
+        const existingCoverRef =
+          coverPrepared && uploadedCoverRef.current?.prepared === coverPrepared
+            ? uploadedCoverRef.current.reference
+            : null;
         attempt = {
           owner,
           authorization: { expectedFee, requestId: crypto.randomUUID() },
@@ -332,19 +331,40 @@ function AccountGroupForm({ owner }: { owner: string }) {
             start_date: toSafeIso(formData.startDate, "T00:00:00"),
             end_date: toSafeIso(formData.endDate, "T23:59:59"),
             voting_threshold: formData.votingThreshold,
-            cover_image_url: coverReference,
+            cover_image_url: existingCoverRef,
           },
         };
-        if (!mounted.current) return;
+        // Persist requestId to localStorage BEFORE async cover upload so a second
+        // open tab cannot generate a separate requestId and double-charge creation fees.
         rememberAttempt(attempt);
+
+        if (coverPrepared && !existingCoverRef) {
+          try {
+            const uploaded = await uploadPreparedGroupCover(owner, coverPrepared);
+            const coverReference = uploaded.coverReference;
+            uploadedCoverRef.current = { prepared: coverPrepared, reference: coverReference };
+            attempt = {
+              ...attempt,
+              group: { ...attempt.group, cover_image_url: coverReference },
+            };
+            rememberAttempt(attempt);
+          } catch (uploadError) {
+            clearAttempt(attempt);
+            throw uploadError;
+          }
+        }
+        if (!mounted.current) return;
       }
       let groupId = attempt.groupId;
       if (!groupId) {
-        const result = await createGroupWithFee(owner, attempt.group, attempt.authorization);
+        const result = await createGroupWithFee(owner, attempt.group, attempt.authorization, pin ?? null);
         if (!result?.success) {
           clearAttempt(attempt);
           if (!mounted.current) return;
           if (result?.code === "GROUP_CREATION_FEE_CHANGED") {
+            setPinDialogOpen(false);
+            setPinTargetAttempt(null);
+            pinClosed = true;
             setFreeRemaining(result.free_remaining ?? null);
             const required = Number(result.required_amount || 0);
             if (required > 0) {
@@ -353,11 +373,18 @@ function AccountGroupForm({ owner }: { owner: string }) {
               return;
             }
           }
-          toast.error(result?.message || result?.error || "Couldn’t create the group. Try again.");
+          const failureMessage = result?.message || result?.error || "Couldn’t create the group. Try again.";
+          if (usingPinDialog) {
+            throw new Error(failureMessage);
+          }
+          toast.error(failureMessage);
           return;
         }
         if (!result.group_id) throw new Error("Couldn’t confirm the group ID. Retry the same request.");
         groupId = result.group_id;
+        setPinDialogOpen(false);
+        setPinTargetAttempt(null);
+        pinClosed = true;
         uploadedCoverRef.current = null;
         if (attempt.group.cover_image_url && coverPreviewUrl) {
           primeGroupCoverCache(owner, attempt.group.cover_image_url, coverPreviewUrl);
@@ -379,6 +406,9 @@ function AccountGroupForm({ owner }: { owner: string }) {
       finishGroupCreation(attempt);
     } catch (error: any) {
       console.error("Error creating group:", error);
+      if (usingPinDialog && !pinClosed) {
+        throw error instanceof Error ? error : new Error(error?.message || "Couldn’t confirm group creation. Try again.");
+      }
       if (mounted.current) toast.error(error?.message || "Couldn’t confirm group creation. Try again.");
     } finally {
       if (mounted.current) setCreating(false);
@@ -437,11 +467,21 @@ function AccountGroupForm({ owner }: { owner: string }) {
     }
   };
 
-  const confirmFee = async () => {
+  const confirmFee = () => {
+    if (submitPending.current) return;
+    setShowFeeConfirmation(false);
+    setPinTargetAttempt(null);
+    setPinDialogOpen(true);
+  };
+
+  const handlePinVerified = async (pin: string) => {
     if (submitPending.current) return;
     submitPending.current = true;
     try {
-      await createGroup(pendingFeeAmount);
+      const targetFee = pinTargetAttempt
+        ? pinTargetAttempt.authorization.expectedFee
+        : pendingFeeAmount;
+      await createGroup(targetFee, pinTargetAttempt ?? undefined, pin);
     } finally {
       submitPending.current = false;
     }
@@ -449,6 +489,12 @@ function AccountGroupForm({ owner }: { owner: string }) {
 
   const retryCreation = async () => {
     if (!pendingAttempt || submitPending.current) return;
+    if (!pendingAttempt.groupId && pendingAttempt.authorization.expectedFee > 0) {
+      setPendingFeeAmount(pendingAttempt.authorization.expectedFee);
+      setPinTargetAttempt(pendingAttempt);
+      setPinDialogOpen(true);
+      return;
+    }
     submitPending.current = true;
     try {
       await createGroup(pendingAttempt.authorization.expectedFee, pendingAttempt);
@@ -556,92 +602,96 @@ function AccountGroupForm({ owner }: { owner: string }) {
     );
   }
 
-  if (pendingAttempt) {
-    return (
-      <Card className="cp-card-native space-y-3 p-5">
-        <h2 className="text-lg font-semibold">{pendingAttempt.groupId ? "Linking your group bank account" : "Group creation pending"}</h2>
-        <p className="break-words text-sm text-muted-foreground">
-          {pendingAttempt.group.name} ·{" "}
-          {pendingAttempt.authorization.expectedFee === 0
-            ? "Free (Private)"
-            : `₦${Number(pendingAttempt.authorization.expectedFee).toLocaleString("en-NG")} confirmed`}
-        </p>
-        <p className="text-sm text-muted-foreground">
-          {pendingAttempt.groupId ? "Your group is saved. Bank setup uses your saved BVN and won’t charge another group creation fee." : "Retry to confirm the result of this group creation request."}
-        </p>
-        {bankSetupError && <p role="alert" className="text-sm text-destructive">{bankSetupError}</p>}
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={() => void retryCreation()} disabled={creating}>
-            {pendingAttempt.groupId ? creating ? "Setting up bank account…" : "Retry bank setup" : creating ? "Creating group…" : "Retry group creation"}
-          </Button>
-          {pendingAttempt.groupId && !creating && <>
-            <Button variant="outline" onClick={() => navigate(`/groups/${pendingAttempt.groupId}`)}>View saved group</Button>
-            <Button variant="ghost" onClick={startDifferentGroup}>Create a different group</Button>
-          </>}
-        </div>
-        {bankSetupNeedsReview && pendingAttempt.groupId && (
-          <a className="inline-block text-sm font-medium text-primary underline" href={groupBankSupportLink(pendingAttempt.groupId)}>Contact support about this bank request</a>
-        )}
-      </Card>
-    );
-  }
+  const activePinAmount = pinTargetAttempt
+    ? pinTargetAttempt.authorization.expectedFee
+    : pendingFeeAmount;
+  const activePinPrivacy = pinTargetAttempt?.group.privacy ?? formData.privacy;
 
   return (
     <>
-      {creating && (
+      {creating && !pinDialogOpen && (
         <BrandLoader
           variant="overlay"
           message="Creating your group pool"
           submessage="Configuring your pool rules and opening your group workspace…"
         />
       )}
-      <Card className="group-form-shell cp-card-native cp-page-enter min-w-0 overflow-hidden">
-        <div
-          ref={progressHeading}
-          tabIndex={-1}
-          className="group-form-heading scroll-mt-20 border-b bg-muted/35 py-3.5"
-        >
-          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2">
-              <p className="font-bold uppercase tracking-wider text-primary">
-                Step {stepNumber} of 2
-              </p>
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                <ShieldCheck className="h-3 w-3" /> BVN Verified
-              </span>
-            </div>
-            {formData.name && (
-              <span className="rounded-full bg-accent px-2.5 py-0.5 font-semibold text-primary">
-                Draft auto-saved
-              </span>
-            )}
+
+      {pendingAttempt ? (
+        <Card className="cp-card-native space-y-3 p-5">
+          <h2 className="text-lg font-semibold">{pendingAttempt.groupId ? "Linking your group bank account" : "Group creation pending"}</h2>
+          <p className="break-words text-sm text-muted-foreground">
+            {pendingAttempt.group.name} ·{" "}
+            {pendingAttempt.authorization.expectedFee === 0
+              ? "Free (Private)"
+              : `₦${Number(pendingAttempt.authorization.expectedFee).toLocaleString("en-NG")} confirmed`}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {pendingAttempt.groupId ? "Your group is saved. Bank setup uses your saved BVN and won’t charge another group creation fee." : "Retry to confirm the result of this group creation request."}
+          </p>
+          {bankSetupError && <p role="alert" className="text-sm text-destructive">{bankSetupError}</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => void retryCreation()} disabled={creating}>
+              {pendingAttempt.groupId ? creating ? "Setting up bank account…" : "Retry bank setup" : creating ? "Creating group…" : "Retry group creation"}
+            </Button>
+            {pendingAttempt.groupId && !creating && <>
+              <Button variant="outline" onClick={() => navigate(`/groups/${pendingAttempt.groupId}`)}>View saved group</Button>
+              <Button variant="ghost" onClick={startDifferentGroup}>Create a different group</Button>
+            </>}
           </div>
-          <StepIndicator currentStep={stepNumber} />
-        </div>
-        {step === "goal" ? (
-          <DetailsStep
-            formData={formData}
-            handleChange={update}
-            coverPreviewUrl={coverPreviewUrl}
-            isCompressingCover={isCompressingCover}
-            onCoverSelect={handleCoverSelect}
-            onContinue={() => moveToStep("settings")}
-          />
-        ) : (
-          <SettingsStep
-            formData={formData}
-            coverPreviewUrl={coverPreviewUrl}
-            freeRemaining={freeRemaining}
-            walletBalance={Number(user?.wallet_balance ?? 0)}
-            onPrivacyChange={(privacy) => update("privacy", privacy)}
-            onVotingChange={(enabled) => update("enableVotingRights", enabled)}
-            onThresholdChange={(threshold) => update("votingThreshold", threshold)}
-            onBack={() => moveToStep("goal")}
-            onSubmit={submit}
-            pending={checkingFee || creating}
-          />
-        )}
-      </Card>
+          {bankSetupNeedsReview && pendingAttempt.groupId && (
+            <a className="inline-block text-sm font-medium text-primary underline" href={groupBankSupportLink(pendingAttempt.groupId)}>Contact support about this bank request</a>
+          )}
+        </Card>
+      ) : (
+        <Card className="group-form-shell cp-card-native cp-page-enter min-w-0 overflow-hidden">
+          <div
+            ref={progressHeading}
+            tabIndex={-1}
+            className="group-form-heading scroll-mt-20 border-b bg-muted/35 py-3.5"
+          >
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2">
+                <p className="font-bold uppercase tracking-wider text-primary">
+                  Step {stepNumber} of 2
+                </p>
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                  <ShieldCheck className="h-3 w-3" /> BVN Verified
+                </span>
+              </div>
+              {formData.name && (
+                <span className="rounded-full bg-accent px-2.5 py-0.5 font-semibold text-primary">
+                  Draft auto-saved
+                </span>
+              )}
+            </div>
+            <StepIndicator currentStep={stepNumber} />
+          </div>
+          {step === "goal" ? (
+            <DetailsStep
+              formData={formData}
+              handleChange={update}
+              coverPreviewUrl={coverPreviewUrl}
+              isCompressingCover={isCompressingCover}
+              onCoverSelect={handleCoverSelect}
+              onContinue={() => moveToStep("settings")}
+            />
+          ) : (
+            <SettingsStep
+              formData={formData}
+              coverPreviewUrl={coverPreviewUrl}
+              freeRemaining={freeRemaining}
+              walletBalance={Number(user?.wallet_balance ?? 0)}
+              onPrivacyChange={(privacy) => update("privacy", privacy)}
+              onVotingChange={(enabled) => update("enableVotingRights", enabled)}
+              onThresholdChange={(threshold) => update("votingThreshold", threshold)}
+              onBack={() => moveToStep("goal")}
+              onSubmit={submit}
+              pending={checkingFee || creating}
+            />
+          )}
+        </Card>
+      )}
 
       <AlertDialog open={showFeeConfirmation} onOpenChange={setShowFeeConfirmation}>
         <AlertDialogContent className="w-[calc(100%-2rem)] max-w-md rounded-2xl">
@@ -679,12 +729,27 @@ function AccountGroupForm({ owner }: { owner: string }) {
               </AlertDialogAction>
             ) : (
               <AlertDialogAction onClick={confirmFee} className="rounded-xl">
-                Create {formData.privacy} group · ₦{pendingFeeAmount.toLocaleString("en-NG")}
+                Continue to PIN · ₦{pendingFeeAmount.toLocaleString("en-NG")}
               </AlertDialogAction>
             )}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <TransactionPinDialog
+        open={pinDialogOpen}
+        onOpenChange={(open) => {
+          setPinDialogOpen(open);
+          if (!open) setPinTargetAttempt(null);
+        }}
+        title={`Authorize ${activePinPrivacy === "public" ? "Public" : "Private"} Group Fee`}
+        description={`Enter your 4-digit Transaction PIN to pay the ₦${activePinAmount.toLocaleString("en-NG")} group creation fee from your wallet.`}
+        amount={activePinAmount}
+        confirmLabel="Pay & Create Group"
+        pending={creating}
+        verifyInAction={true}
+        onVerified={handlePinVerified}
+      />
     </>
   );
 }

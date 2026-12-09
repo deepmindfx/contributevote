@@ -5,23 +5,42 @@ export type TransferRow = {
   created_at: string; updated_at?: string | null; metadata?: Record<string, unknown>;
 };
 
-type PayoutLookup = { recordId?: string; issue?: string; onUnavailable?: () => void; onProviderStatus?: (status: string) => void; auditRecovered?: boolean };
+type PayoutLookup = {
+  recordId?: string;
+  issue?: string;
+  onUnavailable?: () => void;
+  onProviderStatus?: (status: string) => void;
+  auditRecovered?: boolean;
+  observeOnly?: boolean;
+};
 const validProviderId = /^[1-9][0-9]{0,19}$/;
+const MAX_FALLBACK_SCAN_PAGES = 5;
+const FALLBACK_PAGE_SIZE = 50;
 
 export async function reconcileBankTransfer(
   db: any, row: TransferRow, config: FlutterwaveRuntimeConfig, lookup: PayoutLookup = {},
 ): Promise<string> {
   const reference = row.reference_id;
   const meta = row.metadata ?? {};
-  const observeOnly = lookup.auditRecovered === true && row.status === "failed" && Boolean(meta.payout_recovery_id || meta.refunded_automatically);
-  if (row.status !== "pending" && !observeOnly) return row.status;
+  const isAuditRecovered = lookup.auditRecovered === true && row.status === "failed"
+    && Boolean(meta.payout_recovery_id || meta.refunded_automatically);
+  const observeOnly = lookup.observeOnly === true || isAuditRecovered;
+  if (row.status !== "pending" && !isAuditRecovered && !(lookup.observeOnly === true && row.status === "failed")) {
+    return row.status;
+  }
   if (meta.dispatch_guard && !meta.dispatched_at) {
+    if (observeOnly) return row.status;
     if (Date.now() - Date.parse(row.created_at) < 120_000) return row.status;
     const { data, error } = await db.rpc("service_release_unsent_transfer", { p_reference: reference, p_user_id: row.user_id });
     if (error) throw error;
     return data || row.status;
   }
-  const pending = (issue?: string) => observeOnly ? row.status : writeTransferStatus(db, row, "pending", issue ? { provider_batch_issue: issue } : {});
+  const pending = async (issue?: string) => {
+    if (observeOnly) return row.status;
+    if (issue) return writeTransferStatus(db, row, "pending", { provider_batch_issue: issue });
+    await touchTransferChecked(db, row);
+    return row.status;
+  };
   if (!config.secretKey) {
     lookup.onUnavailable?.();
     return pending();
@@ -47,24 +66,67 @@ export async function reconcileBankTransfer(
     const match = await verifyById(hint);
     if (match) return confirmed(match);
   }
-  // A stale hint can never settle a transfer. Recover through the original reference.
-  const remote = await listFlutterwaveTransfers(new URLSearchParams({ reference }), AbortSignal.timeout(9000), config).catch(() => null);
-  const result = remote?.response.ok ? await remote.response.json().catch(() => null) : null;
-  if (result?.status === "success") {
-    const candidates = Array.isArray(result.data) ? result.data : [result.data];
-    const ids = findMatchingProviderIds(row, candidates);
-    if (ids.length === 1 && ids[0] !== hint) {
-      const match = await verifyById(ids[0]);
-      if (match) return confirmed(match);
+  // A stale or missing hint can never settle a transfer. Scan date-bounded pages locally
+  // (Flutterwave v3 GET /transfers ignores ?reference=) matching all 5 verification fields.
+  const createdMs = Date.parse(row.created_at);
+  const baseMs = Number.isFinite(createdMs) ? createdMs : Date.now();
+  const fromDate = new Date(baseMs - 86_400_000).toISOString().slice(0, 10);
+  const toDate = new Date(baseMs + 86_400_000).toISOString().slice(0, 10);
+  const scanDeadline = Date.now() + 15_000;
+  const matchedIds = new Set<string>();
+  let referenceSeen = false;
+  let exhaustedCleanly = false;
+
+  for (let page = 1; page <= MAX_FALLBACK_SCAN_PAGES; page++) {
+    const remainingMs = scanDeadline - Date.now();
+    if (remainingMs <= 1000) {
+      unavailable = true;
+      break;
     }
-    if (ids.length > 1) return pending("Flutterwave returned multiple records for this payout. It is under review.");
-    if (!unavailable && Array.isArray(result.data) && !candidates.some(item => item?.reference === reference)) {
-      lookup.onProviderStatus?.("NOT_FOUND");
+    const remote = await listFlutterwaveTransfers(
+      { from: fromDate, to: toDate, page, size: FALLBACK_PAGE_SIZE },
+      AbortSignal.timeout(Math.min(7000, remainingMs)),
+      config,
+    ).catch(() => null);
+    const result = remote?.response.ok ? await remote.response.json().catch(() => null) : null;
+    if (result?.status !== "success" || !Array.isArray(result.data)) {
+      unavailable = true;
+      break;
     }
-  } else unavailable = true;
+    const pageItems = result.data;
+    for (const id of findMatchingProviderIds(row, pageItems)) {
+      matchedIds.add(id);
+    }
+    if (pageItems.some((item: any) => item?.reference === reference)) {
+      referenceSeen = true;
+    }
+    if (matchedIds.size > 1) break;
+
+    const totalPagesRaw = Number(result.meta?.page_info?.total_pages);
+    const hasMorePages = Number.isFinite(totalPagesRaw) && totalPagesRaw > 0
+      ? page < totalPagesRaw
+      : pageItems.length >= FALLBACK_PAGE_SIZE;
+    if (!hasMorePages) {
+      exhaustedCleanly = true;
+      break;
+    }
+  }
+
+  const ids = [...matchedIds];
+  if (ids.length === 1 && ids[0] !== hint) {
+    const match = await verifyById(ids[0]);
+    if (match) return confirmed(match);
+  }
+  if (ids.length > 1) return pending("Flutterwave returned multiple records for this payout. It is under review.");
+  if (!unavailable && exhaustedCleanly && ids.length === 0 && !referenceSeen) {
+    lookup.onProviderStatus?.("NOT_FOUND");
+  }
   if (unavailable) {
     lookup.onUnavailable?.();
-    if (!lookup.issue) return row.status;
+    if (!lookup.issue) {
+      if (!observeOnly) await touchTransferChecked(db, row);
+      return row.status;
+    }
   }
   return pending(lookup.issue);
 }
@@ -99,6 +161,7 @@ async function settleVerifiedBankTransfer(db: any, row: TransferRow, match: any)
     const sameLookupId = String(meta.payout_lookup_id ?? "") === String(match.id);
     const sameBank = !bankName || String(meta.bank_name ?? "") === bankName;
     if (sameLookupId && sameBank) {
+      await touchTransferChecked(db, row);
       return "pending";
     }
   }
@@ -110,6 +173,17 @@ async function settleVerifiedBankTransfer(db: any, row: TransferRow, match: any)
     ...(bankName ? { bank_name: bankName } : {}),
     ...(completeMessage ? { complete_message: completeMessage } : {}),
   });
+}
+
+async function touchTransferChecked(db: any, row: TransferRow) {
+  const { error } = await db.from("transactions")
+    .update({ updated_at: new Date().toISOString() })
+    .eq("type", "transfer")
+    .eq("reference_id", row.reference_id)
+    .eq("status", "pending");
+  if (error) {
+    console.warn("Could not advance transfer updated_at", { reference: row.reference_id, code: error.code });
+  }
 }
 
 export async function rememberPayoutId(db: any, row: TransferRow, acknowledgement: unknown) {

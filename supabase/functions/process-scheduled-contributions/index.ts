@@ -59,7 +59,7 @@ serve(async (req) => {
       ] as const) {
         const dueQuery = supabaseClient.from(spec.table).select("id," + spec.due).lte(spec.due, now);
         const { data: due, error } = await (spec.kind === "recurring" ? dueQuery.eq("is_active", true) : dueQuery.eq("status", "pending"))
-          .order(spec.due).order("id");
+          .order(spec.due).order("id").limit(50);
         if (error) {
           spec.counter.failed++;
           console.warn("Couldn’t list due contributions", { kind: spec.kind, code: error.code });

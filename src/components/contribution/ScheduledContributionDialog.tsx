@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -10,6 +10,7 @@ import { useSupabaseUser } from '@/contexts/SupabaseUserContext';
 import { Calendar, Loader2, Clock, Wallet, Timer, Zap, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import BrandLoader from '@/components/ui/BrandLoader';
+import { TransactionPinDialog } from '@/components/security/TransactionPinDialog';
 
 interface ScheduledContributionDialogProps {
   groupId: string;
@@ -24,7 +25,10 @@ export function ScheduledContributionDialog({ groupId, groupName, onSuccess }: S
   const [hours, setHours] = useState('12');
   const [minutes, setMinutes] = useState('00');
   const [period, setPeriod] = useState<'AM' | 'PM'>('PM');
+  const [pinDialogOpen, setPinDialogOpen] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const submittingRef = useRef(false);
+  const attemptRef = useRef<{ signature: string; requestId: string; amount: number; scheduledDate: Date } | null>(null);
   const { user } = useSupabaseUser();
 
   // Convert 12-hour time to 24-hour format
@@ -38,11 +42,12 @@ export function ScheduledContributionDialog({ groupId, groupName, onSuccess }: S
     return `${hour.toString().padStart(2, '0')}:${minutes}`;
   };
 
-  const handleSchedule = async () => {
+  const handleSchedule = () => {
+    if (submittingRef.current || isProcessing) return;
     const contributionAmount = parseFloat(amount);
 
-    if (!contributionAmount || contributionAmount <= 0) {
-      toast.error('Please enter a valid amount');
+    if (!Number.isFinite(contributionAmount) || contributionAmount <= 0 || Math.round(contributionAmount * 100) / 100 !== contributionAmount) {
+      toast.error('Please enter a valid amount (up to 2 decimal places)');
       return;
     }
 
@@ -62,34 +67,53 @@ export function ScheduledContributionDialog({ groupId, groupName, onSuccess }: S
     }
 
     const dateTime = new Date(`${scheduledDate}T${get24HourTime()}`);
-    
-    if (dateTime <= new Date()) {
+
+    if (!Number.isFinite(dateTime.getTime()) || dateTime <= new Date()) {
       toast.error('Scheduled date must be in the future');
       return;
     }
 
+    const signature = `${groupId}:${contributionAmount}:${dateTime.toISOString()}`;
+    if (attemptRef.current?.signature !== signature) {
+      attemptRef.current = {
+        signature,
+        requestId: crypto.randomUUID(),
+        amount: contributionAmount,
+        scheduledDate: dateTime,
+      };
+    }
+
+    setPinDialogOpen(true);
+  };
+
+  const executeSchedule = async (pin: string) => {
+    if (!user || submittingRef.current) return;
+    const attempt = attemptRef.current;
+    if (!attempt) return;
+
+    submittingRef.current = true;
     setIsProcessing(true);
 
     try {
-      const result = await WalletContributionService.scheduleContribution(
-        user.id,
+      await WalletContributionService.scheduleContribution(
         groupId,
-        contributionAmount,
-        dateTime
+        attempt.amount,
+        attempt.scheduledDate,
+        pin,
+        attempt.requestId
       );
 
-      if (result) {
-        setIsOpen(false);
-        setAmount('');
-        setScheduledDate('');
-        setHours('12');
-        setMinutes('00');
-        setPeriod('PM');
-        onSuccess?.();
-      }
-    } catch (error) {
-      console.error('Error scheduling contribution:', error);
+      attemptRef.current = null;
+      setPinDialogOpen(false);
+      setIsOpen(false);
+      setAmount('');
+      setScheduledDate('');
+      setHours('12');
+      setMinutes('00');
+      setPeriod('PM');
+      onSuccess?.();
     } finally {
+      submittingRef.current = false;
       setIsProcessing(false);
     }
   };
@@ -117,7 +141,7 @@ export function ScheduledContributionDialog({ groupId, groupName, onSuccess }: S
 
   return (
     <>
-    {isProcessing && (
+    {isProcessing && !pinDialogOpen && (
       <BrandLoader
         variant="overlay"
         badge="Scheduled Contribution"
@@ -125,7 +149,17 @@ export function ScheduledContributionDialog({ groupId, groupName, onSuccess }: S
         submessage={`Queuing automatic deposit for ${groupName}…`}
       />
     )}
-    <Dialog open={isOpen} onOpenChange={setIsOpen}>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (isProcessing) return;
+        setIsOpen(open);
+        if (!open) {
+          setPinDialogOpen(false);
+          attemptRef.current = null;
+        }
+      }}
+    >
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
           <Calendar className="h-4 w-4 mr-2" />
@@ -302,6 +336,18 @@ export function ScheduledContributionDialog({ groupId, groupName, onSuccess }: S
         </div>
       </DialogContent>
     </Dialog>
+
+    <TransactionPinDialog
+      open={pinDialogOpen}
+      onOpenChange={setPinDialogOpen}
+      title="Authorize Scheduled Contribution"
+      description={`Enter your 4-digit Transaction PIN to schedule an automatic wallet contribution to ${groupName}.`}
+      amount={parseFloat(amount || '0') || undefined}
+      confirmLabel="Schedule Contribution"
+      pending={isProcessing}
+      verifyInAction={true}
+      onVerified={executeSchedule}
+    />
     </>
   );
 }

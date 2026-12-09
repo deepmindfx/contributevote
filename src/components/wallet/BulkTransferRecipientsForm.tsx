@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { ArrowRight, LoaderCircle, Pencil, Plus, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, LoaderCircle, Pencil, Plus, X } from "lucide-react";
 import { BankPicker } from "@/components/wallet/BankPicker";
 import { bulkMoney } from "@/components/wallet/BulkTransferDetails";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,14 @@ export function BulkTransferRecipientsForm({ settings, active, busy, error, onEd
   const [editorError, setEditorError] = useState("");
   const banks = useBankDirectory(active);
   const total = recipients.reduce((cents, recipient) => cents + Math.round(recipient.amount * 100), 0) / 100;
+  const duplicateAccountCounts = new Map<string, { count: number; bankName: string; account: string }>();
+  for (const r of recipients) {
+    const key = `${r.bank.code}:${r.account}`;
+    const existing = duplicateAccountCounts.get(key);
+    if (existing) existing.count += 1;
+    else duplicateAccountCounts.set(key, { count: 1, bankName: r.bank.name, account: r.account });
+  }
+  const duplicateAccounts = Array.from(duplicateAccountCounts.values()).filter((entry) => entry.count > 1);
   const limitError = recipients.length > settings.max_recipients
     ? `This batch can contain up to ${settings.max_recipients} recipients.`
     : total > settings.max_batch_amount ? `The batch limit is ${bulkMoney(settings.max_batch_amount)}.` : "";
@@ -83,6 +91,26 @@ export function BulkTransferRecipientsForm({ settings, active, busy, error, onEd
           </div>
           <p className="mt-1 text-sm text-muted-foreground">Choose a bank by name. Add at least 2 recipients to review the batch.</p>
         </div>
+        {duplicateAccounts.length > 0 && (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-xl border border-amber-300/80 bg-amber-50/90 p-3 text-xs text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-200"
+          >
+            <AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            <div className="min-w-0 space-y-1">
+              <p className="font-semibold">
+                Duplicate recipient {duplicateAccounts.length === 1 ? "account" : "accounts"} in list
+              </p>
+              <ul className="list-disc space-y-0.5 pl-4">
+                {duplicateAccounts.map((dup) => (
+                  <li key={`${dup.bankName}:${dup.account}`}>
+                    {dup.bankName} · {dup.account} — <span className="font-semibold tabular-nums">{dup.count}×</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
         {!!recipients.length && <ul aria-label="Batch recipients" className="divide-y rounded-xl border px-3">
           {recipients.map((recipient, index) => (
             <li key={recipient.id} className="flex flex-wrap items-center gap-2 py-2">

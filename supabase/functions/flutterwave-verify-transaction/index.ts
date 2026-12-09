@@ -92,7 +92,39 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    if (tx_ref && flwData.tx_ref && flwData.tx_ref !== tx_ref) {
+    const amount = Number(flwData.amount);
+    if (!Number.isFinite(amount) || amount < 0.01 || amount > 9999999999999.99 ||
+      !/^\d+(?:\.\d{1,2})?$/.test(String(flwData.amount))) {
+      throw new Error('Flutterwave returned an invalid payment amount.');
+    }
+
+    const chargedAmount = flwData.charged_amount != null ? Number(flwData.charged_amount) : NaN;
+    if (flwData.charged_amount == null || !Number.isFinite(chargedAmount) || chargedAmount < amount) {
+      return new Response(JSON.stringify({
+        success: false,
+        error: 'Payment amount could not be confirmed in full.',
+        status: 'underpaid',
+      }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json', ...corsHeaders },
+      });
+    }
+
+    if (flwData.amount_settled != null) {
+      const settledAmount = Number(flwData.amount_settled);
+      if (!Number.isFinite(settledAmount) || settledAmount <= 0) {
+        return new Response(JSON.stringify({
+          success: false,
+          error: 'Payment settlement amount could not be confirmed.',
+          status: 'unsettled',
+        }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json', ...corsHeaders },
+        });
+      }
+    }
+
+    if (tx_ref && flwData.tx_ref !== tx_ref) {
       throw new Error('Transaction reference mismatch');
     }
     if (String(flwData.tx_ref || '').startsWith('CP_CHECKOUT_')) {
@@ -104,7 +136,7 @@ Deno.serve(async (req: Request) => {
       };
       const { data, error } = await supabaseAdmin.rpc('service_apply_checkout', {
         p_reference: flwData.tx_ref, p_provider_reference: String(flwData.id || ''),
-        p_amount: Number(flwData.amount), p_currency: flwData.currency, p_method: flwData.payment_type || null,
+        p_amount: amount, p_currency: flwData.currency, p_method: flwData.payment_type || null,
         p_expected_user: user.id,
         p_metadata: checkoutMeta,
       });
@@ -117,9 +149,7 @@ Deno.serve(async (req: Request) => {
     if (String(flwData.payment_type || "").toLowerCase() === "bank_transfer") {
       throw new Error("Bank deposits appear after the receiving account is confirmed by Flutterwave.");
     }
-    const charge = { ...flwData, id: String(flwData.id), amount: Number(flwData.amount) };
-    if (!Number.isFinite(charge.amount) || charge.amount < 0.01 || charge.amount > 9999999999999.99 ||
-      !/^\d+(?:\.\d{1,2})?$/.test(String(flwData.amount))) throw new Error("Flutterwave returned an invalid payment amount.");
+    const charge = { ...flwData, id: String(flwData.id), amount };
     const existing = await findSettledInbound(supabaseAdmin, charge, user.id);
     if (existing) {
       if (group_id && group_id !== existing.contributionId) throw new Error("Payment does not match a group checkout.");

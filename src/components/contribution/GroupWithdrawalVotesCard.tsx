@@ -107,9 +107,13 @@ export function GroupWithdrawalVotesCard({
       }
 
       const st = res.votingStatus;
-      if (st?.status === "executed" || st?.status === "approved") {
+      if (st?.status === "executed") {
         toast.success(
           `Payout approved (${st.participation_rate}% participated · ${st.approval_rate}% yes). Funds credited to requester wallet.`
+        );
+      } else if (st?.status === "approved") {
+        toast.success(
+          `Approved — payout processing (${st.participation_rate}% participated · ${st.approval_rate}% yes).`
         );
       } else if (st?.status === "rejected") {
         toast.error(
@@ -208,7 +212,7 @@ export function GroupWithdrawalVotesCard({
                         ) : (
                           <XCircle className="h-3 w-3" />
                         )}
-                        {req.status === "executed" ? "Approved & paid" : req.status === "approved" ? "Approved · awaiting payout" : req.status}
+                        {req.status === "executed" ? "Approved & paid" : req.status === "approved" ? "Approved — payout processing" : req.status}
                       </span>
                     </div>
                     <p className="mt-1.5 text-2xl font-extrabold tracking-tight text-foreground tabular-nums">

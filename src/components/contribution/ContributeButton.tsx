@@ -51,6 +51,7 @@ export function ContributeButton({
   const [processing, setProcessing] = useState<'checkout' | 'wallet' | null>(null);
   const isProcessing = processing !== null;
   const checkoutInFlight = useRef(false);
+  const walletInFlight = useRef(false);
   const [receipt, setReceipt] = useState<CollectiPayReceiptData | null>(null);
   const { user, refreshCurrentUser } = useSupabaseUser();
   const [anonymousOverride, setAnonymousOverride] = useState<boolean>();
@@ -142,9 +143,9 @@ export function ContributeButton({
   };
 
   const executeWalletContribution = async (verifiedPin: string) => {
-    if (!groupRules || !user) return;
+    if (!groupRules || !user || walletInFlight.current) return;
     const contributionAmount = parseFloat(amount);
-    setPinDialogOpen(false);
+    walletInFlight.current = true;
     setProcessing('wallet');
 
     try {
@@ -156,56 +157,58 @@ export function ContributeButton({
         verifiedPin
       );
 
-      if (result.success) {
-        const balanceBefore = walletBalance;
-        const balanceAfter =
-          typeof result.new_balance === 'number'
-            ? result.new_balance
-            : Math.max(0, balanceBefore - contributionAmount);
-
-        const reference =
-          (result as any).transaction_id ||
-          (result as any).reference ||
-          `CP-GRP-${Date.now().toString(36).toUpperCase()}`;
-
-        setReceipt({
-          kind: 'contribution',
-          title: 'Group Contribution',
-          amount: contributionAmount,
-          status: 'successful',
-          date: new Date().toISOString(),
-          reference: String(reference),
-          groupName,
-          paymentMethod: 'CollectiPay Wallet',
-          balanceBefore,
-          balanceAfter,
-          votingRightsGranted: groupRules.enable_voting_rights !== false,
-          sender: {
-            label: 'From',
-            name: user.name || user.email || 'Your Wallet',
-            subtitle: 'CollectiPay Wallet',
-          },
-          recipient: {
-            label: 'To Pool',
-            name: groupName,
-            subtitle: 'Group Contribution Vault',
-          },
-        });
-
-        setAmount('');
-        void refreshCurrentUser();
-        onSuccess?.();
+      if (!result.success) {
+        throw new Error(result.error || 'Contribution failed');
       }
-    } catch (error) {
-      console.error('Error contributing from wallet:', error);
+
+      setPinDialogOpen(false);
+      const balanceBefore = walletBalance;
+      const balanceAfter =
+        typeof result.new_balance === 'number'
+          ? result.new_balance
+          : Math.max(0, balanceBefore - contributionAmount);
+
+      const reference =
+        (result as any).transaction_id ||
+        (result as any).reference ||
+        `CP-GRP-${Date.now().toString(36).toUpperCase()}`;
+
+      setReceipt({
+        kind: 'contribution',
+        title: 'Group Contribution',
+        amount: contributionAmount,
+        status: 'successful',
+        date: new Date().toISOString(),
+        reference: String(reference),
+        groupName,
+        paymentMethod: 'CollectiPay Wallet',
+        balanceBefore,
+        balanceAfter,
+        votingRightsGranted: groupRules.enable_voting_rights !== false,
+        sender: {
+          label: 'From',
+          name: user.name || user.email || 'Your Wallet',
+          subtitle: 'CollectiPay Wallet',
+        },
+        recipient: {
+          label: 'To Pool',
+          name: groupName,
+          subtitle: 'Group Contribution Vault',
+        },
+      });
+
+      setAmount('');
+      void refreshCurrentUser();
+      onSuccess?.();
     } finally {
+      walletInFlight.current = false;
       setProcessing(null);
     }
   };
 
   return (
     <>
-      {isProcessing && (
+      {isProcessing && !pinDialogOpen && (
         <BrandLoader
           variant="overlay"
           badge="Group Contribution"
@@ -370,6 +373,7 @@ export function ContributeButton({
         amount={parsedAmount}
         confirmLabel="Contribute Now"
         pending={isProcessing}
+        verifyInAction={true}
         onVerified={executeWalletContribution}
       />
     </>

@@ -17,29 +17,95 @@ const providerId = /^[1-9][0-9]{0,19}$/;
 const bankNumber = /^[0-9]{10}$/;
 const metadataText = (value: unknown) => typeof value === "string" ? value.trim().slice(0, 180) : "";
 
-export async function fetchVerifiedInbound(config: FlutterwaveRuntimeConfig, transactionId: unknown, merchantRef: unknown = null): Promise<VerifiedCharge | null> {
-  if (!config.secretKey) throw new Error("Payment verification is unavailable");
+export type InboundVerificationResult =
+  | { status: "verified"; charge: VerifiedCharge }
+  | { status: "rejected"; reason: string }
+  | { status: "transient"; reason: string };
+
+export async function fetchVerifiedInboundResult(
+  config: FlutterwaveRuntimeConfig,
+  transactionId: unknown,
+  merchantRef: unknown = null,
+): Promise<InboundVerificationResult> {
+  if (!config.secretKey) return { status: "transient", reason: "Payment verification is unavailable" };
   const id = String(transactionId ?? "");
   const reference = metadataText(merchantRef);
   const byId = providerId.test(id);
   // Virtual-account merchant references can repeat. Only a checkout intent is unique per payment.
-  if (!byId && !/^CP_CHECKOUT_[a-z0-9-]{10,100}$/i.test(reference)) return null;
+  if (!byId && !/^CP_CHECKOUT_[a-z0-9-]{10,100}$/i.test(reference)) {
+    return { status: "rejected", reason: "invalid_identifier" };
+  }
   const endpoint = byId ? "/transactions/" + id + "/verify"
     : "/transactions/verify_by_reference?" + new URLSearchParams({ tx_ref: reference });
-  const response = await fetch(FLUTTERWAVE_BASE_URL + endpoint, {
-    method: "GET", headers: { Authorization: "Bearer " + config.secretKey },
-    redirect: "error",
-    signal: AbortSignal.timeout(6000),
-  });
-  if (!response.ok) return null;
-  const result = await response.json();
+  let response: Response;
+  try {
+    response = await fetch(FLUTTERWAVE_BASE_URL + endpoint, {
+      method: "GET", headers: { Authorization: "Bearer " + config.secretKey },
+      redirect: "error",
+      signal: AbortSignal.timeout(6000),
+    });
+  } catch {
+    return { status: "transient", reason: "provider_network_error" };
+  }
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
+    if (response.status === 408 || response.status === 429 || response.status >= 500 || response.status === 401 || response.status === 403) {
+      return { status: "transient", reason: `provider_http_${response.status}` };
+    }
+    return { status: "rejected", reason: `provider_http_${response.status}` };
+  }
+  let result: any;
+  try {
+    result = await response.json();
+  } catch {
+    return { status: "transient", reason: "invalid_provider_json" };
+  }
   const charge = result?.data;
-  if (result?.status !== "success" || charge?.status !== "successful" || charge?.currency !== "NGN"
-    || !providerId.test(String(charge.id)) || (byId ? String(charge.id) !== id : charge.tx_ref !== reference)) return null;
+  if (result?.status !== "success" || !charge) {
+    return { status: "rejected", reason: "non_success_response" };
+  }
+  if (charge.status === "pending") {
+    return { status: "transient", reason: "payment_still_pending" };
+  }
+  if (charge.status !== "successful") {
+    return { status: "rejected", reason: "non_successful_status" };
+  }
+  if (charge.currency !== "NGN") {
+    return { status: "rejected", reason: "non_ngn_currency" };
+  }
+  if (!providerId.test(String(charge.id)) || (byId ? String(charge.id) !== id : charge.tx_ref !== reference)) {
+    return { status: "rejected", reason: "identifier_mismatch" };
+  }
   const amount = Number(charge.amount);
   if (!Number.isFinite(amount) || amount < 0.01 || amount > 9999999999999.99
-    || !/^\d+(?:\.\d{1,2})?$/.test(String(charge.amount))) return null;
-  return { ...charge, id: String(charge.id), amount, tx_ref: metadataText(charge.tx_ref) };
+    || !/^\d+(?:\.\d{1,2})?$/.test(String(charge.amount))) {
+    return { status: "rejected", reason: "invalid_amount" };
+  }
+  const chargedAmount = charge.charged_amount != null ? Number(charge.charged_amount) : NaN;
+  if (charge.charged_amount == null || !Number.isFinite(chargedAmount) || chargedAmount < amount) {
+    return { status: "rejected", reason: "underpaid_charged_amount" };
+  }
+  if (charge.amount_settled != null) {
+    const settledAmount = Number(charge.amount_settled);
+    if (!Number.isFinite(settledAmount) || settledAmount <= 0) {
+      return { status: "rejected", reason: "invalid_amount_settled" };
+    }
+  }
+  return {
+    status: "verified",
+    charge: { ...charge, id: String(charge.id), amount, tx_ref: metadataText(charge.tx_ref) },
+  };
+}
+
+export async function fetchVerifiedInbound(
+  config: FlutterwaveRuntimeConfig,
+  transactionId: unknown,
+  merchantRef: unknown = null,
+): Promise<VerifiedCharge | null> {
+  const res = await fetchVerifiedInboundResult(config, transactionId, merchantRef);
+  if (res.status === "verified") return res.charge;
+  if (res.status === "transient") throw new Error(res.reason);
+  return null;
 }
 
 type InboundReviewReason = "destination_unresolved" | "settlement_failed" | "missing_checkout_intent";

@@ -69,6 +69,7 @@ export async function createGroupWithFee(
     cover_image_url?: string | null;
   },
   authorization: { expectedFee: number; requestId: string },
+  pin?: string | null,
 ): Promise<any> {
   try {
     const { data, error } = await supabase.rpc('create_group_with_fee_check', {
@@ -87,6 +88,7 @@ export async function createGroupWithFee(
       p_cover_image_url: groupData.cover_image_url || null,
       p_expected_fee: authorization.expectedFee,
       p_request_id: authorization.requestId,
+      p_pin: pin ?? null,
     } as any);
 
     if (error) throw error;

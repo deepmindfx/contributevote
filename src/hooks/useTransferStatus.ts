@@ -13,8 +13,10 @@ const isTerminalStatus = (status: unknown): status is string =>
   ["completed", "failed", "successful", "cancelled", "canceled", "rejected"].includes(status.toLowerCase());
 
 // Escalating delays (ms) between direct Flutterwave reconciliation checks while a transfer is pending:
-// Fast right after send (2.5s, 3.5s, 5s), then steady every 8s.
+// Fast right after send (2.5s, 3.5s, 5s), then steady every 8s, capped at MAX_AUTO_PROVIDER_CHECKS (~2.5 min)
+// so permanently stuck transfers stop hammering the Edge Function while Realtime & manual refresh stay active.
 const PROVIDER_CHECK_DELAYS_MS = [2_500, 3_500, 5_000, 8_000];
+const MAX_AUTO_PROVIDER_CHECKS = 20;
 
 export function useTransferStatus(
   reference: string | undefined,
@@ -83,10 +85,10 @@ export function useTransferStatus(
     let providerTimer: number | undefined;
 
     const scheduleProviderCheck = () => {
-      if (stopped) return;
+      if (stopped || providerAttempt >= MAX_AUTO_PROVIDER_CHECKS) return;
       const delay = PROVIDER_CHECK_DELAYS_MS[Math.min(providerAttempt, PROVIDER_CHECK_DELAYS_MS.length - 1)];
       providerTimer = window.setTimeout(async () => {
-        if (stopped) return;
+        if (stopped || providerAttempt >= MAX_AUTO_PROVIDER_CHECKS) return;
         if (document.visibilityState !== "hidden") {
           providerAttempt++;
           await queryProviderStatus(true);
@@ -107,7 +109,12 @@ export function useTransferStatus(
 
     const onWake = () => {
       if (!stopped && document.visibilityState !== "hidden") {
-        void queryProviderStatus(true);
+        if (providerAttempt < MAX_AUTO_PROVIDER_CHECKS) {
+          providerAttempt++;
+          void queryProviderStatus(true);
+        } else {
+          void queryProviderStatus(false);
+        }
       }
     };
     document.addEventListener("visibilitychange", onWake);

@@ -50,9 +50,12 @@ const VotesPage = () => {
         : [];
       const userContributor = groupContributors.find((c: any) => c.user_id === user?.id);
       const hasVotingRights = Boolean(userContributor?.has_voting_rights === true);
-      const eligibleVoters = groupContributors.filter(
+      const fallbackEligibleVoters = groupContributors.filter(
         (c: any) => c.has_voting_rights === true && c.user_id
       ).length;
+      const eligibleVoters =
+        (request as { total_eligible_voters?: number | null }).total_eligible_voters ??
+        fallbackEligibleVoters;
 
       const rawThreshold = Number(contribution?.voting_threshold || 60);
       const threshold =
