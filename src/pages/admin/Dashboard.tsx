@@ -64,6 +64,7 @@ import { AdminPaymentSettings } from "@/components/admin/AdminPaymentSettings";
 import { AdminAiSettings } from "@/components/admin/AdminAiSettings";
 import { AdminPayoutHealth } from "@/components/admin/AdminPayoutHealth";
 import { AdminFailedTransferReviews } from "@/components/admin/AdminFailedTransferReviews";
+import { AdminFlutterwaveTreasury } from "@/components/admin/AdminFlutterwaveTreasury";
 import { AdminPaymentReviews } from "@/components/admin/AdminPaymentReviews";
 import { AdminPaymentAlertSounds } from "@/components/admin/AdminPaymentAlertSounds";
 import { AdminPricingRevenue } from "@/components/admin/AdminPricingRevenue";
@@ -1718,6 +1719,12 @@ const AdminDashboard = () => {
                 <AdminPaymentAlertSounds />
                 <AdminPaymentSettings onSettingsSaved={() => void loadPlatformData()} />
                 <AdminAiSettings onSettingsSaved={() => void loadPlatformData()} />
+              </AdminView>
+              <AdminView active={activeTab} value="treasury" className="space-y-4">
+                <AdminFlutterwaveTreasury
+                  onOpenFailedTransfers={() => navigate(sectionHref("failed-transfers"))}
+                  onOpenGateway={() => navigate(sectionHref("gateway"))}
+                />
               </AdminView>
               <AdminView active={activeTab} value="failed-transfers" className="space-y-4">
                 <AdminFailedTransferReviews onOpenGateway={() => navigate(sectionHref("gateway"))} />

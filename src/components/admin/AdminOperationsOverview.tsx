@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, Building2, Clock3, Gavel, Inbox, LifeBuoy, RefreshCw, ShieldAlert, ShieldCheck, Users, Wallet } from "lucide-react";
+import { ArrowUpRight, Building2, Clock3, Gavel, Inbox, Landmark, LifeBuoy, RefreshCw, ShieldAlert, ShieldCheck, Users, Wallet } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,7 @@ type Overview = {
   admins: { id: string; name: string | null; status: string; pin_ready: boolean }[];
 };
 
-export type AdminOperationsDestination = "users" | "gateway" | "governance" | "support" | "failed-transfers";
+export type AdminOperationsDestination = "users" | "gateway" | "governance" | "support" | "failed-transfers" | "treasury";
 
 export function AdminOperationsOverview({ adminId, onOpen }: {
   adminId: string;
@@ -90,9 +90,14 @@ export function AdminOperationsOverview({ adminId, onOpen }: {
       {data && !totals && <p className="text-sm text-muted-foreground">Platform totals are unavailable.</p>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold tracking-tight">Work queues</h2>
-        <Button variant="outline" size="sm" disabled={overview.isFetching} onClick={() => void overview.refetch()}>
-          <RefreshCw className="mr-2 size-4" aria-hidden="true" /> Refresh queues
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => onOpen("treasury")}>
+            <Landmark className="mr-2 size-4 text-primary" aria-hidden="true" /> Treasury &amp; Flutterwave
+          </Button>
+          <Button variant="outline" size="sm" disabled={overview.isFetching} onClick={() => void overview.refetch()}>
+            <RefreshCw className="mr-2 size-4" aria-hidden="true" /> Refresh queues
+          </Button>
+        </div>
       </div>
       {overview.isPending && <p className="text-sm text-muted-foreground" role="status">Loading operations…</p>}
       {overview.isError && <p className="text-sm text-destructive" role="status">{data ? "Refresh failed. Showing the last available snapshot." : "Couldn’t load operations. Refresh to retry."}</p>}

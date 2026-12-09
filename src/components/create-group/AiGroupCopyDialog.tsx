@@ -84,6 +84,8 @@ export function AiGroupCopyDialog({
   const [result, setResult] = useState<AiGroupCopyResponse | null>(null);
   const [appliedTitle, setAppliedTitle] = useState<string | null>(null);
   const [appliedDescription, setAppliedDescription] = useState<string | null>(null);
+  const [seenTitles, setSeenTitles] = useState<string[]>([]);
+  const [seenDescriptions, setSeenDescriptions] = useState<string[]>([]);
 
   useEffect(() => {
     if (!open) return;
@@ -93,7 +95,15 @@ export function AiGroupCopyDialog({
     setResult(null);
     setAppliedTitle(null);
     setAppliedDescription(null);
+    setSeenTitles([]);
+    setSeenDescriptions([]);
   }, [open, initialTarget, coverPreviewUrl]);
+
+  // Reset unseen-history whenever context controls change so the user gets top options for the new angle
+  useEffect(() => {
+    setSeenTitles([]);
+    setSeenDescriptions([]);
+  }, [category, tone, target, hint]);
 
   const categoryLabel = getCategoryLabel(category);
   const numericGoal = Number(targetAmount);
@@ -126,8 +136,16 @@ export function AiGroupCopyDialog({
         frequency: frequency || undefined,
         endDate: endDate || undefined,
         coverImageDataUrl: useCoverPhoto && coverPreviewUrl ? coverPreviewUrl : undefined,
+        excludeTitles: seenTitles.length > 0 ? seenTitles : undefined,
+        excludeDescriptions: seenDescriptions.length > 0 ? seenDescriptions : undefined,
       });
       setResult(response);
+      if (response.titles.length > 0) {
+        setSeenTitles((prev) => [...new Set([...prev, ...response.titles])].slice(-24));
+      }
+      if (response.descriptions.length > 0) {
+        setSeenDescriptions((prev) => [...new Set([...prev, ...response.descriptions])].slice(-18));
+      }
       setAppliedTitle(null);
       setAppliedDescription(null);
     } catch (err) {
@@ -433,7 +451,9 @@ export function AiGroupCopyDialog({
                 <span>
                   {result.source === "gemini"
                     ? `Powered by Gemini AI${result.usedImage ? " · Cover photo analyzed" : ""}`
-                    : "Curated CollectiPay templates"}
+                    : result.quotaReached
+                      ? "Curated CollectiPay suggestions · Hourly live AI limit reached"
+                      : "Curated CollectiPay suggestions"}
                 </span>
                 {appliedTitle || appliedDescription ? (
                   <Button

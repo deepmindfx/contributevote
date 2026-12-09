@@ -16,6 +16,8 @@ export interface AiGroupCopyPayload {
   frequency?: string;
   endDate?: string;
   coverImageDataUrl?: string | null;
+  excludeTitles?: string[];
+  excludeDescriptions?: string[];
 }
 
 export interface AiGroupCopyResponse {
@@ -24,6 +26,7 @@ export interface AiGroupCopyResponse {
   source: "gemini" | "smart_templates";
   model?: string;
   usedImage: boolean;
+  quotaReached?: boolean;
   remaining?: number;
   notice?: string;
 }
@@ -66,6 +69,7 @@ export async function generateAiGroupCopy(
     source: data.source === "gemini" ? "gemini" : "smart_templates",
     model: typeof data.model === "string" ? data.model : undefined,
     usedImage: Boolean(data.usedImage),
+    quotaReached: Boolean(data.quotaReached),
     remaining: typeof data.remaining === "number" ? data.remaining : undefined,
     notice: typeof data.notice === "string" ? data.notice : undefined,
   };

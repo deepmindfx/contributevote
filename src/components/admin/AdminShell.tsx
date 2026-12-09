@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Activity, AlertTriangle, BarChart3, Building2, ChevronDown, ChevronRight, ClipboardList, Gavel, KeyRound,
-  LayoutDashboard, LifeBuoy, LogOut, Menu, PanelLeftClose, PanelLeftOpen, ReceiptText, RefreshCw, ShieldAlert,
+  Landmark, LayoutDashboard, LifeBuoy, LogOut, Menu, PanelLeftClose, PanelLeftOpen, ReceiptText, RefreshCw, ShieldAlert,
   Snowflake, Users, Vote, ArrowDownToLine, ListOrdered,
 } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -34,6 +34,7 @@ const navigation = [
   {
     label: "Payments",
     items: [
+      { id: "treasury", label: "Treasury & Flutterwave", icon: Landmark },
       { id: "ledger", label: "Ledger", icon: ReceiptText },
       { id: "failed-transfers", label: "Failed transfers", icon: AlertTriangle },
       { id: "external", label: "Outside payments", icon: ArrowDownToLine },
