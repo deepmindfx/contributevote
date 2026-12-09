@@ -62,7 +62,7 @@ export function GroupSharePreview({ artwork, caption }: { artwork: GroupShareArt
   return (
     <div className="grid gap-4">
       {image ? (
-        <canvas ref={displayRef} className="mx-auto max-h-[48dvh] max-w-full rounded-2xl border object-contain shadow-sm" role="img" aria-label={`Share card for ${artwork.name}`} />
+        <canvas ref={displayRef} className="mx-auto h-auto max-h-[48dvh] w-auto max-w-full rounded-2xl border object-contain shadow-sm" role="img" aria-label={`Share card for ${artwork.name}`} />
       ) : (
         <div className="grid min-h-40 place-items-center gap-2 rounded-2xl border bg-muted/35 p-5 text-center text-sm text-muted-foreground" role="status">
           {current ? <><p>Couldn’t render the card.</p><Button type="button" variant="outline" onClick={() => retry((value) => value + 1)}>Try again</Button></> : "Preparing your card…"}

@@ -393,6 +393,7 @@ export default function GroupDetail() {
                       </DialogDescription>
                     </div>
                     <ShareableBankCard
+                      groupId={group.id}
                       groupName={group.name}
                       accountNumber={accountNumber}
                       bankName={bankName || "Bank name unavailable"}

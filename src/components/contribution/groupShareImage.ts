@@ -9,6 +9,7 @@ export const sharePalettes = {
 export type GroupShareTheme = keyof typeof sharePalettes;
 export type GroupShareFormat = "story" | "square";
 type BankDetails = { number: string; bank: string; name: string };
+export type GroupShareContributor = { name: string; amount: number };
 
 export type GroupShareArtwork = {
   name: string;
@@ -16,6 +17,7 @@ export type GroupShareArtwork = {
   coverUrl?: string | null;
   joinLink?: string;
   bank?: BankDetails;
+  contributors?: GroupShareContributor[];
 } & (
   | { kind: "bank"; bank: BankDetails }
   | { kind: "poster"; format: GroupShareFormat; theme: GroupShareTheme; description?: string; raised: number; target: number }
@@ -25,6 +27,32 @@ const WIDTH = 540;
 const INSET = 30;
 const CONTENT = WIDTH - INSET * 2;
 const naira = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 2 });
+const nairaCompact = new Intl.NumberFormat("en-NG", {
+  style: "currency",
+  currency: "NGN",
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 2,
+});
+
+export function formatShareContributorsCaption(contributors?: GroupShareContributor[]): string | undefined {
+  if (!contributors || contributors.length === 0) return undefined;
+  const maxLines = 20;
+  const visible = contributors.slice(0, maxLines);
+  const overflow = contributors.slice(maxLines);
+  const total = contributors.reduce((sum, item) => sum + item.amount, 0);
+  const lines = [
+    "Contributors:",
+    ...visible.map((item) => `• ${item.name} - ${nairaCompact.format(item.amount)}`),
+  ];
+  if (overflow.length > 0) {
+    const overflowTotal = overflow.reduce((sum, item) => sum + item.amount, 0);
+    lines.push(
+      `• +${overflow.length} more contributor${overflow.length === 1 ? "" : "s"} - ${nairaCompact.format(overflowTotal)}`
+    );
+  }
+  lines.push(`Total: ${nairaCompact.format(total)}`);
+  return lines.join("\n");
+}
 
 async function loadArtwork(url?: string | null) {
   if (!url) return null;
@@ -49,7 +77,16 @@ export async function renderGroupShareImage(artwork: GroupShareArtwork) {
   const palette = sharePalettes[artwork.kind === "bank" ? "emerald" : artwork.theme];
   const joinAddress = artwork.joinLink?.replace(/^https?:\/\//, "");
 
-  const font = (size: number, weight: number) => `${weight} ${size}px system-ui, "Segoe UI", sans-serif`;
+  const font = (size: number, weight: number) => `${weight} ${size}px "Instrument Sans", "Plus Jakarta Sans", system-ui, "Segoe UI", sans-serif`;
+  const truncateText = (value: string, size: number, weight: number, maxWidth: number) => {
+    ctx.font = font(size, weight);
+    if (ctx.measureText(value).width <= maxWidth) return value;
+    let trimmed = value;
+    while (trimmed.length > 1 && ctx.measureText(`${trimmed}…`).width > maxWidth) {
+      trimmed = trimmed.slice(0, -1);
+    }
+    return `${trimmed.trimEnd()}…`;
+  };
   const lines = (value: string, size: number, weight: number, width = CONTENT) => {
     ctx.font = font(size, weight);
     const output: string[] = [];
@@ -93,23 +130,64 @@ export async function renderGroupShareImage(artwork: GroupShareArtwork) {
   };
 
   const isStory = artwork.kind === "poster" && artwork.format === "story";
+  const contributors = (artwork.contributors || []).filter((item) => Number.isFinite(item.amount) && item.amount > 0);
+  const hasContributors = contributors.length > 0;
+  const maxVisibleContributors = artwork.kind === "poster" && !isStory ? 8 : 15;
+  const visibleContributors = contributors.slice(0, maxVisibleContributors);
+  const overflowContributors = contributors.slice(maxVisibleContributors);
+  const contributorTotal = contributors.reduce((sum, item) => sum + item.amount, 0);
+  const contributorRowCount = visibleContributors.length + (overflowContributors.length > 0 ? 1 : 0);
+  const contributorRowHeight = 32;
+  const contributorsPanelHeight = hasContributors ? 38 + contributorRowCount * contributorRowHeight + 44 : 0;
+
   const nameSize = artwork.kind === "bank" || isStory ? 37 : 30;
   const trimmedName = artwork.name.trim();
   const name = trimmedName.length > 180 ? `${trimmedName.slice(0, 179)}…` : trimmedName;
   const nameLines = lines(name, nameSize, 770);
+  const lineLimit = isStory ? 3 : 2;
+  const fitTitle = artwork.kind === "poster" && nameLines.length > lineLimit;
+  const compactTitle = fitTitle ? lines(name, 24, 770) : nameLines;
+  const title = artwork.kind === "bank" ? compactTitle : compactTitle.slice(0, lineLimit);
+  const titleSize = fitTitle ? 24 : nameSize;
+  const titleStep = titleSize + 6;
   const bankNameLines = artwork.kind === "bank" ? lines(artwork.bank.bank, 21, 650, CONTENT - 36) : [];
   const accountNameLines = artwork.kind === "bank" ? lines(artwork.bank.name, 21, 650, CONTENT - 36) : [];
-  const height = artwork.kind === "bank"
+  const descriptionLines = artwork.kind === "poster" && artwork.description && isStory
+    ? lines(artwork.description, 18, 500)
+    : [];
+
+  const heroHeight = artwork.kind === "bank"
+    ? 206
+    : isStory
+      ? hasContributors ? 268 : 466
+      : hasContributors ? 156 : 176;
+  const heroY = artwork.kind === "bank" ? 21 : 16;
+
+  // Measure exact content height so dynamic contributor lists never collide with the footer.
+  let estimatedY = heroY + heroHeight + 33 + title.length * titleStep + 22;
+  if (artwork.kind === "bank") {
+    estimatedY += 103;
+    estimatedY += 39 + bankNameLines.length * 28 + 11;
+    estimatedY += 39 + accountNameLines.length * 28 + 11;
+    if (hasContributors) estimatedY += 4 + contributorsPanelHeight + 16;
+  } else {
+    if (descriptionLines.length > 0) estimatedY += Math.min(descriptionLines.length, 2) * 23 + 9;
+    if (artwork.target > 0) estimatedY += 67;
+    if (artwork.bank) estimatedY += 77 + (hasContributors ? 14 : 12);
+    if (hasContributors) estimatedY += contributorsPanelHeight + 16;
+  }
+  const footerReserve = joinAddress ? 76 : 66;
+  const baseHeight = artwork.kind === "bank"
     ? 554 + nameLines.length * 43 + (bankNameLines.length + accountNameLines.length) * 28
     : isStory ? 960 : 540;
+  const height = Math.max(baseHeight, estimatedY + footerReserve);
+
   canvas.width = WIDTH * 2;
   canvas.height = height * 2;
   ctx.scale(2, 2);
   ctx.fillStyle = palette.paper;
   ctx.fillRect(0, 0, WIDTH, height);
 
-  const heroHeight = artwork.kind === "bank" ? 206 : isStory ? 466 : 176;
-  const heroY = artwork.kind === "bank" ? 21 : 16;
   ctx.save();
   ctx.beginPath();
   ctx.roundRect(16, heroY, WIDTH - 32, heroHeight, 20);
@@ -144,17 +222,120 @@ export async function renderGroupShareImage(artwork: GroupShareArtwork) {
 
   let y = heroY + heroHeight + 33;
   text(artwork.kind === "bank" ? "GROUP BANK ACCOUNT" : artwork.category.toUpperCase(), INSET, y, 12, 760, palette.accent);
-  const lineLimit = isStory ? 3 : 2;
-  const fitTitle = artwork.kind === "poster" && nameLines.length > lineLimit;
-  const compactTitle = fitTitle ? lines(name, 24, 770) : nameLines;
-  const title = artwork.kind === "bank" ? compactTitle : compactTitle.slice(0, lineLimit);
-  const titleSize = fitTitle ? 24 : nameSize;
-  const titleStep = titleSize + 6;
   title.forEach((line, index) => {
     y += titleStep;
     text(artwork.kind === "poster" && index === lineLimit - 1 && compactTitle.length > lineLimit ? `${line.slice(0, -2)}…` : line, INSET, y, titleSize, 770);
   });
   y += 22;
+
+  const drawContributorsLedger = (startY: number) => {
+    if (!hasContributors) return startY;
+    const padX = 16;
+    const panelX = INSET;
+    const panelW = CONTENT;
+    const panelH = contributorsPanelHeight;
+    const isLight = artwork.kind === "poster" && artwork.theme === "mint";
+
+    // Card surface + subtle crisp border
+    round(panelX, startY, panelW, panelH, 16, palette.surface);
+    ctx.save();
+    ctx.strokeStyle = palette.line;
+    ctx.globalAlpha = 0.5;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(panelX, startY, panelW, panelH, 16);
+    ctx.stroke();
+    ctx.restore();
+
+    // Header row
+    text("CONTRIBUTORS", panelX + padX, startY + 23, 10.5, 760, palette.accent);
+    ctx.textAlign = "right";
+    text(
+      `${contributors.length} ${contributors.length === 1 ? "contributor" : "contributors"}`,
+      panelX + panelW - padX,
+      startY + 23,
+      11,
+      600,
+      palette.muted
+    );
+    ctx.textAlign = "left";
+
+    // Header divider
+    ctx.save();
+    ctx.fillStyle = palette.line;
+    ctx.globalAlpha = 0.4;
+    ctx.fillRect(panelX + padX, startY + 35, panelW - padX * 2, 1);
+    ctx.restore();
+
+    let rowY = startY + 38;
+    visibleContributors.forEach((entry, index) => {
+      const amountLabel = nairaCompact.format(entry.amount);
+      ctx.font = font(13.5, 740);
+      const amountWidth = ctx.measureText(amountLabel).width;
+
+      // Subtle rank pill
+      const badgeSize = 19;
+      const badgeYPos = rowY + (contributorRowHeight - badgeSize) / 2;
+      ctx.save();
+      ctx.globalAlpha = isLight ? 0.45 : 0.32;
+      round(panelX + padX, badgeYPos, badgeSize, badgeSize, 9.5, palette.line);
+      ctx.restore();
+      ctx.textAlign = "center";
+      text(String(index + 1), panelX + padX + badgeSize / 2, rowY + 20, 10, 750, palette.accent);
+      ctx.textAlign = "left";
+
+      // Contributor name (truncated to never collide with amount)
+      const nameX = panelX + padX + badgeSize + 10;
+      const maxNameWidth = Math.max(80, panelW - padX * 2 - badgeSize - 10 - amountWidth - 14);
+      const displayName = truncateText(entry.name, 13.5, 620, maxNameWidth);
+      text(displayName, nameX, rowY + 21, 13.5, 620, palette.ink);
+
+      // Right-aligned amount
+      ctx.textAlign = "right";
+      text(amountLabel, panelX + panelW - padX, rowY + 21, 13.5, 740, palette.ink);
+      ctx.textAlign = "left";
+
+      rowY += contributorRowHeight;
+      if (index < contributorRowCount - 1) {
+        ctx.save();
+        ctx.fillStyle = palette.line;
+        ctx.globalAlpha = 0.22;
+        ctx.fillRect(panelX + padX, rowY, panelW - padX * 2, 1);
+        ctx.restore();
+      }
+    });
+
+    if (overflowContributors.length > 0) {
+      const overflowTotal = overflowContributors.reduce((sum, item) => sum + item.amount, 0);
+      const overflowLabel = `+${overflowContributors.length} more contributor${overflowContributors.length === 1 ? "" : "s"}`;
+      const overflowAmount = nairaCompact.format(overflowTotal);
+      text(overflowLabel, panelX + padX, rowY + 21, 12.5, 600, palette.muted);
+      ctx.textAlign = "right";
+      text(overflowAmount, panelX + panelW - padX, rowY + 21, 13, 700, palette.muted);
+      ctx.textAlign = "left";
+      rowY += contributorRowHeight;
+    }
+
+    // Bottom Total strip clipped cleanly to the rounded card corners
+    const totalStripY = startY + panelH - 44;
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(panelX, startY, panelW, panelH, 16);
+    ctx.clip();
+    ctx.fillStyle = isLight ? "#e1f2e7" : "#ffffff0d";
+    ctx.fillRect(panelX, totalStripY, panelW, 44);
+    ctx.fillStyle = palette.line;
+    ctx.globalAlpha = 0.45;
+    ctx.fillRect(panelX, totalStripY, panelW, 1);
+    ctx.restore();
+
+    text("TOTAL CONTRIBUTED", panelX + padX, totalStripY + 27, 11, 760, palette.muted);
+    ctx.textAlign = "right";
+    text(nairaCompact.format(contributorTotal), panelX + panelW - padX, totalStripY + 28, 16.5, 800, palette.accent);
+    ctx.textAlign = "left";
+
+    return startY + panelH;
+  };
 
   if (artwork.kind === "bank") {
     round(INSET, y, CONTENT, 88, 16, palette.surface);
@@ -168,11 +349,14 @@ export async function renderGroupShareImage(artwork: GroupShareArtwork) {
       valueLines.forEach((value, index) => text(value, INSET + 18, y + 49 + index * 28, 21, 650));
       y += rowHeight + 11;
     }
+    if (hasContributors) {
+      y += 4;
+      y = drawContributorsLedger(y);
+    }
   } else {
-    if (artwork.description && isStory) {
-      const description = lines(artwork.description, 18, 500);
-      description.slice(0, 2).forEach((line, index) => text(index === 1 && description.length > 2 ? `${line.slice(0, -2)}…` : line, INSET, y + 23 * index, 18, 500, palette.muted));
-      y += Math.min(description.length, 2) * 23 + 9;
+    if (descriptionLines.length > 0) {
+      descriptionLines.slice(0, 2).forEach((line, index) => text(index === 1 && descriptionLines.length > 2 ? `${line.slice(0, -2)}…` : line, INSET, y + 23 * index, 18, 500, palette.muted));
+      y += Math.min(descriptionLines.length, 2) * 23 + 9;
     }
     if (artwork.target > 0) {
       const progress = Math.max(0, Math.min(1, artwork.raised / artwork.target));
@@ -191,6 +375,10 @@ export async function renderGroupShareImage(artwork: GroupShareArtwork) {
       text("DIRECT BANK TRANSFER", INSET + 14, y + 17, 10, 740, palette.muted);
       text(artwork.bank.number, INSET + 14, y + 38, 20, 750);
       summary.forEach((line, index) => text(line, INSET + 14, y + 55 + index * 15, 13, 550, palette.muted));
+      y += 77 + (hasContributors ? 14 : 0);
+    }
+    if (hasContributors) {
+      y = drawContributorsLedger(y);
     }
   }
 

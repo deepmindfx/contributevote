@@ -1,15 +1,18 @@
 import { useMemo, useState } from "react";
-import { Building2, Check, Copy, Share2 } from "lucide-react";
+import { Building2, Check, Copy, Share2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { CollectiPayMark } from "@/components/ui/BrandLoader";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { getCategoryLabel } from "@/services/supabase/groupEnhancementService";
+import { useShareGroupContributors } from "@/hooks/useShareGroupContributors";
 import { GroupSharePreview } from "./GroupSharePreview";
-import { COLLECTIPAY_SHARE_HOST } from "./groupShareImage";
+import { COLLECTIPAY_SHARE_HOST, formatShareContributorsCaption } from "./groupShareImage";
 import type { GroupShareArtwork } from "./groupShareImage";
 
 interface ShareableBankCardProps {
+  groupId?: string;
   groupName: string;
   accountNumber: string;
   bankName: string;
@@ -21,20 +24,30 @@ interface ShareableBankCardProps {
 }
 
 export function ShareableBankCard({
-  groupName, accountNumber, bankName, accountName, category, coverUrl, joinLink, active,
+  groupId, groupName, accountNumber, bankName, accountName, category, coverUrl, joinLink, active,
 }: ShareableBankCardProps) {
+  const [shareOpen, setShareOpen] = useState(false);
+  const [includeContributors, setIncludeContributors] = useState(true);
   const [copied, setCopied] = useState<"number" | "details">();
+  const { data: contributors = [], isLoading: loadingContributors } = useShareGroupContributors(groupId, shareOpen);
+  const activeContributors = useMemo(
+    () => (includeContributors && contributors.length > 0 ? contributors : undefined),
+    [contributors, includeContributors]
+  );
   const artwork = useMemo<GroupShareArtwork>(() => ({
     kind: "bank", name: groupName, category: getCategoryLabel(category || "community"), coverUrl, joinLink,
     bank: { number: accountNumber, bank: bankName, name: accountName },
-  }), [accountName, accountNumber, bankName, category, coverUrl, groupName, joinLink]);
+    contributors: activeContributors,
+  }), [accountName, accountNumber, activeContributors, bankName, category, coverUrl, groupName, joinLink]);
+  const contributorsCaption = formatShareContributorsCaption(activeContributors);
   const caption = [
     groupName + " · CollectiPay group account",
     accountNumber,
     bankName,
     accountName,
+    contributorsCaption,
     joinLink || "https://" + COLLECTIPAY_SHARE_HOST,
-  ].join("\n");
+  ].filter(Boolean).join("\n\n");
 
   const copy = async (field: "number" | "details") => {
     try {
@@ -90,15 +103,44 @@ export function ShareableBankCard({
         <Button type="button" variant="outline" onClick={() => void copy("details")} className="h-11 gap-2 rounded-xl">
           {copied === "details" ? <Check size={16} /> : <Copy size={16} />} Copy details
         </Button>
-        <Dialog>
+        <Dialog open={shareOpen} onOpenChange={setShareOpen}>
           <DialogTrigger asChild>
             <Button type="button" className="h-11 gap-2 rounded-xl"><Share2 size={16} /> Share card</Button>
           </DialogTrigger>
-          <DialogContent className="max-h-[92dvh] sm:max-w-lg">
+          <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
             <DialogHeader>
               <DialogTitle>Share bank details</DialogTitle>
               <DialogDescription>Send a CollectiPay card with the group’s transfer details.</DialogDescription>
             </DialogHeader>
+            {groupId && (
+              <label
+                htmlFor={`bank-share-contributors-${groupId}`}
+                className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border bg-muted/30 px-3.5 py-2.5 transition-colors hover:bg-muted/50"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                    <Users size={15} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <span className="block text-sm font-semibold leading-tight text-foreground">
+                      Include contributors list
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                      {loadingContributors
+                        ? "Loading contributors…"
+                        : contributors.length > 0
+                          ? `Names, amounts & total (${contributors.length} ${contributors.length === 1 ? "contributor" : "contributors"})`
+                          : "No contributions recorded yet"}
+                    </span>
+                  </div>
+                </div>
+                <Checkbox
+                  id={`bank-share-contributors-${groupId}`}
+                  checked={includeContributors}
+                  onCheckedChange={(checked) => setIncludeContributors(checked === true)}
+                />
+              </label>
+            )}
             <GroupSharePreview artwork={artwork} caption={caption} />
             <a href={`https://wa.me/?text=${encodeURIComponent(caption)}`} target="_blank" rel="noopener noreferrer"
               className="justify-self-center rounded-md text-sm font-medium text-primary hover:underline focus-visible:outline focus-visible:outline-2">

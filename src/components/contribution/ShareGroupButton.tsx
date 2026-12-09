@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
-import { Check, Copy, ExternalLink, Share2 } from "lucide-react";
+import { Check, Copy, ExternalLink, Share2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
@@ -9,8 +10,10 @@ import { Label } from "@/components/ui/label";
 import { CollectiPayMark } from "@/components/ui/BrandLoader";
 import { getCategoryLabel } from "@/services/supabase/groupEnhancementService";
 import { GroupJoinService } from "@/services/supabase/groupJoinService";
+import { useShareGroupContributors } from "@/hooks/useShareGroupContributors";
 import { cn } from "@/lib/utils";
 import { GroupSharePreview } from "./GroupSharePreview";
+import { formatShareContributorsCaption } from "./groupShareImage";
 import type { GroupShareArtwork, GroupShareFormat, GroupShareTheme } from "./groupShareImage";
 
 interface ShareGroupButtonProps {
@@ -37,19 +40,29 @@ export function ShareGroupButton({
   groupId, shareSlug, groupName, groupDescription, category, coverUrl, targetAmount, currentAmount,
   accountNumber, bankName, accountName,
 }: ShareGroupButtonProps) {
+  const [open, setOpen] = useState(false);
   const [format, setFormat] = useState<GroupShareFormat>("story");
   const [theme, setTheme] = useState<GroupShareTheme>("emerald");
+  const [includeContributors, setIncludeContributors] = useState(true);
   const [copied, setCopied] = useState<"link" | "caption">();
+  const { data: contributors = [], isLoading: loadingContributors } = useShareGroupContributors(groupId, open);
+  const activeContributors = useMemo(
+    () => (includeContributors && contributors.length > 0 ? contributors : undefined),
+    [contributors, includeContributors]
+  );
   const link = GroupJoinService.generateShareLink(groupId, shareSlug);
   const artwork = useMemo<GroupShareArtwork>(() => ({
     kind: "poster", name: groupName, category: getCategoryLabel(category || "community"), coverUrl, joinLink: link,
     description: groupDescription?.trim(), raised: currentAmount, target: targetAmount, theme, format,
     bank: accountNumber && bankName ? { number: accountNumber, bank: bankName, name: accountName || groupName } : undefined,
-  }), [accountName, accountNumber, bankName, category, coverUrl, currentAmount, format, groupDescription, groupName, link, targetAmount, theme]);
+    contributors: activeContributors,
+  }), [accountName, accountNumber, activeContributors, bankName, category, coverUrl, currentAmount, format, groupDescription, groupName, link, targetAmount, theme]);
+  const contributorsCaption = formatShareContributorsCaption(activeContributors);
   const caption = [
     'Support ' + groupName + ' on CollectiPay',
     groupDescription?.trim().slice(0, 220),
     targetAmount > 0 ? '₦' + currentAmount.toLocaleString("en-NG") + ' raised of ₦' + targetAmount.toLocaleString("en-NG") : undefined,
+    contributorsCaption,
     artwork.bank ? artwork.bank.number + ' · ' + artwork.bank.bank + ' · ' + artwork.bank.name : undefined,
     link,
   ].filter(Boolean).join("\n\n");
@@ -80,14 +93,20 @@ export function ShareGroupButton({
     }
   };
 
+  const contributorOptionSubtitle = loadingContributors
+    ? "Loading contributors…"
+    : contributors.length > 0
+      ? `Names, amounts & total (${contributors.length} ${contributors.length === 1 ? "contributor" : "contributors"})`
+      : "No contributions recorded yet";
+
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button type="button" variant="outline" size="sm" className="gap-2 rounded-xl font-semibold">
           <Share2 size={16} aria-hidden="true" /> Share
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[92dvh] gap-5 sm:max-w-lg">
+      <DialogContent className="max-h-[92dvh] gap-4 overflow-y-auto sm:max-w-lg">
         <DialogHeader className="flex-row items-center gap-3 space-y-0">
           <CollectiPayMark size={34} />
           <div>
@@ -95,6 +114,29 @@ export function ShareGroupButton({
             <DialogDescription className="mt-1">Create a post or send the group link.</DialogDescription>
           </div>
         </DialogHeader>
+        <label
+          htmlFor={`share-include-contributors-${groupId}`}
+          className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border bg-muted/30 px-3.5 py-2.5 transition-colors hover:bg-muted/50"
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+              <Users size={15} aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <span className="block text-sm font-semibold leading-tight text-foreground">
+                Include contributors list
+              </span>
+              <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                {contributorOptionSubtitle}
+              </span>
+            </div>
+          </div>
+          <Checkbox
+            id={`share-include-contributors-${groupId}`}
+            checked={includeContributors}
+            onCheckedChange={(checked) => setIncludeContributors(checked === true)}
+          />
+        </label>
         <Tabs defaultValue="image" className="min-w-0">
           <TabsList className="app-segmented grid w-full grid-cols-2">
             <TabsTrigger value="image">Share card</TabsTrigger>
