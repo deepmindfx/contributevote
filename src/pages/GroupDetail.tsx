@@ -60,6 +60,7 @@ import { useGroupCoverState, primeGroupCoverCache } from '@/hooks/useGroupCoverU
 import Header from '@/components/layout/Header';
 import BrandLoader from '@/components/ui/BrandLoader';
 import { Skeleton } from '@/components/ui/skeleton';
+import { AdasheCircleView } from '@/components/adashe/AdasheCircleView';
 
 type GroupRow = Database['public']['Tables']['contribution_groups']['Row'];
 
@@ -274,6 +275,10 @@ export default function GroupDetail() {
         </div>
       </div>
     );
+  }
+
+  if (group && (group as any).group_type === 'adashe') {
+    return <AdasheCircleView groupId={group.id} />;
   }
 
   const currentAmount = Number(group.current_amount || 0);

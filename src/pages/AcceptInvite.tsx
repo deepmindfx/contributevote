@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { GroupJoinPreview } from "@/components/contribution/GroupJoinPreview";
+import { AdasheInvitePreviewCard } from "@/components/adashe/AdasheInvitePreviewCard";
 import { useSupabaseUser } from "@/contexts/SupabaseUserContext";
 import { useSupabaseContribution } from "@/contexts/SupabaseContributionContext";
 import { InvitationService } from "@/services/supabase/invitationService";
@@ -9,7 +10,7 @@ import type { InvitationPreview } from "@/services/supabase/invitationService";
 export default function AcceptInvite() {
   const { token } = useParams();
   const navigate = useNavigate();
-  const { isAuthenticated } = useSupabaseUser();
+  const { user, isAuthenticated, refreshCurrentUser } = useSupabaseUser();
   const { refreshContributionData } = useSupabaseContribution();
   const [invitation, setInvitation] = useState<InvitationPreview | null>(null);
   const [loading, setLoading] = useState(true);
@@ -29,8 +30,12 @@ export default function AcceptInvite() {
     return () => { active = false; };
   }, [token, isAuthenticated]);
 
+  const isAdashe = invitation?.group?.group_type === "adashe" && Boolean(invitation?.adashe);
+  const hasVerifiedBvn = /^\d{11}$/.test(String(user?.bvn || "").trim());
+  const needsBvn = Boolean(isAuthenticated && isAdashe && !hasVerifiedBvn);
+
   const accept = async () => {
-    if (!token || accepting) return;
+    if (!token || accepting || needsBvn) return;
     setAccepting(true);
     setError("");
     try {
@@ -44,21 +49,45 @@ export default function AcceptInvite() {
     }
   };
 
+  const adasheTopContent =
+    isAdashe && invitation?.adashe ? (
+      <AdasheInvitePreviewCard
+        preview={invitation.adashe}
+        needsBvn={needsBvn}
+        onBvnVerified={async () => {
+          await refreshCurrentUser();
+        }}
+      />
+    ) : null;
+
   return (
-    <GroupJoinPreview group={invitation?.group} loading={loading} error={error} inviter={invitation?.inviter.name}>
+    <GroupJoinPreview
+      group={invitation?.group}
+      loading={loading}
+      error={error}
+      inviter={invitation?.inviter.name}
+      topContent={adasheTopContent}
+      hideStandardRules={isAdashe}
+    >
       {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
       {invitation?.status === "accepted" ? (
         <Link to={`/groups/${invitation.group_id}`} className="cb-btn cb-btn--primary w-full">
-          Open Group Pool
+          {isAdashe ? "Open Adashe Circle" : "Open Group Pool"}
         </Link>
       ) : isAuthenticated ? (
         <button
           type="button"
           onClick={accept}
-          disabled={accepting}
+          disabled={accepting || needsBvn}
           className="cb-btn cb-btn--primary w-full disabled:opacity-50"
         >
-          {accepting ? "Joining…" : "Accept Invitation"}
+          {accepting
+            ? "Joining…"
+            : needsBvn
+              ? "Verify BVN above to accept"
+              : isAdashe
+                ? "Accept & Join Adashe Circle"
+                : "Accept Invitation"}
         </button>
       ) : (
         <div className="space-y-3">

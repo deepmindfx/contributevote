@@ -80,8 +80,17 @@ Deno.serve(async (req: Request) => {
     }
     if (body.groupId) {
       const { data: group } = await supabaseAdmin.from('contribution_groups')
-        .select('privacy,status,archived,creator_id').eq('id', body.groupId).maybeSingle();
+        .select('privacy,status,archived,creator_id,group_type').eq('id', body.groupId).maybeSingle();
       if (!group || group.status !== 'active' || group.archived) throw new Error('This group is not accepting contributions.');
+      if (group.group_type === 'adashe') {
+        return new Response(JSON.stringify({
+          success: false,
+          error: 'Adashe circles use instant CollectiPay wallet payments. Fund your personal wallet first, then pay your turn inside the circle.',
+        }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json', ...corsHeaders },
+        });
+      }
       if (group.privacy !== 'public' && group.creator_id !== user.id) {
         const { data: membership } = await supabaseAdmin.from('contributors')
           .select('id').eq('group_id', body.groupId).eq('user_id', user.id).maybeSingle();

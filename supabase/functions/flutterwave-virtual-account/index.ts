@@ -115,9 +115,15 @@ Deno.serve(async (req: Request) => {
         return json({ success: false, error: 'Select a valid group.' }, 400);
       }
       const { data: group } = await supabaseAdmin.from('contribution_groups')
-        .select('name, status, archived, account_number, bank_name, account_reference').eq('id', groupId).eq('creator_id', user.id).maybeSingle();
+        .select('name, status, archived, group_type, account_number, bank_name, account_reference').eq('id', groupId).eq('creator_id', user.id).maybeSingle();
       if (!group || group.archived || (group.status ?? 'active') !== 'active') {
         return json({ success: false, error: 'Only the owner of an active group can create its bank account.' }, 403);
+      }
+      if (group.group_type === 'adashe') {
+        return json({
+          success: false,
+          error: 'Adashe circles do not use direct group bank accounts. Members fund their personal wallet and pay each round with 1 tap.',
+        }, 400);
       }
       if (isAccountNumber(group.account_number)) return json({ success: true, data: {
         account_number: group.account_number, bank_name: group.bank_name, order_ref: group.account_reference,

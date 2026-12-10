@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
-import { ChevronRight, Users } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { ChevronRight, Repeat, Users } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -7,12 +8,22 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useSupabaseContribution } from "@/contexts/SupabaseContributionContext";
 import CategoryIcon from "@/components/ui/CategoryIcon";
 import { GroupCoverImage } from "@/components/contribution/GroupCover";
+import { AdasheService } from "@/services/supabase/adasheService";
 
 const naira = new Intl.NumberFormat("en-NG", { maximumFractionDigits: 2 });
 
 export default function GroupsList() {
   const { contributions, loading } = useSupabaseContribution();
   const groups = contributions.filter((group) => !group.archived).slice(0, 3);
+  const adasheIds = groups
+    .filter((g) => (g as any).group_type === "adashe")
+    .map((g) => g.id);
+  const { data: adasheMap = {} } = useQuery({
+    queryKey: ["adashe-circles-summary", adasheIds],
+    queryFn: () => AdasheService.getAdasheCirclesSummary(adasheIds),
+    enabled: adasheIds.length > 0,
+    staleTime: 20_000,
+  });
 
   return (
     <>
@@ -40,10 +51,27 @@ export default function GroupsList() {
         ) : (
           <ul className="divide-y divide-border">
             {groups.map((group) => {
+              const isAdashe = (group as any).group_type === "adashe";
+              const adasheCircle = isAdashe ? adasheMap[group.id] : undefined;
               const raised = group.current_amount ?? 0;
               const target = group.target_amount ?? 0;
-              const progress = target > 0 ? Math.min(100, Math.max(0, Math.round(raised / target * 100))) : 0;
               const members = group.contributors?.length ?? 0;
+              const progress = isAdashe && adasheCircle
+                ? adasheCircle.circle_status === "forming"
+                  ? Math.min(100, Math.round((members / Math.max(1, adasheCircle.member_limit)) * 100))
+                  : adasheCircle.circle_status === "completed"
+                    ? 100
+                    : Math.min(100, Math.round((adasheCircle.current_cycle_number / Math.max(1, adasheCircle.member_limit)) * 100))
+                : target > 0
+                  ? Math.min(100, Math.max(0, Math.round((raised / target) * 100)))
+                  : 0;
+              const adasheSubtitle = adasheCircle
+                ? adasheCircle.circle_status === "forming"
+                  ? `Forming · ${members} of ${adasheCircle.member_limit} joined`
+                  : adasheCircle.circle_status === "completed"
+                    ? `Completed · ${adasheCircle.member_limit} rounds`
+                    : `Round ${Math.max(1, adasheCircle.current_cycle_number)} of ${adasheCircle.member_limit} · ${adasheCircle.member_limit} members`
+                : `${members} ${members === 1 ? "member" : "members"}`;
 
               return (
                 <li key={group.id}>
@@ -57,15 +85,39 @@ export default function GroupsList() {
                         )}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <h3 className="truncate text-sm font-semibold">{group.name}</h3>
-                        <p className="text-xs text-muted-foreground">{members} {members === 1 ? "member" : "members"}</p>
+                        <div className="flex items-center gap-1.5">
+                          <h3 className="truncate text-sm font-semibold">{group.name}</h3>
+                          {isAdashe && (
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                              <Repeat className="h-2.5 w-2.5" />
+                              Adashe
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {isAdashe ? adasheSubtitle : `${members} ${members === 1 ? "member" : "members"}`}
+                        </p>
                       </div>
                       <ChevronRight size={18} className="shrink-0 text-muted-foreground" aria-hidden="true" />
                     </div>
-                    <Progress className="mb-2 mt-4 h-1.5" value={progress} aria-label={`${group.name} funding progress`} />
+                    <Progress className="mb-2 mt-4 h-1.5" value={progress} aria-label={`${group.name} progress`} />
                     <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm tabular-nums">
-                      <span className="font-semibold">₦{naira.format(raised)} <span className="font-normal text-muted-foreground">of ₦{naira.format(target)}</span></span>
-                      <span className="text-xs font-medium text-primary">{progress}% funded</span>
+                      {isAdashe ? (
+                        <>
+                          <span className="font-semibold">
+                            ₦{naira.format(adasheCircle ? Number(adasheCircle.contribution_amount) * adasheCircle.member_limit : target)}{" "}
+                            <span className="font-normal text-muted-foreground">pot / round</span>
+                          </span>
+                          <span className="text-xs font-medium text-primary">
+                            ₦{naira.format(Number(group.contribution_amount || adasheCircle?.contribution_amount || 0))} / person
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="font-semibold">₦{naira.format(raised)} <span className="font-normal text-muted-foreground">of ₦{naira.format(target)}</span></span>
+                          <span className="text-xs font-medium text-primary">{progress}% funded</span>
+                        </>
+                      )}
                     </div>
                   </Link>
                 </li>

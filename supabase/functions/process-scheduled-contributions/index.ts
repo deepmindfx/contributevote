@@ -130,12 +130,30 @@ serve(async (req) => {
       }
     }
 
+    let adasheLifecycle: Record<string, unknown> | null = null;
+    try {
+      const { data: adasheData, error: adasheError } = await supabaseClient.rpc("service_process_adashe_lifecycle");
+      if (adasheError) {
+        console.warn("Adashe lifecycle processing returned an error:", adasheError.message);
+        adasheLifecycle = { success: false, error: adasheError.message };
+      } else {
+        adasheLifecycle = (adasheData !== null && typeof adasheData === "object" && !Array.isArray(adasheData))
+          ? (adasheData as Record<string, unknown>)
+          : { success: true, result: adasheData ?? null };
+      }
+    } catch (adasheException) {
+      const message = adasheException instanceof Error ? adasheException.message : String(adasheException);
+      console.warn("Adashe lifecycle processing threw unexpectedly:", message);
+      adasheLifecycle = { success: false, error: message };
+    }
+
     return new Response(
       JSON.stringify({
         success: true,
         timestamp: now,
         results,
         payoutBackup,
+        adasheLifecycle,
       }),
       {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

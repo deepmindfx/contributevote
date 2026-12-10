@@ -1,6 +1,7 @@
 import { GroupCoverImage } from "@/components/contribution/GroupCover";
 import { useState, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import Header from "@/components/layout/Header";
 import BrandLoader from "@/components/ui/BrandLoader";
 import { Card } from "@/components/ui/card";
@@ -25,8 +26,10 @@ import {
   SlidersHorizontal,
   Globe,
   Lock,
+  Repeat,
 } from "lucide-react";
 import { useSupabaseContribution } from "@/contexts/SupabaseContributionContext";
+import { AdasheService, formatAdasheFrequency } from "@/services/supabase/adasheService";
 import { format, isValid, parseISO } from "date-fns";
 import {
   CATEGORIES,
@@ -45,19 +48,41 @@ const AllGroups = () => {
   const [sortBy, setSortBy] = useState<"date" | "category" | "progress">("date");
   const [showArchived, setShowArchived] = useState(false);
   const [filterCategory, setFilterCategory] = useState<string>("all");
+  const [filterType, setFilterType] = useState<"all" | "standard" | "adashe">("all");
   const [currentPage, setCurrentPage] = useState(1);
+
+  const adasheIds = useMemo(
+    () => contributions.filter((g) => (g as any).group_type === "adashe").map((g) => g.id),
+    [contributions]
+  );
+  const { data: adasheMap = {} } = useQuery({
+    queryKey: ["adashe-circles-summary", adasheIds],
+    queryFn: () => AdasheService.getAdasheCirclesSummary(adasheIds),
+    enabled: adasheIds.length > 0,
+    staleTime: 20_000,
+  });
+
   const sortedContributions = useMemo(() => {
-    const groups = contributions.filter((group) =>
-      (showArchived || !group.archived) && (filterCategory === "all" || group.category === filterCategory),
-    );
+    const groups = contributions.filter((group) => {
+      const isAdashe = (group as any).group_type === "adashe";
+      const matchesType =
+        filterType === "all" ||
+        (filterType === "adashe" && isAdashe) ||
+        (filterType === "standard" && !isAdashe);
+      return (
+        matchesType &&
+        (showArchived || !group.archived) &&
+        (filterCategory === "all" || group.category === filterCategory)
+      );
+    });
     if (sortBy === "progress") return groups.sort((a, b) => Number(b.current_amount || 0) - Number(a.current_amount || 0));
     if (sortBy === "category") return groups.sort((a, b) => (a.category || "").localeCompare(b.category || ""));
     return groups;
-  }, [sortBy, showArchived, filterCategory, contributions]);
+  }, [sortBy, showArchived, filterCategory, filterType, contributions]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [sortBy, showArchived, filterCategory]);
+  }, [sortBy, showArchived, filterCategory, filterType]);
 
   // Portfolio metrics across active groups
   const portfolioStats = useMemo(() => {
@@ -134,13 +159,24 @@ const AllGroups = () => {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="app-section-title">Your groups</h2>
-              {filterCategory !== "all" && <p className="text-sm text-muted-foreground">{getCategoryLabel(filterCategory)}</p>}
+              {(filterCategory !== "all" || filterType !== "all") && (
+                <p className="text-sm text-muted-foreground">
+                  {[
+                    filterType === "adashe" ? "Adashe Circles" : filterType === "standard" ? "Standard Pools" : null,
+                    filterCategory !== "all" ? getCategoryLabel(filterCategory) : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              )}
             </div>
             <Dialog>
               <DialogTrigger asChild>
                 <Button variant="outline" className="gap-2">
                   <SlidersHorizontal size={16} aria-hidden="true" /> Filters
-                  {(filterCategory !== "all" || sortBy !== "date" || showArchived) && <span className="h-2 w-2 rounded-full bg-primary" aria-label="Filters applied" />}
+                  {(filterCategory !== "all" || filterType !== "all" || sortBy !== "date" || showArchived) && (
+                    <span className="h-2 w-2 rounded-full bg-primary" aria-label="Filters applied" />
+                  )}
                 </Button>
               </DialogTrigger>
               <DialogContent>
@@ -149,6 +185,17 @@ const AllGroups = () => {
                   <DialogDescription className="sr-only">Choose which groups to show and how to order them.</DialogDescription>
                 </DialogHeader>
                 <div className="space-y-4">
+                  <div className="space-y-1.5">
+                    <label htmlFor="group-type-filter" className="text-sm font-medium">Type</label>
+                    <Select value={filterType} onValueChange={(v) => setFilterType(v as typeof filterType)}>
+                      <SelectTrigger id="group-type-filter"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All groups</SelectItem>
+                        <SelectItem value="standard">Shared Goal Pools</SelectItem>
+                        <SelectItem value="adashe">Adashe Circles (Ajo / Esusu)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
                   <div className="space-y-1.5">
                     <label htmlFor="group-category-filter" className="text-sm font-medium">Category</label>
                     <Select value={filterCategory} onValueChange={setFilterCategory}>
@@ -221,16 +268,39 @@ const AllGroups = () => {
           <>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {currentGroups.map((contribution) => {
+                const isAdashe = (contribution as any).group_type === "adashe";
+                const adasheCircle = isAdashe ? adasheMap[contribution.id] : undefined;
                 const currentAmount = Number(contribution.current_amount || 0);
                 const targetAmount = Number(contribution.target_amount || 0);
-                const progressPercentage =
-                  targetAmount > 0
-                    ? Math.min(100, Math.round((currentAmount / targetAmount) * 100))
-                    : 0;
                 const memberCount = Array.isArray(contribution.contributors)
                   ? contribution.contributors.length
                   : 0;
-                const isPublic = contribution.privacy === "public";
+                const progressPercentage = isAdashe && adasheCircle
+                  ? adasheCircle.circle_status === "forming"
+                    ? Math.min(100, Math.round((memberCount / Math.max(1, adasheCircle.member_limit)) * 100))
+                    : adasheCircle.circle_status === "completed"
+                      ? 100
+                      : Math.min(100, Math.round((adasheCircle.current_cycle_number / Math.max(1, adasheCircle.member_limit)) * 100))
+                  : targetAmount > 0
+                    ? Math.min(100, Math.round((currentAmount / targetAmount) * 100))
+                    : 0;
+                const isPublic = !isAdashe && contribution.privacy === "public";
+                const adashePot = adasheCircle
+                  ? Number(adasheCircle.contribution_amount) * adasheCircle.member_limit
+                  : targetAmount;
+                const adasheStatusLabel = adasheCircle
+                  ? adasheCircle.circle_status === "forming"
+                    ? `Forming · ${memberCount}/${adasheCircle.member_limit}`
+                    : adasheCircle.circle_status === "voting_schedule"
+                      ? "Vote on Order"
+                      : adasheCircle.circle_status === "completed"
+                        ? "Completed"
+                        : adasheCircle.circle_status === "paused"
+                          ? "Paused"
+                          : adasheCircle.circle_status === "cancelled"
+                            ? "Cancelled"
+                            : `Round ${Math.max(1, adasheCircle.current_cycle_number)}/${adasheCircle.member_limit}`
+                  : "Adashe";
 
                 return (
                   <Link
@@ -272,13 +342,21 @@ const AllGroups = () => {
                                   <Lock className="h-3 w-3" />
                                 )}
                                 <span className="capitalize">
-                                  {contribution.frequency || "Flexible"}
+                                  {isAdashe
+                                    ? formatAdasheFrequency(adasheCircle?.frequency || contribution.frequency)
+                                    : contribution.frequency || "Flexible"}
                                 </span>
                               </div>
                             </div>
                           </div>
 
                           <div className="flex items-center gap-1.5">
+                            {isAdashe && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                                <Repeat className="h-3 w-3" />
+                                Adashe
+                              </span>
+                            )}
                             {contribution.archived && (
                               <Badge variant="secondary" className="text-[10px]">
                                 Archived
@@ -318,14 +396,18 @@ const AllGroups = () => {
                         <div>
                           <div className="flex items-baseline justify-between gap-2">
                             <span className="text-xl font-extrabold tracking-[-0.035em] text-foreground tabular-nums">
-                              ₦{currentAmount.toLocaleString()}
+                              ₦{(isAdashe ? adashePot : currentAmount).toLocaleString()}
                             </span>
                             <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-accent-foreground tabular-nums">
-                              {progressPercentage}%
+                              {isAdashe ? adasheStatusLabel : `${progressPercentage}%`}
                             </span>
                           </div>
                           <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                            of ₦{targetAmount.toLocaleString()} goal
+                            {isAdashe
+                              ? `Pot per round · ₦${Number(
+                                  adasheCircle?.contribution_amount || contribution.contribution_amount || 0
+                                ).toLocaleString()} each`
+                              : `of ₦${targetAmount.toLocaleString()} goal`}
                           </p>
                           <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
                             <div
@@ -338,7 +420,9 @@ const AllGroups = () => {
                         <div className="flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
                           <span className="inline-flex items-center gap-1.5 font-medium">
                             <Users className="h-3.5 w-3.5" />
-                            {memberCount} {memberCount === 1 ? "member" : "members"}
+                            {isAdashe && adasheCircle
+                              ? `${memberCount} / ${adasheCircle.member_limit} members`
+                              : `${memberCount} ${memberCount === 1 ? "member" : "members"}`}
                           </span>
                           <span className="inline-flex items-center gap-1.5">
                             <Calendar className="h-3.5 w-3.5" />

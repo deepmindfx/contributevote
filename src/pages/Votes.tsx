@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowLeft,
@@ -9,6 +10,7 @@ import {
   Clock,
   ExternalLink,
   History,
+  Repeat,
   ShieldCheck,
   ThumbsDown,
   ThumbsUp,
@@ -28,6 +30,10 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSupabaseUser } from "@/contexts/SupabaseUserContext";
 import { useSupabaseContribution } from "@/contexts/SupabaseContributionContext";
 import { voteOnWithdrawal } from "@/services/supabase/withdrawalService";
+import {
+  AdasheService,
+  formatProposalTypeLabel,
+} from "@/services/supabase/adasheService";
 import { naira } from "@/services/supabase/pricingService";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +41,7 @@ const ITEMS_PER_PAGE = 6;
 
 const VotesPage = () => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { user, refreshCurrentUser } = useSupabaseUser();
   const { contributions, withdrawalRequests, refreshContributionData } = useSupabaseContribution();
   const [voteRequests, setVoteRequests] = useState<any[]>([]);
@@ -42,8 +49,16 @@ const VotesPage = () => {
   const [activeTab, setActiveTab] = useState<"active" | "history">("active");
   const [historyPage, setHistoryPage] = useState(1);
 
+  const { data: adasheProposalsData, refetch: refetchAdasheProposals } = useQuery({
+    queryKey: ["my-adashe-proposals", user?.id],
+    queryFn: () => AdasheService.getMyAdasheProposals(),
+    enabled: Boolean(user?.id),
+    staleTime: 15_000,
+    retry: false,
+  });
+
   const buildVoteList = () => {
-    const formatted = withdrawalRequests.map((request) => {
+    const formattedStandard = withdrawalRequests.map((request) => {
       const contribution: any = contributions.find((c) => c.id === request.contribution_id);
       const groupContributors = Array.isArray(contribution?.contributors)
         ? contribution.contributors
@@ -79,6 +94,7 @@ const VotesPage = () => {
         eligibleVoters > 0 ? Math.min(100, (totalVotes / eligibleVoters) * 100) : 0;
 
       return {
+        ballotKind: "standard" as const,
         requestId: request.id,
         contributionId: request.contribution_id,
         contributionName: contribution ? contribution.name : "Group Pool",
@@ -106,14 +122,66 @@ const VotesPage = () => {
       };
     });
 
-    setVoteRequests(formatted);
+    const formattedAdashe = (adasheProposalsData?.proposals || []).map((proposal) => {
+      const contribution: any = contributions.find((c) => c.id === proposal.group_id);
+      const approveVotes = Number(proposal.votes_for || 0);
+      const rejectVotes = Number(proposal.votes_against || 0);
+      const totalVotes = approveVotes + rejectVotes;
+      const eligibleVoters = Math.max(1, Number(proposal.total_eligible_voters || 1));
+      const approvalRate = totalVotes > 0 ? (approveVotes / totalVotes) * 100 : 0;
+      const rejectionRate = totalVotes > 0 ? (rejectVotes / totalVotes) * 100 : 0;
+      const participationRate = Math.min(100, (totalVotes / eligibleVoters) * 100);
+      const hasVoted = proposal.my_vote !== null && proposal.my_vote !== undefined;
+      const userVote = hasVoted ? (proposal.my_vote ? "approve" : "reject") : undefined;
+      const isSwap = proposal.proposal_type === "swap_positions";
+      const isPendingProposal = proposal.status === "pending";
+      const canVoteHere = isSwap
+        ? proposal.payload?.target_user_id === user?.id || hasVoted
+        : isPendingProposal && !hasVoted
+          ? Boolean(proposal.can_vote ?? proposal.is_eligible ?? true)
+          : Boolean(proposal.is_eligible ?? true);
+
+      return {
+        ballotKind: "adashe" as const,
+        proposalType: proposal.proposal_type,
+        proposerName: proposal.proposer_name || "Circle Member",
+        requestId: proposal.id,
+        contributionId: proposal.group_id || "",
+        contributionName: proposal.group_name || contribution?.name || "Adashe Circle",
+        category: contribution?.category || "community",
+        threshold: Math.round(Number(proposal.approval_threshold || 60)),
+        eligibleVoters,
+        amount: Number(proposal.contribution_amount || 0) * Number(proposal.member_limit || 0),
+        fee: 0,
+        purpose:
+          proposal.reason ||
+          `${formatProposalTypeLabel(proposal.proposal_type)} proposed by ${proposal.proposer_name || "a circle member"}.`,
+        createdAt: proposal.created_at,
+        deadline: proposal.voting_deadline,
+        hasContributed: canVoteHere,
+        hasVoted,
+        userVote,
+        votes: [],
+        status: proposal.status,
+        stats: {
+          totalVotes,
+          approveVotes,
+          rejectVotes,
+          approvalRate,
+          rejectionRate,
+          participationRate,
+        },
+      };
+    });
+
+    setVoteRequests([...formattedStandard, ...formattedAdashe]);
   };
 
   useEffect(() => {
     if (user && contributions && withdrawalRequests) {
       buildVoteList();
     }
-  }, [user, contributions, withdrawalRequests]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user, contributions, withdrawalRequests, adasheProposalsData]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const formatDate = (dateString?: string | null) => {
     if (!dateString) return "";
@@ -156,7 +224,11 @@ const VotesPage = () => {
     return historyVotes.slice(start, start + ITEMS_PER_PAGE);
   }, [activeTab, activeVotes, historyVotes, safeHistoryPage]);
 
-  const handleVote = async (requestId: string, voteValue: "approve" | "reject") => {
+  const handleVote = async (
+    requestId: string,
+    voteValue: "approve" | "reject",
+    ballotKind: "standard" | "adashe" = "standard"
+  ) => {
     if (!user) {
       toast.error("You must be signed in to vote");
       return;
@@ -165,6 +237,31 @@ const VotesPage = () => {
 
     const previous = voteRequests;
     setPendingVoteId(requestId);
+
+    if (ballotKind === "adashe") {
+      try {
+        const result = await AdasheService.voteAdasheProposal(requestId, voteValue === "approve");
+        if (!result.success) throw new Error(result.error || "Failed to record vote");
+        if (result.executed || result.status === "executed" || result.status === "approved") {
+          toast.success("Adashe vote passed and applied!");
+        } else if (result.status === "rejected") {
+          toast.info("Proposal declined.");
+        } else {
+          toast.success(voteValue === "approve" ? "You voted Approve!" : "You voted Decline.");
+        }
+        await Promise.allSettled([
+          refetchAdasheProposals(),
+          refreshContributionData(true),
+          refreshCurrentUser(),
+          queryClient.invalidateQueries({ queryKey: ["my-adashe-proposals"] }),
+        ]);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Failed to vote");
+      } finally {
+        setPendingVoteId(null);
+      }
+      return;
+    }
 
     // Optimistic update
     setVoteRequests((prev) =>
@@ -232,7 +329,7 @@ const VotesPage = () => {
     }
   };
 
-  const statusMeta = (status: string) => {
+  const statusMeta = (status: string, ballotKind?: "standard" | "adashe") => {
     switch (status) {
       case "pending":
         return {
@@ -248,9 +345,11 @@ const VotesPage = () => {
         };
       case "executed":
         return {
-          label: "Paid Out",
-          icon: Wallet,
-          pill: "bg-primary/12 text-primary",
+          label: ballotKind === "adashe" ? "Approved & Applied" : "Paid Out",
+          icon: ballotKind === "adashe" ? CheckCircle2 : Wallet,
+          pill: ballotKind === "adashe"
+            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+            : "bg-primary/12 text-primary",
         };
       case "rejected":
         return {
@@ -384,7 +483,7 @@ const VotesPage = () => {
           ) : (
             <div className="space-y-4">
               {displayedRequests.map((req) => {
-                const meta = statusMeta(req.status);
+                const meta = statusMeta(req.status, req.ballotKind);
                 const StatusIcon = meta.icon;
 
                 return (
@@ -407,8 +506,14 @@ const VotesPage = () => {
                           <CategoryIcon category={req.category} size={17} />
                         </span>
                         <div className="min-w-0">
-                          <span className="flex items-center gap-1 truncate text-sm font-bold text-foreground group-hover:text-primary">
+                          <span className="flex flex-wrap items-center gap-1.5 truncate text-sm font-bold text-foreground group-hover:text-primary">
                             {req.contributionName}
+                            {req.ballotKind === "adashe" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                                <Repeat className="h-2.5 w-2.5" />
+                                Adashe
+                              </span>
+                            )}
                             <ExternalLink className="h-3 w-3 shrink-0 opacity-50" />
                           </span>
                           <span className="block text-[11px] text-muted-foreground">
@@ -433,14 +538,30 @@ const VotesPage = () => {
                       {/* Amount + Countdown */}
                       <div className="flex flex-wrap items-end justify-between gap-3">
                         <div>
-                          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                            Requested Payout
-                          </span>
-                          <p className="mt-0.5 text-3xl font-extrabold tracking-tight text-foreground tabular-nums">
-                            ₦{req.amount.toLocaleString("en-NG")}
-                          </p>
-                          {req.fee > 0 && (
-                            <p className="text-xs text-muted-foreground">{naira.format(req.fee)} fee · {naira.format(req.amount - req.fee)} to wallet</p>
+                          {req.ballotKind === "adashe" ? (
+                            <>
+                              <span className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+                                Adashe Circle Vote
+                              </span>
+                              <p className="mt-0.5 text-xl font-extrabold tracking-tight text-foreground sm:text-2xl">
+                                {formatProposalTypeLabel(req.proposalType)}
+                              </p>
+                              <p className="mt-0.5 text-xs text-muted-foreground">
+                                Proposed by {req.proposerName}
+                              </p>
+                            </>
+                          ) : (
+                            <>
+                              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                Requested Payout
+                              </span>
+                              <p className="mt-0.5 text-3xl font-extrabold tracking-tight text-foreground tabular-nums">
+                                ₦{req.amount.toLocaleString("en-NG")}
+                              </p>
+                              {req.fee > 0 && (
+                                <p className="text-xs text-muted-foreground">{naira.format(req.fee)} fee · {naira.format(req.amount - req.fee)} to wallet</p>
+                              )}
+                            </>
                           )}
                         </div>
 
@@ -506,55 +627,59 @@ const VotesPage = () => {
                       </div>
 
                       {/* Clean Action Footer */}
-                      {req.hasContributed ? (
-                        req.hasVoted ? (
-                          <div
-                            className={cn(
-                              "flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-bold",
-                              req.userVote === "approve"
-                                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                                : "border-destructive/30 bg-destructive/10 text-destructive"
-                            )}
+                      {req.hasVoted ? (
+                        <div
+                          className={cn(
+                            "flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-bold",
+                            req.userVote === "approve"
+                              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                              : "border-destructive/30 bg-destructive/10 text-destructive"
+                          )}
+                        >
+                          {req.userVote === "approve" ? (
+                            <>
+                              <CheckCircle2 className="h-4 w-4" />
+                              You voted to Approve
+                            </>
+                          ) : (
+                            <>
+                              <XCircle className="h-4 w-4" />
+                              {req.ballotKind === "adashe" ? "You voted to Decline" : "You voted to Reject"}
+                            </>
+                          )}
+                        </div>
+                      ) : req.status !== "pending" ? (
+                        <p className="rounded-xl bg-muted/40 py-2.5 text-center text-xs font-medium text-muted-foreground">
+                          Voting has closed for this proposal
+                        </p>
+                      ) : req.hasContributed ? (
+                        <div className="grid grid-cols-2 gap-3">
+                          <Button
+                            type="button"
+                            onClick={() => handleVote(req.requestId, "approve", req.ballotKind)}
+                            disabled={pendingVoteId === req.requestId}
+                            className="h-12 gap-2 rounded-xl font-bold shadow-sm"
                           >
-                            {req.userVote === "approve" ? (
-                              <>
-                                <CheckCircle2 className="h-4 w-4" />
-                                You voted to Approve
-                              </>
-                            ) : (
-                              <>
-                                <XCircle className="h-4 w-4" />
-                                You voted to Reject
-                              </>
-                            )}
-                          </div>
-                        ) : req.status === "pending" ? (
-                          <div className="grid grid-cols-2 gap-3">
-                            <Button
-                              type="button"
-                              onClick={() => handleVote(req.requestId, "approve")}
-                              disabled={pendingVoteId === req.requestId}
-                              className="h-12 gap-2 rounded-xl font-bold shadow-sm"
-                            >
-                              <ThumbsUp className="h-4 w-4" />
-                              Approve
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              onClick={() => handleVote(req.requestId, "reject")}
-                              disabled={pendingVoteId === req.requestId}
-                              className="h-12 gap-2 rounded-xl border-destructive/35 font-bold text-destructive hover:bg-destructive/10 hover:text-destructive"
-                            >
-                              <ThumbsDown className="h-4 w-4" />
-                              Reject
-                            </Button>
-                          </div>
-                        ) : (
-                          <p className="rounded-xl bg-muted/40 py-2.5 text-center text-xs font-medium text-muted-foreground">
-                            Voting has closed for this proposal
-                          </p>
-                        )
+                            <ThumbsUp className="h-4 w-4" />
+                            Approve
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => handleVote(req.requestId, "reject", req.ballotKind)}
+                            disabled={pendingVoteId === req.requestId}
+                            className="h-12 gap-2 rounded-xl border-destructive/35 font-bold text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          >
+                            <ThumbsDown className="h-4 w-4" />
+                            {req.ballotKind === "adashe" ? "Decline" : "Reject"}
+                          </Button>
+                        </div>
+                      ) : req.ballotKind === "adashe" ? (
+                        <p className="rounded-xl bg-muted/40 px-4 py-2.5 text-center text-xs font-medium text-muted-foreground">
+                          {req.proposalType === "swap_positions"
+                            ? "Waiting for the other circle member to respond to this swap request"
+                            : "Only eligible active circle members can vote on this proposal"}
+                        </p>
                       ) : (
                         <p className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-2.5 text-center text-xs font-medium text-amber-800 dark:text-amber-300">
                           Contribute to this pool to unlock voting rights

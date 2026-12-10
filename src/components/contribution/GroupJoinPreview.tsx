@@ -16,6 +16,7 @@ type PreviewGroup = GroupRuleDetails & {
   category?: string | null;
   target_amount: number;
   privacy?: string | null;
+  group_type?: "standard" | "adashe" | null;
   cover_image_url?: string | null;
   is_verified?: boolean | null;
   is_pinned?: boolean | null;
@@ -29,6 +30,8 @@ export function GroupJoinPreview({
   inviter,
   headerAction,
   topContent,
+  hideStandardRules = false,
+  fallbackAction,
   onRetry,
   children,
 }: {
@@ -38,6 +41,8 @@ export function GroupJoinPreview({
   inviter?: string;
   headerAction?: ReactNode;
   topContent?: ReactNode;
+  hideStandardRules?: boolean;
+  fallbackAction?: ReactNode;
   onRetry?: () => void;
   children?: ReactNode;
 }) {
@@ -78,13 +83,23 @@ export function GroupJoinPreview({
 
             <div className="flex flex-wrap items-center gap-2 mb-3">
               <div className="cb-hero-kicker">
-                <span className="cb-hero-kicker-tag">{inviter ? "INVITE" : "PUBLIC POOL"}</span>
+                <span className="cb-hero-kicker-tag">
+                  {group?.group_type === "adashe"
+                    ? inviter
+                      ? "ADASHE INVITE"
+                      : "ADASHE CIRCLE"
+                    : inviter
+                      ? "INVITE"
+                      : "PUBLIC POOL"}
+                </span>
                 <span className="cb-hero-kicker-text">
                   {inviter
                     ? `Invited by ${inviter}`
-                    : group
-                    ? `Goal: ₦${Number(group.target_amount).toLocaleString("en-NG")}`
-                    : "CollectiPay Pool"}
+                    : group?.group_type === "adashe"
+                      ? `Pot: ₦${Number(group.target_amount).toLocaleString("en-NG")} / round`
+                      : group
+                        ? `Goal: ₦${Number(group.target_amount).toLocaleString("en-NG")}`
+                        : "CollectiPay Pool"}
                 </span>
               </div>
               {group?.enable_voting_rights !== false && (
@@ -111,7 +126,7 @@ export function GroupJoinPreview({
               )}
               <div className="space-y-5 p-5 sm:p-7">
                 {topContent}
-                <GroupRules group={group} />
+                {!hideStandardRules && <GroupRules group={group} />}
                 {children}
               </div>
             </div>
@@ -123,6 +138,7 @@ export function GroupJoinPreview({
                   Retry
                 </Button>
               )}
+              {fallbackAction}
             </div>
           )}
         </div>

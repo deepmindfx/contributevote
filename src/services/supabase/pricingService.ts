@@ -9,6 +9,11 @@ export type PlatformPricing = {
   bank_transfer_large_fee: number;
   bank_transfer_threshold: number;
   group_withdrawal_fees_enabled: boolean;
+  adashe_payout_fees_enabled: boolean;
+  adashe_payout_percent: number;
+  adashe_payout_fee_cap: number;
+  adashe_free_circles_limit: number;
+  adashe_creation_fee: number;
   updated_at: string;
 };
 
@@ -25,7 +30,16 @@ export type TransferAllowance = {
 
 export type PricingReport = {
   pricing: PlatformPricing;
-  revenue: { bank_transfer: number; group_withdrawal: number; group_creation: number; group_creation_count: number; last_30_days: number; total: number };
+  revenue: {
+    bank_transfer: number;
+    group_withdrawal: number;
+    group_creation: number;
+    group_creation_count: number;
+    adashe_payout?: number;
+    adashe_payout_count?: number;
+    last_30_days: number;
+    total: number;
+  };
   recent_group_creation_fees: { transaction_id: string; group_name: string; amount: number; earned_at: string }[];
 };
 
@@ -40,6 +54,37 @@ export function pricedTransferFee(amount: number, policy: TransferAllowance) {
 export function withdrawalFee(amount: number, rate: number) {
   const cents = Math.round(amount * 100);
   return Math.max(0, Math.min(cents - 1, Math.round((cents * Math.round(rate * 100)) / 10_000))) / 100;
+}
+
+export function computeAdashePayoutFee(grossPot: number, feePercent: number, feeCap?: number | null) {
+  const gross = Math.max(0, Number(grossPot) || 0);
+  const pct = Math.max(0, Number(feePercent) || 0);
+  const cap = Math.max(0, Number(feeCap) || 0);
+  if (gross <= 0 || pct <= 0) {
+    return { gross, fee: 0, net: gross, feePercent: 0, feeCap: cap, isCapped: false };
+  }
+  const rawFee = Math.round(gross * pct) / 100;
+  const cappedFee = cap > 0 ? Math.min(rawFee, cap) : rawFee;
+  const finalFee = Math.min(cappedFee, Math.max(gross - 0.01, 0));
+  const net = Math.round((gross - finalFee) * 100) / 100;
+  return {
+    gross,
+    fee: finalFee,
+    net,
+    feePercent: pct,
+    feeCap: cap,
+    isCapped: cap > 0 && rawFee > cap,
+  };
+}
+
+export function formatAdashePayoutFeeLabel(feePercent: number, feeCap?: number | null) {
+  const pct = Math.max(0, Number(feePercent) || 0);
+  const cap = Math.max(0, Number(feeCap) || 0);
+  if (pct <= 0) return "0% payout fee";
+  const pctText = Number.isInteger(pct) ? `${pct}%` : `${pct.toFixed(2).replace(/\.?0+$/, "")}%`;
+  return cap > 0
+    ? `${pctText} payout fee (max ₦${cap.toLocaleString("en-NG")})`
+    : `${pctText} payout fee`;
 }
 
 export async function getTransferAllowance(): Promise<TransferAllowance> {

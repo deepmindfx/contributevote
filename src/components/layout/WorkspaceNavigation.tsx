@@ -1,7 +1,9 @@
 import { Link, useLocation } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Building2, ChevronRight, Plus, ReceiptText } from "lucide-react";
 import { useSupabaseUser } from "@/contexts/SupabaseUserContext";
 import { useSupabaseContribution } from "@/contexts/SupabaseContributionContext";
+import { AdasheService } from "@/services/supabase/adasheService";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { CollectiPayMark } from "@/components/ui/BrandLoader";
@@ -43,7 +45,15 @@ export default function WorkspaceNavigation() {
       : "mobileLabel" in (active || {}) && (active as any)?.mobileLabel
       ? active!.to
       : "/dashboard";
-  const pendingVotes = user
+  const { data: adasheProposalsData } = useQuery({
+    queryKey: ["my-adashe-proposals", user?.id],
+    queryFn: () => AdasheService.getMyAdasheProposals(),
+    enabled: Boolean(user?.id),
+    staleTime: 20_000,
+    retry: false,
+  });
+
+  const pendingStandardVotes = user
     ? withdrawalRequests.filter((request) => {
         if (request.status !== "pending") return false;
         const group: any = contributions.find((c) => c.id === request.contribution_id);
@@ -55,6 +65,8 @@ export default function WorkspaceNavigation() {
         return !votes.some((vote) => vote?.user_id === user.id);
       }).length
     : 0;
+
+  const pendingVotes = pendingStandardVotes + Number(adasheProposalsData?.pendingActionCount || 0);
 
   const votesLabel = pendingVotes ? `Votes, ${pendingVotes} pending` : undefined;
   const votesBadge = pendingVotes > 9 ? "9+" : pendingVotes;

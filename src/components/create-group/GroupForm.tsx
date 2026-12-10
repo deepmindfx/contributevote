@@ -15,6 +15,7 @@ import {
   createGroupWithFee,
   saveUserBvn,
 } from "@/services/supabase/groupEnhancementService";
+import { AdasheService } from "@/services/supabase/adasheService";
 import {
   compressBannerImage,
   formatByteSize,
@@ -48,7 +49,17 @@ type GroupDraft = GroupDetails & GroupSettings;
 type Step = "goal" | "settings";
 type CreationAttempt = {
   owner: string;
+  groupType?: "standard" | "adashe";
   group: Parameters<typeof createGroupWithFee>[1];
+  adashe?: {
+    member_limit: number;
+    contribution_amount: number;
+    frequency: "weekly" | "biweekly" | "monthly";
+    start_date: string;
+    grace_period_hours: number;
+    payout_order_mode: "random_draw" | "join_order" | "voted_custom";
+    voting_threshold: number;
+  };
   authorization: Parameters<typeof createGroupWithFee>[2];
   groupId?: string;
 };
@@ -71,17 +82,31 @@ function readDraft(storageKey?: string): GroupDraft {
   }
 
   return {
+    groupType: saved.groupType === "adashe" ? "adashe" : "standard",
     name: saved.name ?? "",
     description: saved.description ?? "",
     targetAmount: String(saved.targetAmount || ""),
     contributionAmount: String(saved.contributionAmount || ""),
+    memberLimit: Math.min(20, Math.max(2, Number(saved.memberLimit) || 5)),
+    adasheFrequency:
+      saved.adasheFrequency === "weekly" || saved.adasheFrequency === "biweekly" || saved.adasheFrequency === "monthly"
+        ? saved.adasheFrequency
+        : "monthly",
     category: saved.category || "personal",
     frequency: saved.frequency || "weekly",
     startDate: saved.startDate ?? "",
     endDate: saved.endDate ?? "",
-    privacy: saved.privacy === "public" ? "public" : "private",
-    enableVotingRights: saved.enableVotingRights !== false,
+    privacy: saved.groupType === "adashe" ? "private" : saved.privacy === "public" ? "public" : "private",
+    enableVotingRights: saved.groupType === "adashe" ? true : saved.enableVotingRights !== false,
     votingThreshold: Number(saved.votingThreshold) || 60,
+    payoutOrderMode:
+      saved.payoutOrderMode === "join_order" || saved.payoutOrderMode === "voted_custom"
+        ? saved.payoutOrderMode
+        : "random_draw",
+    gracePeriodHours:
+      saved.gracePeriodHours === 24 || saved.gracePeriodHours === 72
+        ? saved.gracePeriodHours
+        : 48,
   };
 }
 
@@ -115,6 +140,19 @@ function AccountGroupForm({ owner }: { owner: string }) {
   });
   const [checkingFee, setCheckingFee] = useState(false);
   const [freeRemaining, setFreeRemaining] = useState<number | null>(null);
+  const [adasheEligibility, setAdasheEligibility] = useState<{
+    freeRemaining: number | null;
+    freeLimit: number;
+    paidFee: number;
+    payoutPercent: number;
+    payoutFeeCap: number;
+  }>({
+    freeRemaining: null,
+    freeLimit: 1,
+    paidFee: 1000,
+    payoutPercent: 1,
+    payoutFeeCap: 2500,
+  });
   const [creating, setCreating] = useState(false);
   const [showFeeConfirmation, setShowFeeConfirmation] = useState(false);
   const [pendingFeeAmount, setPendingFeeAmount] = useState<number>(500);
@@ -183,13 +221,26 @@ function AccountGroupForm({ owner }: { owner: string }) {
   const accountRestricted = Boolean(user?.status && user.status !== "active");
 
   useEffect(() => {
-    if (step !== "settings" || !hasVerifiedBvn || accountRestricted) return;
+    if (!hasVerifiedBvn || accountRestricted) return;
     const revision = ++quoteRevision.current;
-    void refreshCurrentUser().catch(() => undefined);
+    if (step === "settings") {
+      void refreshCurrentUser().catch(() => undefined);
+    }
     void checkGroupCreationEligibility(owner).then((eligibility) => {
-      if (mounted.current && quoteRevision.current === revision && typeof eligibility?.free_remaining === "number") {
+      if (!mounted.current || quoteRevision.current !== revision) return;
+      if (typeof eligibility?.free_remaining === "number") {
         setFreeRemaining(eligibility.free_remaining);
       }
+      setAdasheEligibility({
+        freeRemaining:
+          typeof eligibility?.adashe_free_remaining === "number"
+            ? eligibility.adashe_free_remaining
+            : null,
+        freeLimit: Number(eligibility?.adashe_free_limit ?? 1),
+        paidFee: Number(eligibility?.adashe_paid_fee ?? 1000),
+        payoutPercent: Number(eligibility?.adashe_payout_percent ?? 1),
+        payoutFeeCap: Number(eligibility?.adashe_payout_fee_cap ?? 2500),
+      });
     }).catch(() => {
       if (mounted.current && quoteRevision.current === revision) setFreeRemaining(null);
     });
@@ -213,7 +264,14 @@ function AccountGroupForm({ owner }: { owner: string }) {
   }, [stepKey, step]);
 
   const update = <K extends keyof GroupDraft>(field: K, value: GroupDraft[K]) => {
-    setFormData((previous) => ({ ...previous, [field]: value }));
+    setFormData((previous) => {
+      const next = { ...previous, [field]: value };
+      if (field === "groupType" && value === "adashe") {
+        next.privacy = "private";
+        next.enableVotingRights = true;
+      }
+      return next;
+    });
   };
 
   const moveToStep = (next: Step) => {
@@ -316,23 +374,40 @@ function AccountGroupForm({ owner }: { owner: string }) {
           coverPrepared && uploadedCoverRef.current?.prepared === coverPrepared
             ? uploadedCoverRef.current.reference
             : null;
+        const isAdasheDraft = formData.groupType === "adashe";
+        const adasheContribution = Number(formData.contributionAmount);
+        const adasheMembers = Math.min(20, Math.max(2, Number(formData.memberLimit) || 5));
+        const adasheStartIso =
+          toSafeIso(formData.startDate, "T12:00:00") || new Date(Date.now() + 7 * 86400_000).toISOString();
         attempt = {
           owner,
+          groupType: isAdasheDraft ? "adashe" : "standard",
           authorization: { expectedFee, requestId: crypto.randomUUID() },
           group: {
             name: normalizeGroupName(formData.name),
             description: normalizeGroupDescription(formData.description),
-            target_amount: Number(formData.targetAmount),
+            target_amount: isAdasheDraft ? adasheContribution * adasheMembers : Number(formData.targetAmount),
             category: formData.category,
-            frequency: formData.frequency,
-            privacy: formData.privacy,
-            enable_voting_rights: formData.enableVotingRights,
-            contribution_amount: Number(formData.contributionAmount) || null,
-            start_date: toSafeIso(formData.startDate, "T00:00:00"),
-            end_date: toSafeIso(formData.endDate, "T23:59:59"),
+            frequency: isAdasheDraft ? formData.adasheFrequency : formData.frequency,
+            privacy: isAdasheDraft ? "private" : formData.privacy,
+            enable_voting_rights: isAdasheDraft ? true : formData.enableVotingRights,
+            contribution_amount: isAdasheDraft ? adasheContribution : Number(formData.contributionAmount) || null,
+            start_date: isAdasheDraft ? adasheStartIso : toSafeIso(formData.startDate, "T00:00:00"),
+            end_date: isAdasheDraft ? null : toSafeIso(formData.endDate, "T23:59:59"),
             voting_threshold: formData.votingThreshold,
             cover_image_url: existingCoverRef,
           },
+          adashe: isAdasheDraft
+            ? {
+                member_limit: adasheMembers,
+                contribution_amount: adasheContribution,
+                frequency: formData.adasheFrequency,
+                start_date: adasheStartIso,
+                grace_period_hours: formData.gracePeriodHours,
+                payout_order_mode: formData.payoutOrderMode,
+                voting_threshold: formData.votingThreshold,
+              }
+            : undefined,
         };
         // Persist requestId to localStorage BEFORE async cover upload so a second
         // open tab cannot generate a separate requestId and double-charge creation fees.
@@ -356,8 +431,26 @@ function AccountGroupForm({ owner }: { owner: string }) {
         if (!mounted.current) return;
       }
       let groupId = attempt.groupId;
+      const isAdasheAttempt = attempt.groupType === "adashe" && Boolean(attempt.adashe);
       if (!groupId) {
-        const result = await createGroupWithFee(owner, attempt.group, attempt.authorization, pin ?? null);
+        const result = isAdasheAttempt
+          ? await AdasheService.createAdasheCircle({
+              name: attempt.group.name,
+              description: attempt.group.description,
+              category: attempt.group.category,
+              contribution_amount: attempt.adashe!.contribution_amount,
+              member_limit: attempt.adashe!.member_limit,
+              frequency: attempt.adashe!.frequency,
+              start_date: attempt.adashe!.start_date,
+              grace_period_hours: attempt.adashe!.grace_period_hours,
+              payout_order_mode: attempt.adashe!.payout_order_mode,
+              voting_threshold: attempt.adashe!.voting_threshold,
+              cover_image_url: attempt.group.cover_image_url ?? null,
+              expected_fee: attempt.authorization.expectedFee,
+              request_id: attempt.authorization.requestId,
+              pin: pin ?? null,
+            })
+          : await createGroupWithFee(owner, attempt.group, attempt.authorization, pin ?? null);
         if (!result?.success) {
           clearAttempt(attempt);
           if (!mounted.current) return;
@@ -365,7 +458,14 @@ function AccountGroupForm({ owner }: { owner: string }) {
             setPinDialogOpen(false);
             setPinTargetAttempt(null);
             pinClosed = true;
-            setFreeRemaining(result.free_remaining ?? null);
+            if (isAdasheAttempt) {
+              setAdasheEligibility((prev) => ({
+                ...prev,
+                freeRemaining: typeof result.free_remaining === "number" ? result.free_remaining : 0,
+              }));
+            } else {
+              setFreeRemaining(result.free_remaining ?? null);
+            }
             const required = Number(result.required_amount || 0);
             if (required > 0) {
               setPendingFeeAmount(required);
@@ -391,6 +491,14 @@ function AccountGroupForm({ owner }: { owner: string }) {
         }
         attempt = { ...attempt, groupId };
         rememberAttempt(attempt);
+      }
+
+      // Adashe circles use instant CollectiPay wallet payments — never create a direct group virtual account.
+      if (isAdasheAttempt) {
+        if (!mounted.current) return;
+        toast.success("Adashe circle created! Invite your members to start.");
+        finishGroupCreation(attempt);
+        return;
       }
 
       const account = await createGroupVirtualAccount(groupId);
@@ -440,17 +548,40 @@ function AccountGroupForm({ owner }: { owner: string }) {
       ]);
       if (!mounted.current) return;
       setFreeRemaining(typeof eligibility?.free_remaining === "number" ? eligibility.free_remaining : null);
+      const nextAdasheFreeRemaining =
+        typeof eligibility?.adashe_free_remaining === "number"
+          ? eligibility.adashe_free_remaining
+          : eligibility?.can_create_free_adashe
+            ? 1
+            : 0;
+      const nextAdashePaidFee = Number(eligibility?.adashe_paid_fee ?? 1000);
+      setAdasheEligibility({
+        freeRemaining: nextAdasheFreeRemaining,
+        freeLimit: Number(eligibility?.adashe_free_limit ?? 1),
+        paidFee: nextAdashePaidFee,
+        payoutPercent: Number(eligibility?.adashe_payout_percent ?? 1),
+        payoutFeeCap: Number(eligibility?.adashe_payout_fee_cap ?? 2500),
+      });
       if (eligibility?.can_create_group === false) {
         toast.error(eligibility.message || "You are not currently eligible to create a group.");
         return;
       }
-      const isPublic = formData.privacy === "public";
+      const isAdasheDraft = formData.groupType === "adashe";
+      const isPublic = !isAdasheDraft && formData.privacy === "public";
       const publicFee = Number(eligibility?.public_creation_fee ?? 1000);
       const privatePaidFee = Number(eligibility?.private_paid_fee ?? 500);
       const canCreateFreePrivate = Boolean(
         eligibility?.can_create_free_private ?? eligibility?.can_create_free
       );
-      const requiredFee = isPublic ? publicFee : canCreateFreePrivate ? 0 : privatePaidFee;
+      const requiredFee = isAdasheDraft
+        ? nextAdasheFreeRemaining > 0
+          ? 0
+          : nextAdashePaidFee
+        : isPublic
+          ? publicFee
+          : canCreateFreePrivate
+            ? 0
+            : privatePaidFee;
 
       if (requiredFee === 0) {
         await createGroup(0);
@@ -605,7 +736,9 @@ function AccountGroupForm({ owner }: { owner: string }) {
   const activePinAmount = pinTargetAttempt
     ? pinTargetAttempt.authorization.expectedFee
     : pendingFeeAmount;
+  const activePinIsAdashe = (pinTargetAttempt?.groupType ?? formData.groupType) === "adashe";
   const activePinPrivacy = pinTargetAttempt?.group.privacy ?? formData.privacy;
+  const isAdasheMode = formData.groupType === "adashe";
 
   return (
     <>
@@ -623,7 +756,9 @@ function AccountGroupForm({ owner }: { owner: string }) {
           <p className="break-words text-sm text-muted-foreground">
             {pendingAttempt.group.name} ·{" "}
             {pendingAttempt.authorization.expectedFee === 0
-              ? "Free (Private)"
+              ? pendingAttempt.groupType === "adashe"
+                ? "Free (Adashe)"
+                : "Free (Private)"
               : `₦${Number(pendingAttempt.authorization.expectedFee).toLocaleString("en-NG")} confirmed`}
           </p>
           <p className="text-sm text-muted-foreground">
@@ -673,6 +808,8 @@ function AccountGroupForm({ owner }: { owner: string }) {
               handleChange={update}
               coverPreviewUrl={coverPreviewUrl}
               isCompressingCover={isCompressingCover}
+              adashePayoutPercent={adasheEligibility.payoutPercent}
+              adashePayoutFeeCap={adasheEligibility.payoutFeeCap}
               onCoverSelect={handleCoverSelect}
               onContinue={() => moveToStep("settings")}
             />
@@ -681,10 +818,13 @@ function AccountGroupForm({ owner }: { owner: string }) {
               formData={formData}
               coverPreviewUrl={coverPreviewUrl}
               freeRemaining={freeRemaining}
+              adasheEligibility={adasheEligibility}
               walletBalance={Number(user?.wallet_balance ?? 0)}
               onPrivacyChange={(privacy) => update("privacy", privacy)}
               onVotingChange={(enabled) => update("enableVotingRights", enabled)}
               onThresholdChange={(threshold) => update("votingThreshold", threshold)}
+              onPayoutOrderChange={(mode) => update("payoutOrderMode", mode)}
+              onGracePeriodChange={(hours) => update("gracePeriodHours", hours)}
               onBack={() => moveToStep("goal")}
               onSubmit={submit}
               pending={checkingFee || creating}
@@ -698,14 +838,18 @@ function AccountGroupForm({ owner }: { owner: string }) {
           <AlertDialogHeader>
             <AlertDialogTitle>
               Confirm the ₦{pendingFeeAmount.toLocaleString("en-NG")}{" "}
-              {formData.privacy === "public" ? "public" : "private"} group fee
+              {isAdasheMode
+                ? "Adashe circle fee"
+                : `${formData.privacy === "public" ? "public" : "private"} group fee`}
             </AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="space-y-2.5 text-sm text-muted-foreground">
                 <p>
-                  {formData.privacy === "public"
-                    ? `Public pools appear on Discover so anyone can find and contribute to them. Creating this public pool will deduct ₦${pendingFeeAmount.toLocaleString("en-NG")} from your wallet balance (this does not use your free private group quota).`
-                    : `You’ve used all three free private groups. Creating this private pool will deduct ₦${pendingFeeAmount.toLocaleString("en-NG")} from your wallet balance.`}
+                  {isAdasheMode
+                    ? `You’ve used your ${adasheEligibility.freeLimit === 1 ? "free Adashe circle" : `${adasheEligibility.freeLimit} free Adashe circles`}. Creating another Adashe circle will deduct ₦${pendingFeeAmount.toLocaleString("en-NG")} from your wallet balance (this does not use your 3 free standard private groups).`
+                    : formData.privacy === "public"
+                      ? `Public pools appear on Discover so anyone can find and contribute to them. Creating this public pool will deduct ₦${pendingFeeAmount.toLocaleString("en-NG")} from your wallet balance (this does not use your free private group quota).`
+                      : `You’ve used all three free private groups. Creating this private pool will deduct ₦${pendingFeeAmount.toLocaleString("en-NG")} from your wallet balance.`}
                 </p>
                 <div className="flex items-center justify-between rounded-xl border bg-muted/40 px-3 py-2 text-xs">
                   <span>Your wallet balance</span>
@@ -715,7 +859,9 @@ function AccountGroupForm({ owner }: { owner: string }) {
                 </div>
                 {Number(user?.wallet_balance ?? 0) < pendingFeeAmount && (
                   <p className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-300">
-                    Your wallet needs at least ₦{pendingFeeAmount.toLocaleString("en-NG")} to create this {formData.privacy} pool. Fund your wallet first, or cancel and switch to a free private pool if you have free slots left.
+                    {isAdasheMode
+                      ? `Your wallet needs at least ₦${pendingFeeAmount.toLocaleString("en-NG")} to create this Adashe circle. Fund your wallet first to continue.`
+                      : `Your wallet needs at least ₦${pendingFeeAmount.toLocaleString("en-NG")} to create this ${formData.privacy} pool. Fund your wallet first, or cancel and switch to a free private pool if you have free slots left.`}
                   </p>
                 )}
               </div>
@@ -742,10 +888,14 @@ function AccountGroupForm({ owner }: { owner: string }) {
           setPinDialogOpen(open);
           if (!open) setPinTargetAttempt(null);
         }}
-        title={`Authorize ${activePinPrivacy === "public" ? "Public" : "Private"} Group Fee`}
-        description={`Enter your 4-digit Transaction PIN to pay the ₦${activePinAmount.toLocaleString("en-NG")} group creation fee from your wallet.`}
+        title={
+          activePinIsAdashe
+            ? "Authorize Adashe Circle Fee"
+            : `Authorize ${activePinPrivacy === "public" ? "Public" : "Private"} Group Fee`
+        }
+        description={`Enter your 4-digit Transaction PIN to pay the ₦${activePinAmount.toLocaleString("en-NG")} ${activePinIsAdashe ? "Adashe circle" : "group"} creation fee from your wallet.`}
         amount={activePinAmount}
-        confirmLabel="Pay & Create Group"
+        confirmLabel={activePinIsAdashe ? "Pay & Create Circle" : "Pay & Create Group"}
         pending={creating}
         verifyInAction={true}
         onVerified={handlePinVerified}

@@ -1,6 +1,6 @@
 import { GroupCoverImage } from "@/components/contribution/GroupCover";
 import { useState, useEffect, useRef } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, Link, useNavigate, Navigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -188,6 +188,10 @@ const ContributePage = () => {
         </div>
       </div>
     );
+  }
+
+  if ((contribution as any).group_type === "adashe") {
+    return <Navigate to={`/groups/${contribution.id}`} replace />;
   }
 
   const currentAmount = Number(contribution.current_amount || 0);

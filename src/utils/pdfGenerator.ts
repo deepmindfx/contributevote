@@ -43,6 +43,35 @@ export interface GroupMembersReportData {
   members: GroupMemberPdfRow[];
 }
 
+export interface AdasheSchedulePdfRow {
+  cycleNumber: number;
+  recipientName: string;
+  dueDate: string;
+  expectedAmount: number;
+  collectedAmount: number;
+  paidCount: number;
+  memberLimit: number;
+  status: string;
+  paidOutAt?: string | null;
+}
+
+export interface AdasheScheduleReportData {
+  groupId?: string;
+  circleName: string;
+  category?: string | null;
+  frequency: string;
+  payoutOrderMode: string;
+  circleStatus: string;
+  memberLimit: number;
+  contributionAmount: number;
+  potAmount: number;
+  gracePeriodHours: number;
+  drawSeed?: string | null;
+  feePercent?: number;
+  feeCap?: number;
+  cycles: AdasheSchedulePdfRow[];
+}
+
 const EVERGREEN = '#0b352a';
 const EVERGREEN_DEEP = '#07241c';
 const RING_OUTER = '#134a3c';
@@ -767,5 +796,177 @@ export class PDFGenerator {
 
     const fileName = `CollectiPay_Members_${safeFileSlug(safeGroup)}.pdf`;
     doc.save(fileName);
+  }
+
+  /**
+   * Generate a flagship Evergreen PDF Rotation Schedule & Settlement Report
+   * for an Adashe (Rotational Savings) circle.
+   */
+  static generateAdasheScheduleReport(data: AdasheScheduleReportData): void {
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const margin = 14;
+    const contentW = pageWidth - margin * 2;
+
+    const nowIso = new Date().toISOString();
+    const safeName = pdfSafe(data.circleName, 'Adashe Circle');
+    const reportCode = `CP-ADA-${(data.groupId || Date.now().toString()).slice(0, 8).toUpperCase()}`;
+    const feePct = Math.max(0, Number(data.feePercent || 0));
+    const feeCap = Math.max(0, Number(data.feeCap || 0));
+    const feeTag =
+      feePct > 0
+        ? feeCap > 0
+          ? `${Number.isInteger(feePct) ? feePct : feePct.toFixed(2)}% payout fee (max NGN ${feeCap.toLocaleString('en-NG')})`
+          : `${Number.isInteger(feePct) ? feePct : feePct.toFixed(2)}% payout fee`
+        : '0% payout fee';
+
+    // ── EVERGREEN HERO BANNER ─────────────────────────────────────────────
+    const heroH = 38;
+    doc.setFillColor(EVERGREEN);
+    doc.rect(0, 0, pageWidth, heroH, 'F');
+    drawHeroRingBackdrop(doc, 0, 0, pageWidth, heroH);
+    doc.setFillColor(LIME_PILL);
+    doc.rect(0, heroH - 1.2, pageWidth, 1.2, 'F');
+
+    drawBrandMark(doc, margin, 13.5, false);
+    drawText(doc, 'Adashe Rotation Schedule & Ledger', margin, 23.2, 13, '#ffffff', true);
+    drawText(
+      doc,
+      `Private rotational savings (Ajo / Esusu)  |  ${feeTag}  |  Immutable turn record`,
+      margin,
+      30.2,
+      8.5,
+      '#c8e9d8'
+    );
+    drawVerifiedPill(doc, pageWidth - margin, 9, formatMethod(data.circleStatus));
+
+    // ── CIRCLE META CARD ──────────────────────────────────────────────────
+    const metaY = heroH + 7;
+    const hasSeed = Boolean(data.drawSeed);
+    const metaH = hasSeed ? 29 : 24;
+    doc.setFillColor(SOFT_BG);
+    doc.setDrawColor(BORDER);
+    doc.setLineWidth(0.3);
+    doc.roundedRect(margin, metaY, contentW, metaH, 3, 3, 'FD');
+
+    drawText(doc, 'ADASHE CIRCLE', margin + 5, metaY + 6.5, 7.5, MUTED, true);
+    const titleLines = doc.splitTextToSize(safeName, contentW * 0.56) as string[];
+    drawText(doc, titleLines[0] || safeName, margin + 5, metaY + 12.8, 11.5, INK, true);
+
+    const metaBits = [
+      data.category ? formatMethod(data.category) : null,
+      'Private Circle',
+      formatMethod(data.frequency),
+      formatMethod(data.payoutOrderMode),
+    ].filter(Boolean);
+    drawText(doc, metaBits.join('  |  '), margin + 5, metaY + 18.8, 8.2, MUTED);
+
+    if (hasSeed) {
+      drawText(
+        doc,
+        `Fair Random Draw Seed: ${pdfSafe(data.drawSeed)}  |  Grace Period: ${data.gracePeriodHours}h`,
+        margin + 5,
+        metaY + 24.5,
+        7.8,
+        FOREST,
+        true
+      );
+    }
+
+    drawText(doc, 'GENERATED', pageWidth - margin - 5, metaY + 6.5, 7.5, MUTED, true, 'right');
+    drawText(doc, formatDateTime(nowIso) + ' WAT', pageWidth - margin - 5, metaY + 12.8, 9.2, INK, true, 'right');
+    drawText(doc, `Schedule ID: ${reportCode}`, pageWidth - margin - 5, metaY + 18.8, 8, MUTED, false, 'right');
+
+    // ── 3 KPI SUMMARY TILES ───────────────────────────────────────────────
+    const summaryY = metaY + metaH + 5;
+    const gap = 3;
+    const tileW = (contentW - gap * 2) / 3;
+    const metrics: [string, string, boolean][] = [
+      ['POT PER ROUND', fmtNgn(data.potAmount), true],
+      ['EACH PERSON PAYS', fmtNgn(data.contributionAmount), false],
+      ['CIRCLE SIZE', `${data.memberLimit} members (${data.memberLimit} rounds)`, false],
+    ];
+
+    metrics.forEach(([label, formatted, highlight], idx) => {
+      const x = margin + idx * (tileW + gap);
+      doc.setFillColor(highlight ? PALE_GREEN : '#ffffff');
+      doc.setDrawColor(highlight ? '#b6dbc7' : BORDER);
+      doc.roundedRect(x, summaryY, tileW, 20, 2.8, 2.8, 'FD');
+      drawText(doc, label, x + 4.5, summaryY + 6.8, 7.5, FOREST, true);
+      doc.setFont('helvetica', 'bold').setFontSize(12);
+      const fittedSize = Math.min(12, ((tileW - 9) * 12) / Math.max(1, doc.getTextWidth(formatted)));
+      drawText(doc, formatted, x + 4.5, summaryY + 15, fittedSize, INK, true);
+    });
+
+    // ── ROTATION SCHEDULE TABLE ───────────────────────────────────────────
+    const tableTitleY = summaryY + 29;
+    drawText(doc, 'Turn-by-Turn Payout Schedule', margin, tableTitleY, 12, INK, true);
+    drawText(
+      doc,
+      `${data.cycles.length} scheduled rounds  |  ${feeTag}`,
+      pageWidth - margin,
+      tableTitleY,
+      8.2,
+      MUTED,
+      false,
+      'right'
+    );
+
+    const rows = data.cycles.map((cycle) => [
+      `#${cycle.cycleNumber}`,
+      pdfSafe(cycle.recipientName, 'Circle Member'),
+      formatDate(cycle.dueDate),
+      `${cycle.paidCount} / ${cycle.memberLimit}`,
+      fmtAmountPlain(cycle.collectedAmount),
+      fmtAmountPlain(cycle.expectedAmount),
+      cycle.status === 'paid_out' && cycle.paidOutAt
+        ? `Paid Out\n${formatDate(cycle.paidOutAt)}`
+        : formatMethod(cycle.status),
+    ]);
+
+    autoTable(doc, {
+      startY: tableTitleY + 4,
+      margin: { left: margin, right: margin, top: 23, bottom: 22 },
+      theme: 'plain',
+      showHead: 'everyPage',
+      rowPageBreak: 'avoid',
+      head: [['Round', 'Recipient', 'Due Date', 'Paid', 'Collected (NGN)', 'Pot (NGN)', 'Status']],
+      body: rows.length
+        ? rows
+        : [[{ content: 'Schedule will appear once all members join and turns are set.', colSpan: 7 }]],
+      styles: {
+        font: 'helvetica',
+        fontSize: 8.5,
+        cellPadding: { top: 3, right: 2.5, bottom: 3, left: 2.5 },
+        valign: 'middle',
+        overflow: 'linebreak',
+        textColor: INK,
+        lineColor: BORDER,
+      },
+      headStyles: {
+        fillColor: EVERGREEN,
+        textColor: '#ffffff',
+        fontStyle: 'bold',
+        fontSize: 8,
+      },
+      alternateRowStyles: { fillColor: ZEBRA_BG },
+      columnStyles: {
+        0: { cellWidth: 15, halign: 'center', fontStyle: 'bold', textColor: EVERGREEN },
+        1: { cellWidth: 'auto', fontStyle: 'bold' },
+        2: { cellWidth: 24 },
+        3: { cellWidth: 16, halign: 'center' },
+        4: { cellWidth: 28, halign: 'right' },
+        5: { cellWidth: 28, halign: 'right', fontStyle: 'bold', textColor: FOREST },
+        6: { cellWidth: 26, halign: 'center' },
+      },
+      willDrawPage: ({ pageNumber }) => {
+        if (pageNumber === 1) return;
+        drawContinuationHeader(doc, margin, pageWidth, `Adashe Schedule  |  ${safeName}`);
+      },
+    });
+
+    drawVerifiedFooter(doc, margin, pageWidth, pageHeight);
+    doc.save(`CollectiPay_Adashe_Schedule_${safeFileSlug(safeName)}.pdf`);
   }
 }

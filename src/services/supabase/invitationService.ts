@@ -1,14 +1,36 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 
+import type {
+  AdasheCircleStatus,
+  AdasheFrequency,
+  AdashePayoutOrderMode,
+} from "@/services/supabase/adasheService";
+
 export type Invitation = Database["public"]["Tables"]["group_invitations"]["Row"];
 type Group = Database["public"]["Tables"]["contribution_groups"]["Row"];
 
 export type InvitationPreview = {
   group_id: string;
   status: "pending" | "accepted";
-  group: Pick<Group, "name" | "description" | "target_amount" | "frequency" | "privacy" | "contribution_amount" | "end_date" | "enable_voting_rights">;
+  group: Pick<Group, "name" | "description" | "target_amount" | "frequency" | "privacy" | "contribution_amount" | "end_date" | "enable_voting_rights"> & {
+    group_type?: "standard" | "adashe";
+    category?: string | null;
+    cover_image_url?: string | null;
+  };
   inviter: { name: string };
+  adashe?: {
+    member_limit: number;
+    contribution_amount: number;
+    pot_amount: number;
+    frequency: AdasheFrequency;
+    start_date: string;
+    grace_period_hours: number;
+    payout_order_mode: AdashePayoutOrderMode;
+    circle_status: AdasheCircleStatus;
+    active_member_count: number;
+    spots_remaining: number;
+  } | null;
 };
 
 type InvitationResult = {

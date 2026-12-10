@@ -73,6 +73,7 @@ export const DiscoverService = {
         .from('contribution_groups')
         .select('*', { count: 'exact' })
         .eq('privacy', 'public')
+        .eq('group_type', 'standard')
         .not('archived', 'is', true)
         .not('privacy', 'is', null);
 
@@ -197,6 +198,7 @@ export const DiscoverService = {
         .from('contribution_groups')
         .select('current_amount, target_amount, status')
         .eq('privacy', 'public')
+        .eq('group_type', 'standard')
         .not('archived', 'is', true);
 
       if (error) throw error;
@@ -237,6 +239,7 @@ export const DiscoverService = {
         .from('contribution_groups')
         .select('*')
         .eq('privacy', 'public')
+        .eq('group_type', 'standard')
         .not('archived', 'is', true)
         .gte('updated_at', sevenDaysAgo.toISOString())
         .order('updated_at', { ascending: false })
@@ -259,6 +262,7 @@ export const DiscoverService = {
         .from('contribution_groups')
         .select('*')
         .eq('privacy', 'public')
+        .eq('group_type', 'standard')
         .not('archived', 'is', true)
         .eq('status', 'active')
         .order('current_amount', { ascending: false })
@@ -281,6 +285,7 @@ export const DiscoverService = {
         .from('contribution_groups')
         .select('category')
         .eq('privacy', 'public')
+        .eq('group_type', 'standard')
         .not('archived', 'is', true);
 
       if (error) throw error;

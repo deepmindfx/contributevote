@@ -1,41 +1,76 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { CheckCircle2, Clock } from "lucide-react";
+import { toast } from "sonner";
 import { GroupJoinPreview } from "@/components/contribution/GroupJoinPreview";
 import { PublicGroupStats } from "@/components/contribution/PublicGroupStats";
 import { ShareGroupButton } from "@/components/contribution/ShareGroupButton";
+import { AdasheInvitePreviewCard } from "@/components/adashe/AdasheInvitePreviewCard";
 import { GroupJoinService } from "@/services/supabase/groupJoinService";
+import {
+  AdasheService,
+  type AdasheJoinPreview,
+} from "@/services/supabase/adasheService";
 import { useGroupCoverState } from "@/hooks/useGroupCoverUrl";
 import { useSupabaseUser } from "@/contexts/SupabaseUserContext";
 import { useSupabaseContribution } from "@/contexts/SupabaseContributionContext";
 type Group = Awaited<ReturnType<typeof GroupJoinService.getPublicGroupInfo>>;
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export default function JoinGroup() {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, isAuthenticated, loading: authLoading } = useSupabaseUser();
+  const { user, isAuthenticated, loading: authLoading, refreshCurrentUser } = useSupabaseUser();
   const { refreshContributionData } = useSupabaseContribution();
-  const [loaded, setLoaded] = useState<{ key: string; group: Group; failed?: boolean }>();
+  const [loaded, setLoaded] = useState<{
+    key: string;
+    group: Group;
+    adashePreview?: AdasheJoinPreview | null;
+    failed?: boolean;
+  }>();
   const [retry, setRetry] = useState(0);
-  const key = JSON.stringify([id, retry]);
+  const key = JSON.stringify([id, retry, isAuthenticated, user?.id]);
   const current = loaded?.key === key ? loaded : undefined;
   const group: any = current?.group;
+  const adashePreview = current?.adashePreview ?? null;
   const { url: shareCoverUrl, loading: shareCoverLoading } = useGroupCoverState(
     group?.privacy === "public" ? group.cover_image_url : null
   );
   const [joining, setJoining] = useState(false);
+  const [requestSent, setRequestSent] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!id) return;
+    if (!id || authLoading) return;
     let active = true;
     setError("");
-    void GroupJoinService.getPublicGroupInfo(id).then(
-      (group) => { if (active) setLoaded({ key, group }); },
-      () => { if (active) setLoaded({ key, group: null, failed: true }); },
-    );
+    void (async () => {
+      try {
+        const publicGroup = await GroupJoinService.getPublicGroupInfo(id);
+        if (!active) return;
+        if (publicGroup) {
+          setLoaded({ key, group: publicGroup, adashePreview: null });
+          return;
+        }
+        // If not a public pool and user is signed in, check private Adashe circle preview
+        if (isAuthenticated && UUID_REGEX.test(id)) {
+          const preview = await AdasheService.getAdasheJoinPreview(id);
+          if (!active) return;
+          if (preview) {
+            setLoaded({ key, group: null, adashePreview: preview });
+            return;
+          }
+        }
+        setLoaded({ key, group: null, adashePreview: null });
+      } catch {
+        if (active) setLoaded({ key, group: null, adashePreview: null, failed: true });
+      }
+    })();
     return () => { active = false; };
-  }, [id, key]);
+  }, [id, key, isAuthenticated, authLoading]);
 
   const join = async () => {
     if (!group || !user || joining) return;
@@ -53,6 +88,133 @@ export default function JoinGroup() {
       setJoining(false);
     }
   };
+
+  const requestJoinAdashe = async () => {
+    if (!adashePreview || !user || joining) return;
+    setJoining(true);
+    setError("");
+    try {
+      const res = await AdasheService.requestJoinAdasheCircle(adashePreview.group_id);
+      if (!res.success) {
+        setError(res.error || "Couldn’t send your join request.");
+        return;
+      }
+      if (res.status === "active") {
+        await refreshContributionData(true);
+        navigate(`/groups/${adashePreview.group_id}`, { replace: true });
+        return;
+      }
+      setRequestSent(true);
+      toast.success("Join request sent! The organizer will review and approve you.");
+      setRetry((v) => v + 1);
+    } catch (err: any) {
+      setError(err?.message || "Couldn’t send your join request.");
+    } finally {
+      setJoining(false);
+    }
+  };
+
+  // Private Adashe Circle Request-to-Join View
+  if (adashePreview) {
+    const hasVerifiedBvn =
+      Boolean(adashePreview.user_bvn_verified) ||
+      /^\d{11}$/.test(String(user?.bvn || "").trim());
+    const needsBvn = isAuthenticated && !hasVerifiedBvn;
+    const isAlreadyMember = adashePreview.my_status === "active" || adashePreview.is_creator;
+    const isPending = requestSent || adashePreview.my_status === "pending_approval";
+    const isFormingOpen =
+      adashePreview.circle_status === "forming" && adashePreview.spots_remaining > 0;
+
+    return (
+      <GroupJoinPreview
+        group={{
+          name: adashePreview.name,
+          description: adashePreview.description,
+          category: adashePreview.category,
+          target_amount: adashePreview.pot_amount,
+          privacy: "private",
+          group_type: "adashe",
+          cover_image_url: adashePreview.cover_image_url,
+          enable_voting_rights: true,
+        }}
+        loading={false}
+        error=""
+        inviter={adashePreview.creator_name || undefined}
+        hideStandardRules={true}
+        topContent={
+          <AdasheInvitePreviewCard
+            preview={adashePreview}
+            needsBvn={needsBvn}
+            onBvnVerified={async () => {
+              await refreshCurrentUser();
+              setRetry((v) => v + 1);
+            }}
+          />
+        }
+      >
+        {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
+        <div className="space-y-2.5 pt-1">
+          {isAlreadyMember ? (
+            <Link
+              to={`/groups/${adashePreview.group_id}`}
+              className="cb-btn cb-btn--primary w-full inline-flex items-center justify-center gap-2"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              Open Adashe Circle
+            </Link>
+          ) : isPending ? (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm font-semibold text-amber-900">
+                <Clock className="h-5 w-5 shrink-0 text-amber-700" />
+                Request sent! Waiting for {adashePreview.creator_name || "the organizer"} to approve you.
+              </div>
+              <Link to={`/groups/${adashePreview.group_id}`} className="cb-btn cb-btn--secondary w-full">
+                View Circle Status
+              </Link>
+            </div>
+          ) : !isFormingOpen ? (
+            <div className="rounded-2xl border bg-[#f5f7f6] p-4 text-center text-sm font-medium text-[#52606d]">
+              {adashePreview.spots_remaining <= 0
+                ? "This Adashe circle is already full."
+                : "This Adashe circle has already started and is no longer accepting new members."}
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={requestJoinAdashe}
+              disabled={joining || needsBvn}
+              className="cb-btn cb-btn--primary w-full disabled:opacity-50"
+            >
+              {joining
+                ? "Sending Request…"
+                : needsBvn
+                  ? "Verify BVN above to request to join"
+                  : "Request to Join Circle"}
+            </button>
+          )}
+        </div>
+      </GroupJoinPreview>
+    );
+  }
+
+  // Signed-out visitor hitting a private Adashe UUID link -> prompt clean Sign In
+  if (!current?.failed && current && !group && !isAuthenticated && id && UUID_REGEX.test(id)) {
+    return (
+      <GroupJoinPreview
+        group={null}
+        loading={false}
+        error="This may be a private Adashe savings circle. Sign in to view the circle details and request to join."
+        fallbackAction={
+          <Link
+            to={`/auth?redirect=${encodeURIComponent(location.pathname + location.search)}`}
+            className="cb-btn cb-btn--primary w-full"
+          >
+            Sign in to View Circle
+          </Link>
+        }
+      />
+    );
+  }
 
   const accountNumber = [group?.account_number, group?.account_details?.accountNumber, group?.account_details?.account_number]
     .find((value): value is string => typeof value === "string" && /^\d{10}$/.test(value));

@@ -11,10 +11,15 @@ import {
   Clock,
   Grid2x2,
   ImagePlus,
+  Minus,
+  Plus,
+  Repeat,
   Search,
   Sparkles,
   Sun,
+  Target,
   Trash2,
+  Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CardContent, CardFooter, CardHeader, CardDescription } from "@/components/ui/card";
@@ -53,11 +58,23 @@ import { cn } from "@/lib/utils";
 import { applyFormattedAmountChange, formatAmountInputDisplay } from "@/utils/amountInput";
 import { AiGroupCopyDialog } from "./AiGroupCopyDialog";
 import type { AiCopyTarget } from "@/services/supabase/aiGroupCopyService";
+import {
+  formatAdasheDuration,
+  formatAdasheFrequency,
+  formatAdasheFrequencyAdverb,
+  type AdasheFrequency,
+} from "@/services/supabase/adasheService";
+import { computeAdashePayoutFee } from "@/services/supabase/pricingService";
+
+export type GroupType = "standard" | "adashe";
 
 export type GroupDetails = {
+  groupType: GroupType;
   name: string;
   targetAmount: string;
   contributionAmount: string;
+  memberLimit: number;
+  adasheFrequency: AdasheFrequency;
   description: string;
   category: string;
   frequency: string;
@@ -71,6 +88,25 @@ const GOAL_PRESETS = [
   { label: "₦250k", value: "250000" },
   { label: "₦500k", value: "500000" },
   { label: "₦1M", value: "1000000" },
+];
+
+const ADASHE_AMOUNT_PRESETS = [
+  { label: "₦5,000", value: "5000" },
+  { label: "₦10,000", value: "10000" },
+  { label: "₦20,000", value: "20000" },
+  { label: "₦50,000", value: "50000" },
+];
+
+const ADASHE_MEMBER_PRESETS = [3, 5, 10, 12];
+
+const ADASHE_FREQUENCY_OPTIONS: Array<{
+  value: AdasheFrequency;
+  label: string;
+  detail: string;
+}> = [
+  { value: "weekly", label: "Weekly", detail: "Once a week" },
+  { value: "biweekly", label: "Every 2 Weeks", detail: "Twice a month" },
+  { value: "monthly", label: "Monthly", detail: "Once a month" },
 ];
 
 const FREQUENCY_OPTIONS = [
@@ -117,9 +153,58 @@ function addDaysToIso(baseDate: string, days: number) {
   return base.toISOString().slice(0, 10);
 }
 
+function todayIsoDate() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 export function getDetailsError(data: GroupDetails) {
   const nameError = getGroupNameError(data.name);
   if (nameError) return { field: "group-name", message: nameError };
+
+  if (data.groupType === "adashe") {
+    const amount = Number(data.contributionAmount);
+    const members = Number(data.memberLimit);
+    if (!Number.isFinite(amount) || amount < 1000 || amount > 500000) {
+      return {
+        field: "adashe-amount",
+        message: "Choose an amount per person between ₦1,000 and ₦500,000.",
+      };
+    }
+    if (!Number.isInteger(members) || members < 2 || members > 20) {
+      return {
+        field: "adashe-members",
+        message: "Choose between 2 and 20 people for your Adashe circle.",
+      };
+    }
+    if (amount * members > 5_000_000) {
+      return {
+        field: "adashe-amount",
+        message: "Each round’s total pot cannot exceed ₦5,000,000. Lower the amount or number of people.",
+      };
+    }
+    if (!data.startDate) {
+      return {
+        field: "adashe-start-date",
+        message: "Pick the first round due date.",
+      };
+    }
+    if (data.startDate < todayIsoDate()) {
+      return {
+        field: "adashe-start-date",
+        message: "The first round due date must be today or in the future.",
+      };
+    }
+    const descriptionError = getGroupDescriptionError(data.description);
+    if (descriptionError) {
+      return { field: "group-description", message: descriptionError };
+    }
+    return null;
+  }
+
   if (!Number.isFinite(Number(data.targetAmount)) || Number(data.targetAmount) <= 0) {
     return { field: "group-goal", message: "Enter a goal greater than ₦0." };
   }
@@ -141,9 +226,11 @@ export function getDetailsError(data: GroupDetails) {
 
 interface DetailsStepProps {
   formData: GroupDetails;
-  handleChange: (field: keyof GroupDetails, value: string) => void;
+  handleChange: <K extends keyof GroupDetails>(field: K, value: GroupDetails[K]) => void;
   coverPreviewUrl?: string | null;
   isCompressingCover?: boolean;
+  adashePayoutPercent?: number;
+  adashePayoutFeeCap?: number;
   onCoverSelect?: (file: File | null) => void;
   onContinue: () => void;
 }
@@ -153,6 +240,8 @@ export default function DetailsStep({
   handleChange,
   coverPreviewUrl,
   isCompressingCover = false,
+  adashePayoutPercent = 1,
+  adashePayoutFeeCap = 2500,
   onCoverSelect,
   onContinue,
 }: DetailsStepProps) {
@@ -185,6 +274,20 @@ export default function DetailsStep({
       (c) => c.label.toLowerCase().includes(q) || c.value.toLowerCase().includes(q)
     );
   }, [categoryQuery]);
+
+  const isAdashe = formData.groupType === "adashe";
+  const adasheAmountNum = Number(formData.contributionAmount || 0);
+  const adasheMembers = Math.min(20, Math.max(2, Number(formData.memberLimit) || 5));
+  const adashePot =
+    Number.isFinite(adasheAmountNum) && adasheAmountNum > 0
+      ? adasheAmountNum * adasheMembers
+      : 0;
+  const adashePayoutPreview = computeAdashePayoutFee(
+    adashePot,
+    adashePayoutPercent,
+    adashePayoutFeeCap
+  );
+  const minToday = todayIsoDate();
 
   const numericGoal = Number(formData.targetAmount);
   const formattedGoal =
@@ -221,13 +324,96 @@ export default function DetailsStep({
     <>
       <form onSubmit={handleSubmit} onChange={() => setError(null)} noValidate>
         <CardHeader className="group-form-heading pb-3 pt-5">
-          <h2 className="text-xl font-bold tracking-tight">Design your group pool</h2>
+          <h2 className="text-xl font-bold tracking-tight">
+            {isAdashe ? "Set up your Adashe circle" : "Design your group pool"}
+          </h2>
           <CardDescription>
-            Choose a clear name, savings target, category, and contribution rhythm.
+            {isAdashe
+              ? "Everyone pays the same amount each round, and one person collects the whole pot."
+              : "Choose a clear name, savings target, category, and contribution rhythm."}
           </CardDescription>
         </CardHeader>
 
         <CardContent className="group-form-fields space-y-6 pb-6">
+          {/* Group Type Switcher */}
+          <div className="space-y-2.5">
+            <Label className="text-sm font-semibold">What are you creating?</Label>
+            <div
+              className="grid gap-3 sm:grid-cols-2"
+              role="radiogroup"
+              aria-label="Choose group type"
+            >
+              {[
+                {
+                  value: "standard" as const,
+                  title: "Shared Goal Pool",
+                  badge: "Crowdfund · Group Goal",
+                  desc: "Save together for a goal, project, or event.",
+                  icon: Target,
+                },
+                {
+                  value: "adashe" as const,
+                  title: "Adashe Circle",
+                  badge: "Ajo · Esusu · Rotating Turns",
+                  desc: "Everyone pays, one person collects the full pot each round.",
+                  icon: Repeat,
+                },
+              ].map((option) => {
+                const Icon = option.icon;
+                const selected = formData.groupType === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    data-selected={selected}
+                    onClick={() => {
+                      setError(null);
+                      handleChange("groupType", option.value);
+                      if (option.value === "adashe") {
+                        if (!formData.contributionAmount) handleChange("contributionAmount", "10000");
+                        if (!formData.startDate || formData.startDate < minToday) {
+                          handleChange("startDate", addDaysToIso("", 7));
+                        }
+                      }
+                    }}
+                    className="cp-tile-option flex items-start gap-3 p-3.5 text-left"
+                  >
+                    <span
+                      className={cn(
+                        "grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-colors",
+                        selected
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-accent text-primary"
+                      )}
+                    >
+                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center justify-between gap-2">
+                        <strong className="text-sm font-bold text-foreground">
+                          {option.title}
+                        </strong>
+                        {selected && (
+                          <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
+                            <Check className="h-3 w-3" aria-hidden="true" />
+                          </span>
+                        )}
+                      </span>
+                      <span className="mt-1 inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">
+                        {option.badge}
+                      </span>
+                      <span className="mt-1.5 block text-xs leading-relaxed text-muted-foreground">
+                        {option.desc}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Group Cover Photo Uploader */}
           {onCoverSelect && (
             <div className="space-y-2">
@@ -236,7 +422,7 @@ export default function DetailsStep({
                   Cover photo <span className="font-normal text-muted-foreground">· Optional</span>
                 </Label>
                 <span className="text-[11px] font-medium text-primary">
-                  Shown on Discover &amp; Group Card
+                  {isAdashe ? "Shown on your circle card" : "Shown on Discover & Group Card"}
                 </span>
               </div>
               <input
@@ -323,7 +509,7 @@ export default function DetailsStep({
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <Label htmlFor="group-name" className="text-sm font-semibold">
-                      Group name
+                      {isAdashe ? "Circle name" : "Group name"}
                     </Label>
                     <div className="flex items-center gap-2">
                       <button
@@ -351,7 +537,7 @@ export default function DetailsStep({
                   <Input
                     id="group-name"
                     name="group-name"
-                    placeholder="e.g. Umar Sani Wedding Fund"
+                    placeholder={isAdashe ? "e.g. Office Monthly Adashe" : "e.g. Umar Sani Wedding Fund"}
                     required
                     maxLength={GROUP_NAME_SOFT_INPUT_CAP * 2}
                     value={formData.name}
@@ -363,7 +549,9 @@ export default function DetailsStep({
                     {...fieldError("group-name")}
                   />
                   <p className="text-[11px] text-muted-foreground">
-                    3–{GROUP_NAME_MAX_LENGTH} characters · Used for your group card and Flutterwave bank account name.
+                    {isAdashe
+                      ? `3–${GROUP_NAME_MAX_LENGTH} characters · Give your savings circle a friendly name everyone recognizes.`
+                      : `3–${GROUP_NAME_MAX_LENGTH} characters · Used for your group card and Flutterwave bank account name.`}
                   </p>
                   {containsEmoji && (
                     <p className="text-[11px] text-muted-foreground">
@@ -390,124 +578,377 @@ export default function DetailsStep({
             })()}
           </div>
 
-          {/* Savings Goal + Quick Presets */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="group-goal" className="text-sm font-semibold">
-                Savings goal
-              </Label>
-              {formattedGoal && (
-                <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-bold text-primary tabular-nums">
-                  {formattedGoal}
-                </span>
-              )}
-            </div>
-            <div className="relative">
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-base font-bold text-primary"
-              >
-                ₦
-              </span>
-              <Input
-                id="group-goal"
-                name="group-goal"
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                placeholder="250,000"
-                required
-                value={formatAmountInputDisplay(formData.targetAmount)}
-                onChange={(event) =>
-                  applyFormattedAmountChange(event.target, (sanitized) =>
-                    handleChange("targetAmount", sanitized)
-                  )
-                }
-                className="h-12 rounded-xl pl-9 text-base font-semibold tabular-nums"
-                {...fieldError("group-goal")}
-              />
-            </div>
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Quick goal amounts">
-              {GOAL_PRESETS.map((preset) => {
-                const isSelected = formData.targetAmount === preset.value;
-                return (
-                  <button
-                    key={preset.value}
-                    type="button"
-                    onClick={() => {
-                      setError(null);
-                      handleChange("targetAmount", preset.value);
-                    }}
-                    className={cn(
-                      "rounded-full border px-3 py-1.5 text-xs font-semibold tabular-nums transition-all",
-                      isSelected
-                        ? "border-primary bg-primary text-primary-foreground shadow-sm"
-                        : "border-border bg-muted/40 text-muted-foreground hover:border-primary/40 hover:bg-accent hover:text-foreground"
-                    )}
+          {isAdashe ? (
+            <>
+              {/* Adashe Amount per Person */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="adashe-amount" className="text-sm font-semibold">
+                    Each person pays
+                  </Label>
+                  {adasheAmountNum > 0 && (
+                    <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-bold text-primary tabular-nums">
+                      ₦{adasheAmountNum.toLocaleString("en-NG")} / round
+                    </span>
+                  )}
+                </div>
+                <div className="relative">
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-base font-bold text-primary"
                   >
-                    {preset.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Custom Native Contribution Frequency Selector */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <Label className="text-sm font-semibold">Contribution frequency</Label>
-              <span className="text-xs font-medium capitalize text-muted-foreground">
-                {formData.frequency}
-              </span>
-            </div>
-            <div
-              className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"
-              role="radiogroup"
-              aria-label="Contribution frequency"
-            >
-              {FREQUENCY_OPTIONS.map((option) => {
-                const Icon = option.icon;
-                const selected = formData.frequency === option.value;
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    data-selected={selected}
-                    onClick={() => handleChange("frequency", option.value)}
-                    className="cp-tile-option flex flex-col items-start gap-2 p-3 text-left"
-                  >
-                    <div className="flex w-full items-center justify-between">
-                      <span
+                    ₦
+                  </span>
+                  <Input
+                    id="adashe-amount"
+                    name="adashe-amount"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    placeholder="10,000"
+                    required
+                    value={formatAmountInputDisplay(formData.contributionAmount)}
+                    onChange={(event) =>
+                      applyFormattedAmountChange(
+                        event.target,
+                        (sanitized) => handleChange("contributionAmount", sanitized),
+                        { allowDecimals: false }
+                      )
+                    }
+                    className="h-12 rounded-xl pl-9 text-base font-semibold tabular-nums"
+                    {...fieldError("adashe-amount")}
+                  />
+                </div>
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Quick amount per person">
+                  {ADASHE_AMOUNT_PRESETS.map((preset) => {
+                    const isSelected = formData.contributionAmount === preset.value;
+                    return (
+                      <button
+                        key={preset.value}
+                        type="button"
+                        onClick={() => {
+                          setError(null);
+                          handleChange("contributionAmount", preset.value);
+                        }}
                         className={cn(
-                          "grid h-8 w-8 place-items-center rounded-lg",
-                          selected
-                            ? "bg-primary text-primary-foreground"
-                            : "bg-accent text-primary"
+                          "rounded-full border px-3.5 py-1.5 text-xs font-bold tabular-nums transition-all",
+                          isSelected
+                            ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                            : "border-border bg-muted/40 text-muted-foreground hover:border-primary/40 hover:bg-accent hover:text-foreground"
                         )}
                       >
-                        <Icon className="h-4 w-4" aria-hidden="true" />
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Between ₦1,000 and ₦500,000 per round (locked once everyone starts).
+                </p>
+              </div>
+
+              {/* Adashe Number of People Stepper */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="adashe-members" className="text-sm font-semibold">
+                    Number of people
+                  </Label>
+                  <span className="text-xs font-medium text-muted-foreground">
+                    Including you · 2 to 20
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-muted/25 p-3">
+                  <div className="flex items-center gap-2.5">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      disabled={adasheMembers <= 2}
+                      onClick={() => {
+                        setError(null);
+                        handleChange("memberLimit", Math.max(2, adasheMembers - 1));
+                      }}
+                      aria-label="Decrease number of people"
+                      className="h-11 w-11 rounded-xl"
+                    >
+                      <Minus className="h-4 w-4" />
+                    </Button>
+                    <div
+                      id="adashe-members"
+                      className="min-w-[5.5rem] text-center"
+                    >
+                      <span className="block text-2xl font-extrabold leading-none text-foreground tabular-nums">
+                        {adasheMembers}
                       </span>
-                      {selected && (
-                        <span className="grid h-5 w-5 place-items-center rounded-full bg-primary text-primary-foreground">
-                          <Check className="h-3 w-3" aria-hidden="true" />
+                      <span className="mt-0.5 block text-[11px] font-medium text-muted-foreground">
+                        people
+                      </span>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      disabled={adasheMembers >= 20}
+                      onClick={() => {
+                        setError(null);
+                        handleChange("memberLimit", Math.min(20, adasheMembers + 1));
+                      }}
+                      aria-label="Increase number of people"
+                      className="h-11 w-11 rounded-xl"
+                    >
+                      <Plus className="h-4 w-4" />
+                    </Button>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Quick member counts">
+                    {ADASHE_MEMBER_PRESETS.map((count) => {
+                      const isSelected = adasheMembers === count;
+                      return (
+                        <button
+                          key={count}
+                          type="button"
+                          onClick={() => {
+                            setError(null);
+                            handleChange("memberLimit", count);
+                          }}
+                          className={cn(
+                            "rounded-full border px-3 py-1.5 text-xs font-bold tabular-nums transition-all",
+                            isSelected
+                              ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                              : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                          )}
+                        >
+                          {count}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Adashe How Often */}
+              <div className="space-y-2.5">
+                <Label className="text-sm font-semibold">How often?</Label>
+                <div
+                  className="grid grid-cols-3 gap-2"
+                  role="radiogroup"
+                  aria-label="How often does everyone pay"
+                >
+                  {ADASHE_FREQUENCY_OPTIONS.map((option) => {
+                    const selected = formData.adasheFrequency === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        data-selected={selected}
+                        onClick={() => handleChange("adasheFrequency", option.value)}
+                        className="cp-tile-option flex flex-col items-center justify-center gap-0.5 px-2 py-3 text-center"
+                      >
+                        <span className="text-xs font-bold text-foreground sm:text-sm">
+                          {option.label}
                         </span>
+                        <span className="text-[10.5px] text-muted-foreground">
+                          {option.detail}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Adashe First Round Due Date */}
+              <div className="space-y-2">
+                <Label htmlFor="adashe-start-date" className="text-sm font-semibold">
+                  First round due date
+                </Label>
+                <Input
+                  id="adashe-start-date"
+                  name="adashe-start-date"
+                  type="date"
+                  min={minToday}
+                  value={formData.startDate}
+                  onChange={(event) => handleChange("startDate", event.target.value)}
+                  className="h-12 rounded-xl"
+                  {...fieldError("adashe-start-date")}
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  Round 1 opens as soon as all {adasheMembers} people join and turns are set.
+                </p>
+              </div>
+
+              {/* Live Plain-English Preview Card */}
+              <div
+                key={`preview-${adasheMembers}-${adasheAmountNum}-${formData.adasheFrequency}`}
+                className="cp-adashe-pop relative overflow-hidden rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/12 via-primary/8 to-card p-4 shadow-sm"
+              >
+                <div className="flex items-start gap-3">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+                    <Users className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-primary">
+                      How your circle works
+                    </p>
+                    <p className="mt-1 text-sm font-bold leading-snug text-foreground">
+                      {adashePot > 0 ? (
+                        <>
+                          {adasheMembers} people pay{" "}
+                          <span className="text-primary tabular-nums">
+                            ₦{adasheAmountNum.toLocaleString("en-NG")}
+                          </span>{" "}
+                          {formatAdasheFrequencyAdverb(formData.adasheFrequency)} → 1 person gets{" "}
+                          <span className="text-primary tabular-nums">
+                            ₦{adashePayoutPreview.net.toLocaleString("en-NG", { maximumFractionDigits: 2 })}
+                          </span>{" "}
+                          each round for {formatAdasheDuration(adasheMembers, formData.adasheFrequency)}.
+                        </>
+                      ) : (
+                        "Enter an amount per person above to see your round pot."
                       )}
-                    </div>
-                    <div>
-                      <span className="block text-sm font-bold leading-tight text-foreground">
-                        {option.label}
-                      </span>
-                      <span className="mt-0.5 block text-[11px] leading-tight text-muted-foreground">
-                        {option.detail}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+                    </p>
+                    <p className="mt-1.5 text-xs text-muted-foreground">
+                      {adashePayoutPreview.fee > 0 ? (
+                        <>
+                          Gross pot <strong className="text-foreground tabular-nums">₦{adashePot.toLocaleString("en-NG")}</strong> minus{" "}
+                          <strong className="text-foreground tabular-nums">
+                            {adashePayoutPreview.feePercent}% fee (₦{adashePayoutPreview.fee.toLocaleString("en-NG", { maximumFractionDigits: 2 })}
+                            {adashePayoutPreview.isCapped ? " capped" : ""})
+                          </strong>{" "}
+                          · In-app CollectiPay wallet payments only.
+                        </>
+                      ) : (
+                        "0% payout fee · In-app CollectiPay wallet payments go straight to each winner’s wallet the moment everyone pays."
+                      )}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              {/* Savings Goal + Quick Presets */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="group-goal" className="text-sm font-semibold">
+                    Savings goal
+                  </Label>
+                  {formattedGoal && (
+                    <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-bold text-primary tabular-nums">
+                      {formattedGoal}
+                    </span>
+                  )}
+                </div>
+                <div className="relative">
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-base font-bold text-primary"
+                  >
+                    ₦
+                  </span>
+                  <Input
+                    id="group-goal"
+                    name="group-goal"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder="250,000"
+                    required
+                    value={formatAmountInputDisplay(formData.targetAmount)}
+                    onChange={(event) =>
+                      applyFormattedAmountChange(event.target, (sanitized) =>
+                        handleChange("targetAmount", sanitized)
+                      )
+                    }
+                    className="h-12 rounded-xl pl-9 text-base font-semibold tabular-nums"
+                    {...fieldError("group-goal")}
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Quick goal amounts">
+                  {GOAL_PRESETS.map((preset) => {
+                    const isSelected = formData.targetAmount === preset.value;
+                    return (
+                      <button
+                        key={preset.value}
+                        type="button"
+                        onClick={() => {
+                          setError(null);
+                          handleChange("targetAmount", preset.value);
+                        }}
+                        className={cn(
+                          "rounded-full border px-3 py-1.5 text-xs font-semibold tabular-nums transition-all",
+                          isSelected
+                            ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                            : "border-border bg-muted/40 text-muted-foreground hover:border-primary/40 hover:bg-accent hover:text-foreground"
+                        )}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Custom Native Contribution Frequency Selector */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <Label className="text-sm font-semibold">Contribution frequency</Label>
+                  <span className="text-xs font-medium capitalize text-muted-foreground">
+                    {formData.frequency}
+                  </span>
+                </div>
+                <div
+                  className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+                  role="radiogroup"
+                  aria-label="Contribution frequency"
+                >
+                  {FREQUENCY_OPTIONS.map((option) => {
+                    const Icon = option.icon;
+                    const selected = formData.frequency === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        data-selected={selected}
+                        onClick={() => handleChange("frequency", option.value)}
+                        className="cp-tile-option flex flex-col items-start gap-2 p-3 text-left"
+                      >
+                        <div className="flex w-full items-center justify-between">
+                          <span
+                            className={cn(
+                              "grid h-8 w-8 place-items-center rounded-lg",
+                              selected
+                                ? "bg-primary text-primary-foreground"
+                                : "bg-accent text-primary"
+                            )}
+                          >
+                            <Icon className="h-4 w-4" aria-hidden="true" />
+                          </span>
+                          {selected && (
+                            <span className="grid h-5 w-5 place-items-center rounded-full bg-primary text-primary-foreground">
+                              <Check className="h-3 w-3" aria-hidden="true" />
+                            </span>
+                          )}
+                        </div>
+                        <div>
+                          <span className="block text-sm font-bold leading-tight text-foreground">
+                            {option.label}
+                          </span>
+                          <span className="mt-0.5 block text-[11px] leading-tight text-muted-foreground">
+                            {option.detail}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
 
           {/* Custom Native Category Picker */}
           <div className="space-y-2.5">
@@ -597,14 +1038,18 @@ export default function DetailsStep({
                 </span>
                 <span>
                   <span className="block font-semibold text-foreground">
-                    Per-member amount, timeline &amp; rules
+                    {isAdashe ? "Circle description & house rules" : "Per-member amount, timeline & rules"}
                   </span>
                   <span className="block text-xs text-muted-foreground">
-                    Optional ·{" "}
-                    {formData.contributionAmount
-                      ? `₦${Number(formData.contributionAmount).toLocaleString()} / member`
-                      : "Flexible amounts"}{" "}
-                    · {formData.endDate ? `Ends ${formData.endDate}` : "Open-ended"}
+                    {isAdashe
+                      ? formData.description.trim()
+                        ? "Custom note added"
+                        : "Optional · Add a friendly welcome note or circle rules"
+                      : `Optional · ${
+                          formData.contributionAmount
+                            ? `₦${Number(formData.contributionAmount).toLocaleString()} / member`
+                            : "Flexible amounts"
+                        } · ${formData.endDate ? `Ends ${formData.endDate}` : "Open-ended"}`}
                   </span>
                 </span>
               </span>
@@ -612,96 +1057,100 @@ export default function DetailsStep({
             </summary>
 
             <div className="space-y-4 border-t bg-card p-4">
-              <div className="space-y-2">
-                <Label htmlFor="group-amount" className="text-sm font-semibold">
-                  Suggested amount per member (₦){" "}
-                  <span className="font-normal text-muted-foreground">· Optional</span>
-                </Label>
-                <div className="relative">
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-muted-foreground"
-                  >
-                    ₦
-                  </span>
-                  <Input
-                    id="group-amount"
-                    name="group-amount"
-                    type="text"
-                    inputMode="decimal"
-                    autoComplete="off"
-                    placeholder="e.g. 25,000"
-                    value={formatAmountInputDisplay(formData.contributionAmount)}
-                    onChange={(event) =>
-                      applyFormattedAmountChange(event.target, (sanitized) =>
-                        handleChange("contributionAmount", sanitized)
-                      )
-                    }
-                    className="h-11 rounded-xl pl-8 tabular-nums"
-                    {...fieldError("group-amount")}
-                  />
-                </div>
-              </div>
+              {!isAdashe && (
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor="group-amount" className="text-sm font-semibold">
+                      Suggested amount per member (₦){" "}
+                      <span className="font-normal text-muted-foreground">· Optional</span>
+                    </Label>
+                    <div className="relative">
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-muted-foreground"
+                      >
+                        ₦
+                      </span>
+                      <Input
+                        id="group-amount"
+                        name="group-amount"
+                        type="text"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        placeholder="e.g. 25,000"
+                        value={formatAmountInputDisplay(formData.contributionAmount)}
+                        onChange={(event) =>
+                          applyFormattedAmountChange(event.target, (sanitized) =>
+                            handleChange("contributionAmount", sanitized)
+                          )
+                        }
+                        className="h-11 rounded-xl pl-8 tabular-nums"
+                        {...fieldError("group-amount")}
+                      />
+                    </div>
+                  </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="min-w-0 space-y-2">
-                  <Label htmlFor="group-start" className="text-sm font-semibold">
-                    Start date <span className="font-normal text-muted-foreground">· Optional</span>
-                  </Label>
-                  <Input
-                    id="group-start"
-                    type="date"
-                    value={formData.startDate}
-                    onChange={(event) => handleChange("startDate", event.target.value)}
-                    className="h-11 rounded-xl"
-                  />
-                </div>
-                <div className="min-w-0 space-y-2">
-                  <Label htmlFor="group-end" className="text-sm font-semibold">
-                    Target date <span className="font-normal text-muted-foreground">· Optional</span>
-                  </Label>
-                  <Input
-                    id="group-end"
-                    name="group-end"
-                    type="date"
-                    min={formData.startDate || undefined}
-                    value={formData.endDate}
-                    onChange={(event) => handleChange("endDate", event.target.value)}
-                    className="h-11 rounded-xl"
-                    {...fieldError("group-end")}
-                  />
-                </div>
-              </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="min-w-0 space-y-2">
+                      <Label htmlFor="group-start" className="text-sm font-semibold">
+                        Start date <span className="font-normal text-muted-foreground">· Optional</span>
+                      </Label>
+                      <Input
+                        id="group-start"
+                        type="date"
+                        value={formData.startDate}
+                        onChange={(event) => handleChange("startDate", event.target.value)}
+                        className="h-11 rounded-xl"
+                      />
+                    </div>
+                    <div className="min-w-0 space-y-2">
+                      <Label htmlFor="group-end" className="text-sm font-semibold">
+                        Target date <span className="font-normal text-muted-foreground">· Optional</span>
+                      </Label>
+                      <Input
+                        id="group-end"
+                        name="group-end"
+                        type="date"
+                        min={formData.startDate || undefined}
+                        value={formData.endDate}
+                        onChange={(event) => handleChange("endDate", event.target.value)}
+                        className="h-11 rounded-xl"
+                        {...fieldError("group-end")}
+                      />
+                    </div>
+                  </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="mr-1 text-[11px] font-medium text-muted-foreground">
-                  Quick target:
-                </span>
-                {[
-                  { label: "+30 days", days: 30 },
-                  { label: "+90 days", days: 90 },
-                  { label: "+6 months", days: 180 },
-                  { label: "+1 year", days: 365 },
-                ].map((d) => (
-                  <button
-                    key={d.label}
-                    type="button"
-                    onClick={() => handleChange("endDate", addDaysToIso(formData.startDate, d.days))}
-                    className="rounded-full border border-border bg-muted/40 px-2.5 py-1 text-[11px] font-semibold text-muted-foreground hover:border-primary/40 hover:bg-accent hover:text-primary"
-                  >
-                    {d.label}
-                  </button>
-                ))}
-                {formData.endDate && (
-                  <button
-                    type="button"
-                    onClick={() => handleChange("endDate", "")}
-                    className="rounded-full px-2 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
-                  >
-                    Clear
-                  </button>
-                )}
-              </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="mr-1 text-[11px] font-medium text-muted-foreground">
+                      Quick target:
+                    </span>
+                    {[
+                      { label: "+30 days", days: 30 },
+                      { label: "+90 days", days: 90 },
+                      { label: "+6 months", days: 180 },
+                      { label: "+1 year", days: 365 },
+                    ].map((d) => (
+                      <button
+                        key={d.label}
+                        type="button"
+                        onClick={() => handleChange("endDate", addDaysToIso(formData.startDate, d.days))}
+                        className="rounded-full border border-border bg-muted/40 px-2.5 py-1 text-[11px] font-semibold text-muted-foreground hover:border-primary/40 hover:bg-accent hover:text-primary"
+                      >
+                        {d.label}
+                      </button>
+                    ))}
+                    {formData.endDate && (
+                      <button
+                        type="button"
+                        onClick={() => handleChange("endDate", "")}
+                        className="rounded-full px-2 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
 
               <div className="space-y-2">
                 {(() => {
@@ -794,7 +1243,9 @@ export default function DetailsStep({
             </span>
             <span>
               <strong className="text-foreground">{getCategoryLabel(formData.category)}</strong> ·{" "}
-              <span className="capitalize">{formData.frequency}</span>
+              <span className="capitalize">
+                {isAdashe ? formatAdasheFrequency(formData.adasheFrequency) : formData.frequency}
+              </span>
             </span>
           </div>
           <Button
