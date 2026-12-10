@@ -1259,7 +1259,7 @@ export default function DetailsStep({
             <span>
               <strong className="text-foreground">{getCategoryLabel(formData.category)}</strong> ·{" "}
               <span className="capitalize">
-                {isAdashe ? formatAdasheFrequency(formData.adasheFrequency) : formData.frequency}
+                {isAdashe ? t.frequencyLabel(formData.adasheFrequency) : formData.frequency}
               </span>
             </span>
           </div>
