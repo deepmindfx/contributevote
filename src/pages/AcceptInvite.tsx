@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { GroupJoinPreview } from "@/components/contribution/GroupJoinPreview";
 import { AdasheInvitePreviewCard } from "@/components/adashe/AdasheInvitePreviewCard";
@@ -15,6 +15,7 @@ export default function AcceptInvite() {
   const [invitation, setInvitation] = useState<InvitationPreview | null>(null);
   const [loading, setLoading] = useState(true);
   const [accepting, setAccepting] = useState(false);
+  const acceptingRef = useRef(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -35,7 +36,8 @@ export default function AcceptInvite() {
   const needsBvn = Boolean(isAuthenticated && isAdashe && !hasVerifiedBvn);
 
   const accept = async () => {
-    if (!token || accepting || needsBvn) return;
+    if (!token || acceptingRef.current || accepting || needsBvn) return;
+    acceptingRef.current = true;
     setAccepting(true);
     setError("");
     try {
@@ -45,6 +47,7 @@ export default function AcceptInvite() {
     } catch (error) {
       setError(error instanceof Error ? error.message : "Couldn’t accept this invitation. Try again.");
     } finally {
+      acceptingRef.current = false;
       setAccepting(false);
     }
   };

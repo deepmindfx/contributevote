@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { CheckCircle2, Clock } from "lucide-react";
 import { toast } from "sonner";
@@ -40,8 +40,13 @@ export default function JoinGroup() {
     group?.privacy === "public" ? group.cover_image_url : null
   );
   const [joining, setJoining] = useState(false);
+  const joiningRef = useRef(false);
   const [requestSent, setRequestSent] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    setRequestSent(false);
+  }, [id]);
 
   useEffect(() => {
     if (!id || authLoading) return;
@@ -73,7 +78,8 @@ export default function JoinGroup() {
   }, [id, key, isAuthenticated, authLoading]);
 
   const join = async () => {
-    if (!group || !user || joining) return;
+    if (!group || !user || joiningRef.current || joining) return;
+    joiningRef.current = true;
     setJoining(true);
     setError("");
     try {
@@ -85,12 +91,14 @@ export default function JoinGroup() {
         setError(result.error || "Couldn’t join this group. Try again.");
       }
     } finally {
+      joiningRef.current = false;
       setJoining(false);
     }
   };
 
   const requestJoinAdashe = async () => {
-    if (!adashePreview || !user || joining) return;
+    if (!adashePreview || !user || joiningRef.current || joining) return;
+    joiningRef.current = true;
     setJoining(true);
     setError("");
     try {
@@ -110,6 +118,7 @@ export default function JoinGroup() {
     } catch (err: any) {
       setError(err?.message || "Couldn’t send your join request.");
     } finally {
+      joiningRef.current = false;
       setJoining(false);
     }
   };

@@ -83,9 +83,22 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
   const [receiptModal, setReceiptModal] = useState<CollectiPayReceiptData | null>(null);
   const [lastReceiptData, setLastReceiptData] = useState<CollectiPayReceiptData | null>(null);
   const [celebration, setCelebration] = useState<AdasheCelebrationState | null>(null);
+  const [lockedPayCycle, setLockedPayCycle] = useState<{
+    id: string;
+    cycle_number: number;
+    recipient_name: string | null;
+    paid_count: number;
+  } | null>(null);
+  const lockedPayCycleRef = useRef<{
+    id: string;
+    cycle_number: number;
+    recipient_name: string | null;
+    paid_count: number;
+  } | null>(null);
   const payingRef = useRef(false);
   const attemptIdRef = useRef<string | null>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
+  const proposalIdsRef = useRef<Set<string>>(new Set());
 
   const queryKey = ["adashe-circle", groupId, user?.id] as const;
 
@@ -97,14 +110,23 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
     retry: 1,
   });
 
-  // Realtime refresh for live round payments, member approvals, and votes
+  proposalIdsRef.current = new Set((data?.proposals || []).map((p) => p.id));
+
+  // Realtime refresh for live round payments, member approvals, payouts, and votes
   useEffect(() => {
     if (!groupId || !user?.id) return;
     let timer: number | undefined;
-    const scheduleRefetch = () => {
+    let needsUserRefresh = false;
+    const scheduleRefetch = (refreshWallet = false) => {
+      if (refreshWallet) needsUserRefresh = true;
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
+        const shouldRefreshWallet = needsUserRefresh;
+        needsUserRefresh = false;
         void queryClient.invalidateQueries({ queryKey });
+        if (shouldRefreshWallet) {
+          void refreshCurrentUser().catch(() => undefined);
+        }
       }, 220);
     };
 
@@ -113,27 +135,37 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "adashe_circles", filter: `group_id=eq.${groupId}` },
-        scheduleRefetch
+        () => scheduleRefetch(false)
       )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "adashe_members", filter: `group_id=eq.${groupId}` },
-        scheduleRefetch
+        () => scheduleRefetch(false)
       )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "adashe_cycles", filter: `group_id=eq.${groupId}` },
-        scheduleRefetch
+        () => scheduleRefetch(true)
       )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "adashe_cycle_contributions", filter: `group_id=eq.${groupId}` },
-        scheduleRefetch
+        () => scheduleRefetch(false)
       )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "adashe_governance_proposals", filter: `group_id=eq.${groupId}` },
-        scheduleRefetch
+        () => scheduleRefetch(false)
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "adashe_governance_votes" },
+        (payload: any) => {
+          const proposalId = payload?.new?.proposal_id ?? payload?.old?.proposal_id;
+          if (!proposalId || proposalIdsRef.current.has(proposalId)) {
+            scheduleRefetch(false);
+          }
+        }
       )
       .subscribe();
 
@@ -142,7 +174,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
       void supabase.removeChannel(channel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groupId, user?.id, queryClient]);
+  }, [groupId, user?.id, queryClient, refreshCurrentUser]);
 
   const handleRefreshAll = async () => {
     await Promise.allSettled([
@@ -219,6 +251,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
   const { group, circle, members, cycles, current_cycle_payments, proposals, audit_events, my_membership } =
     data;
   const isCreator = Boolean(my_membership?.is_creator || group.creator_id === user?.id);
+  const isPendingApproval = my_membership?.status === "pending_approval" && !isCreator;
   const activeMembersCount = members.filter((m) => m.status === "active").length;
   const currentCycle =
     cycles.find((c) => c.cycle_number === circle.current_cycle_number) ||
@@ -239,10 +272,11 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
   );
   const payoutFeeDisplay =
     payoutBreakdown.fee > 0
-      ? `₦${payoutBreakdown.fee.toLocaleString("en-NG", { maximumFractionDigits: 2 })} (${payoutBreakdown.feePercent}%)`
+      ? `₦${payoutBreakdown.fee.toLocaleString("en-NG", { maximumFractionDigits: 2 })} (${payoutBreakdown.feePercent}%${payoutBreakdown.isCapped ? ", capped" : ""})`
       : "₦0.00 (0%)";
-  const heroProgressPct =
-    circle.circle_status === "forming"
+  const heroProgressPct = isPendingApproval
+    ? null
+    : circle.circle_status === "forming"
       ? Math.min(100, Math.round((activeMembersCount / Math.max(1, circle.member_limit)) * 100))
       : circle.circle_status === "active" && currentCycle
         ? Math.min(
@@ -264,6 +298,9 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
   }).length;
 
   const statusBadge = (() => {
+    if (isPendingApproval) {
+      return "Awaiting Approval";
+    }
     switch (circle.circle_status) {
       case "forming":
         return t.statusForming(activeMembersCount, circle.member_limit);
@@ -283,19 +320,31 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
   })();
 
   const handleOpenPay = () => {
-    if (!currentCycle) return;
+    if (!currentCycle || circle.circle_status !== "active") return;
     if (walletBalance < requiredAmount) {
       toast.error(
         `You need ₦${requiredAmount.toLocaleString("en-NG")} in your wallet (current balance: ₦${walletBalance.toLocaleString("en-NG")}).`
       );
       return;
     }
+    const snapshot = {
+      id: currentCycle.id,
+      cycle_number: currentCycle.cycle_number,
+      recipient_name: currentCycle.recipient_name ?? null,
+      paid_count: currentCycle.paid_count,
+    };
+    lockedPayCycleRef.current = snapshot;
+    setLockedPayCycle(snapshot);
     attemptIdRef.current = crypto.randomUUID();
     setPinDialogOpen(true);
   };
 
   const handlePayWithPin = async (pin: string) => {
-    if (!currentCycle || payingRef.current) return;
+    const targetCycle = lockedPayCycleRef.current;
+    if (!targetCycle || payingRef.current) return;
+    if (circle.circle_status !== "active") {
+      throw new Error("This circle is no longer accepting round payments. Please refresh.");
+    }
     payingRef.current = true;
     setPaying(true);
     try {
@@ -303,7 +352,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
       attemptIdRef.current = attemptId;
       const res = await AdasheService.payAdasheCycleContribution(
         group.id,
-        currentCycle.id,
+        targetCycle.id,
         pin,
         attemptId
       );
@@ -312,6 +361,8 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
       }
 
       setPinDialogOpen(false);
+      lockedPayCycleRef.current = null;
+      setLockedPayCycle(null);
       attemptIdRef.current = null;
 
       const netPaidOut = Number(res.payout?.net_amount ?? payoutBreakdown.net);
@@ -319,9 +370,9 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
 
       if (res.payout_triggered) {
         triggerAdasheHaptic([18, 45, 24, 45, 32]);
-        const recipientLabel = currentCycle.recipient_name || "the round recipient";
+        const recipientLabel = targetCycle.recipient_name || "the round recipient";
         toast.success(
-          `Round ${currentCycle.cycle_number} complete! ₦${netPaidOut.toLocaleString(
+          `Round ${targetCycle.cycle_number} complete! ₦${netPaidOut.toLocaleString(
             "en-NG",
             { maximumFractionDigits: 2 }
           )} sent straight to ${recipientLabel}’s wallet!`
@@ -329,7 +380,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
         setCelebration({
           id: Date.now(),
           kind: "payout_triggered",
-          title: `Round ${currentCycle.cycle_number} Complete — Instant Payout Sent!`,
+          title: `Round ${targetCycle.cycle_number} Complete — Instant Payout Sent!`,
           subtitle:
             payoutFeeCharged > 0
               ? `₦${netPaidOut.toLocaleString("en-NG", { maximumFractionDigits: 2 })} net (after ₦${payoutFeeCharged.toLocaleString("en-NG", { maximumFractionDigits: 2 })} payout fee) was credited straight to ${recipientLabel}’s CollectiPay wallet.`
@@ -339,15 +390,15 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
         });
       } else {
         triggerAdasheHaptic([14, 30, 18]);
-        const nextPaidCount = res.paid_count || currentCycle.paid_count + 1;
+        const nextPaidCount = res.paid_count || targetCycle.paid_count + 1;
         const remainingCount = Math.max(0, circle.member_limit - nextPaidCount);
         toast.success(
-          `✓ Paid Round ${currentCycle.cycle_number} (₦${requiredAmount.toLocaleString("en-NG")})!`
+          `✓ Paid Round ${targetCycle.cycle_number} (₦${requiredAmount.toLocaleString("en-NG")})!`
         );
         setCelebration({
           id: Date.now(),
           kind: "round_paid",
-          title: `Round ${currentCycle.cycle_number} Paid!`,
+          title: `Round ${targetCycle.cycle_number} Paid!`,
           subtitle:
             remainingCount === 0
               ? "Everyone has paid this round!"
@@ -364,24 +415,25 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
         fee: 0,
         status: "completed",
         date: new Date().toISOString(),
-        reference: res.reference_id || res.transaction_id || `ADASHE-R${currentCycle.cycle_number}`,
+        reference: res.reference_id || res.transaction_id || `ADASHE-R${targetCycle.cycle_number}`,
         transactionId: res.transaction_id,
         groupName: group.name,
         paymentMethod: "wallet",
         sender: { label: "Paid By", name: user?.name || "You" },
         recipient: {
           label: "Round Recipient",
-          name: currentCycle.recipient_name || group.name,
-          subtitle: `Round ${currentCycle.cycle_number} of ${circle.member_limit}`,
+          name: targetCycle.recipient_name || group.name,
+          subtitle: `Round ${targetCycle.cycle_number} of ${circle.member_limit}`,
         },
         extraRows: [
           { label: "Circle", value: group.name },
-          { label: "Round", value: `Round ${currentCycle.cycle_number} of ${circle.member_limit}` },
-          { label: "Members Paid", value: `${res.paid_count || currentCycle.paid_count + 1} / ${circle.member_limit}` },
+          { label: "Round", value: `Round ${targetCycle.cycle_number} of ${circle.member_limit}` },
+          { label: "Members Paid", value: `${res.paid_count || targetCycle.paid_count + 1} / ${circle.member_limit}` },
           { label: "Contribution Fee", value: "₦0.00 (Free)", highlight: true },
           { label: "Round Payout Fee", value: payoutFeeDisplay },
         ],
       };
+      setPaying(false);
       setLastReceiptData(nextReceipt);
       setReceiptModal(nextReceipt);
 
@@ -404,11 +456,11 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
 
   return (
     <div className="min-h-screen">
-      {paying && !pinDialogOpen && (
+      {paying && !pinDialogOpen && !receiptModal && (
         <BrandLoader
           variant="overlay"
           badge="Adashe Payment"
-          message={`Paying Round ${currentCycle?.cycle_number || 1}`}
+          message={`Paying Round ${lockedPayCycle?.cycle_number || currentCycle?.cycle_number || 1}`}
           submessage="Confirming your round payment from your CollectiPay wallet…"
         />
       )}
@@ -529,7 +581,11 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
 
             {/* Plain-English Current Round Summary + Live Shimmer Progress */}
             <div className="mt-4 rounded-2xl border border-white/15 bg-white/[0.08] px-4 py-3 text-xs text-[#dbf5b4] backdrop-blur-sm sm:text-sm">
-              {circle.circle_status === "forming" ? (
+              {isPendingApproval ? (
+                <span>
+                  Your join request is awaiting organizer approval. Circle member details stay private until you’re approved.
+                </span>
+              ) : circle.circle_status === "forming" ? (
                 <span>{t.waitingToJoin(activeMembersCount, circle.member_limit, fmtShortDate(circle.start_date))}</span>
               ) : circle.circle_status === "voting_schedule" ? (
                 <span>{t.allJoinedVote(circle.member_limit)}</span>
@@ -625,7 +681,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
                 )
               )}
 
-              {circle.circle_status === "forming" && (
+              {circle.circle_status === "forming" && !isPendingApproval && (
                 <>
                   {isCreator && (
                     <AdasheFlyerStudioDialog
@@ -664,7 +720,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
                 />
               )}
 
-              {circle.circle_status === "voting_schedule" && (
+              {circle.circle_status === "voting_schedule" && !isPendingApproval && (
                 <Button
                   type="button"
                   onClick={() => setActiveTab("votes")}
@@ -707,7 +763,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
           )}
 
           {/* Forming Controls Card */}
-          {circle.circle_status === "forming" && (
+          {circle.circle_status === "forming" && !isPendingApproval && (
             <AdasheFormingCard
               group={group}
               circle={circle}
@@ -742,6 +798,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
           )}
 
           {/* Clean 3-Tab Native Segmented Bar */}
+          {!isPendingApproval && (
           <Tabs
             value={activeTab}
             onValueChange={(v) => setActiveTab(v as "turns" | "votes" | "history")}
@@ -815,6 +872,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
               />
             </TabsContent>
           </Tabs>
+          )}
         </div>
       </main>
 
@@ -823,13 +881,17 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
         open={pinDialogOpen}
         onOpenChange={(open) => {
           setPinDialogOpen(open);
-          if (!open) attemptIdRef.current = null;
+          if (!open) {
+            attemptIdRef.current = null;
+            lockedPayCycleRef.current = null;
+            setLockedPayCycle(null);
+          }
         }}
-        title={`Pay Round ${currentCycle?.cycle_number || 1}`}
+        title={`Pay Round ${lockedPayCycle?.cycle_number || currentCycle?.cycle_number || 1}`}
         description={
           payoutBreakdown.fee > 0
-            ? `Enter your 4-digit Transaction PIN to pay your turn for ${group.name} (₦0 contribution fee). When all ${circle.member_limit} members pay, ${currentCycle?.recipient_name || "this round’s winner"} receives ₦${payoutBreakdown.net.toLocaleString("en-NG", { maximumFractionDigits: 2 })} net (${payoutBreakdown.feePercent}% payout fee).`
-            : `Enter your 4-digit Transaction PIN to pay your turn for ${group.name}. Your payment goes straight toward ${currentCycle?.recipient_name || "this round"}’s pot (0% fee).`
+            ? `Enter your 4-digit Transaction PIN to pay your turn for ${group.name} (₦0 contribution fee). When all ${circle.member_limit} members pay, ${lockedPayCycle?.recipient_name || currentCycle?.recipient_name || "this round’s winner"} receives ₦${payoutBreakdown.net.toLocaleString("en-NG", { maximumFractionDigits: 2 })} net (${payoutFeeDisplay} payout fee).`
+            : `Enter your 4-digit Transaction PIN to pay your turn for ${group.name}. Your payment goes straight toward ${lockedPayCycle?.recipient_name || currentCycle?.recipient_name || "this round"}’s pot (0% fee).`
         }
         amount={requiredAmount}
         confirmLabel={`Pay ₦${requiredAmount.toLocaleString("en-NG")}`}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -68,6 +68,9 @@ export function AdasheFormingCard({
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const reviewingRef = useRef(false);
+  const removingRef = useRef(false);
+  const startingRef = useRef(false);
   const [customOrderIds, setCustomOrderIds] = useState<string[]>(() =>
     activeMembers.map((m) => m.user_id)
   );
@@ -114,7 +117,8 @@ export function AdasheFormingCard({
   };
 
   const handleReview = async (memberUserId: string, approve: boolean, name: string) => {
-    if (reviewingId) return;
+    if (reviewingRef.current || reviewingId) return;
+    reviewingRef.current = true;
     setReviewingId(memberUserId);
     try {
       const res = await AdasheService.reviewAdasheJoinRequest(group.id, memberUserId, approve);
@@ -127,12 +131,13 @@ export function AdasheFormingCard({
     } catch (err: any) {
       toast.error(err?.message || "Couldn’t update join request.");
     } finally {
+      reviewingRef.current = false;
       setReviewingId(null);
     }
   };
 
   const handleRemoveOrLeave = async (memberUserId: string, name: string, isSelf: boolean) => {
-    if (removingId) return;
+    if (removingRef.current || removingId) return;
     const confirmed = window.confirm(
       isSelf
         ? "Leave this Adashe circle before it starts?"
@@ -140,6 +145,7 @@ export function AdasheFormingCard({
     );
     if (!confirmed) return;
 
+    removingRef.current = true;
     setRemovingId(memberUserId);
     try {
       const res = await AdasheService.leaveOrRemoveAdasheMember(group.id, memberUserId);
@@ -152,6 +158,7 @@ export function AdasheFormingCard({
     } catch (err: any) {
       toast.error(err?.message || "Couldn’t update circle membership.");
     } finally {
+      removingRef.current = false;
       setRemovingId(null);
     }
   };
@@ -168,7 +175,8 @@ export function AdasheFormingCard({
   };
 
   const handleActivate = async () => {
-    if (starting || !isFull) return;
+    if (startingRef.current || starting || !isFull) return;
+    startingRef.current = true;
     setStarting(true);
     try {
       const proposedOrder =
@@ -189,7 +197,7 @@ export function AdasheFormingCard({
         toast.success("Fair draw complete! Turns are locked and Round 1 is now open.");
         const roster = Array.isArray((res as any).roster) ? (res as any).roster : [];
         const myEntry = roster.find((r: any) => r?.user_id === currentUserId);
-        const myTurnNum = myEntry?.payout_position;
+        const myTurnNum = myEntry?.position ?? myEntry?.payout_position;
         onStarted?.({
           title: "Fair Random Draw Complete!",
           subtitle: myTurnNum
@@ -209,6 +217,7 @@ export function AdasheFormingCard({
     } catch (err: any) {
       toast.error(err?.message || "Couldn’t start the circle.");
     } finally {
+      startingRef.current = false;
       setStarting(false);
     }
   };
@@ -301,7 +310,7 @@ export function AdasheFormingCard({
             <div className="space-y-2">
               {pendingMembers.map((member) => {
                 const name = getAdasheMemberDisplayName(member);
-                const busy = reviewingId === member.user_id;
+                const anyReviewing = Boolean(reviewingId);
                 return (
                   <div
                     key={member.id}
@@ -320,7 +329,7 @@ export function AdasheFormingCard({
                       <Button
                         type="button"
                         size="sm"
-                        disabled={busy || isFull}
+                        disabled={anyReviewing || isFull}
                         onClick={() => handleReview(member.user_id, true, name)}
                         className="h-9 gap-1.5 rounded-xl font-bold"
                       >
@@ -331,7 +340,7 @@ export function AdasheFormingCard({
                         type="button"
                         size="sm"
                         variant="outline"
-                        disabled={busy}
+                        disabled={anyReviewing}
                         onClick={() => handleReview(member.user_id, false, name)}
                         className="h-9 gap-1.5 rounded-xl border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
                       >
@@ -383,7 +392,7 @@ export function AdasheFormingCard({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      disabled={removingId === member.user_id}
+                      disabled={Boolean(removingId)}
                       onClick={() => handleRemoveOrLeave(member.user_id, name, isSelf)}
                       aria-label={isSelf ? "Leave circle" : `Remove ${name}`}
                       className="h-8 w-8 shrink-0 rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive"

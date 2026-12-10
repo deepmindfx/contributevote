@@ -30,6 +30,8 @@ export type InvitationPreview = {
     circle_status: AdasheCircleStatus;
     active_member_count: number;
     spots_remaining: number;
+    fee_percent_snapshot?: number;
+    fee_cap_snapshot?: number;
   } | null;
 };
 

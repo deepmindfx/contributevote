@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -46,6 +46,7 @@ const VotesPage = () => {
   const { contributions, withdrawalRequests, refreshContributionData } = useSupabaseContribution();
   const [voteRequests, setVoteRequests] = useState<any[]>([]);
   const [pendingVoteId, setPendingVoteId] = useState<string | null>(null);
+  const votingRef = useRef(false);
   const [activeTab, setActiveTab] = useState<"active" | "history">("active");
   const [historyPage, setHistoryPage] = useState(1);
 
@@ -233,9 +234,10 @@ const VotesPage = () => {
       toast.error("You must be signed in to vote");
       return;
     }
-    if (pendingVoteId) return;
+    if (votingRef.current || pendingVoteId) return;
 
     const previous = voteRequests;
+    votingRef.current = true;
     setPendingVoteId(requestId);
 
     if (ballotKind === "adashe") {
@@ -258,6 +260,7 @@ const VotesPage = () => {
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Failed to vote");
       } finally {
+        votingRef.current = false;
         setPendingVoteId(null);
       }
       return;
@@ -325,6 +328,7 @@ const VotesPage = () => {
       setVoteRequests(previous);
       toast.error(error instanceof Error ? error.message : "Failed to vote");
     } finally {
+      votingRef.current = false;
       setPendingVoteId(null);
     }
   };
@@ -587,44 +591,50 @@ const VotesPage = () => {
                         </p>
                       </div>
 
-                      {/* Clean Consensus Meter */}
-                      <div className="space-y-2.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <span className="inline-flex items-center gap-1.5 font-medium text-muted-foreground">
-                            <Users className="h-3.5 w-3.5" />
-                            {req.stats.totalVotes}
-                            {req.eligibleVoters > 0 ? ` of ${req.eligibleVoters}` : ""} voted
-                            {req.eligibleVoters > 0 && (
-                              <span className="font-semibold text-foreground tabular-nums">
-                                ({Math.round(req.stats.participationRate)}% / 70% min. voters)
-                              </span>
+                      {/* Clean Consensus Meter (hidden on 1-on-1 Adashe turn swap requests) */}
+                      {req.ballotKind === "adashe" && req.proposalType === "swap_positions" ? (
+                        <div className="rounded-xl border border-primary/20 bg-primary/[0.05] px-3.5 py-2.5 text-xs font-medium text-muted-foreground">
+                          1-on-1 turn swap request — only the invited circle member needs to accept.
+                        </div>
+                      ) : (
+                        <div className="space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="inline-flex items-center gap-1.5 font-medium text-muted-foreground">
+                              <Users className="h-3.5 w-3.5" />
+                              {req.stats.totalVotes}
+                              {req.eligibleVoters > 0 ? ` of ${req.eligibleVoters}` : ""} voted
+                              {req.eligibleVoters > 0 && (
+                                <span className="font-semibold text-foreground tabular-nums">
+                                  ({Math.round(req.stats.participationRate)}% / 70% min. voters)
+                                </span>
+                              )}
+                            </span>
+                            <span className="font-bold text-foreground tabular-nums">
+                              {Math.round(req.stats.approvalRate)}% / {req.threshold}% needed
+                            </span>
+                          </div>
+
+                          <div className="flex h-2 w-full overflow-hidden rounded-full bg-secondary">
+                            {req.stats.totalVotes > 0 && (
+                              <>
+                                <div
+                                  className="h-full bg-primary transition-all duration-500"
+                                  style={{ width: `${req.stats.approvalRate}%` }}
+                                />
+                                <div
+                                  className="h-full bg-destructive/80 transition-all duration-500"
+                                  style={{ width: `${req.stats.rejectionRate}%` }}
+                                />
+                              </>
                             )}
-                          </span>
-                          <span className="font-bold text-foreground tabular-nums">
-                            {Math.round(req.stats.approvalRate)}% / {req.threshold}% needed
-                          </span>
-                        </div>
+                          </div>
 
-                        <div className="flex h-2 w-full overflow-hidden rounded-full bg-secondary">
-                          {req.stats.totalVotes > 0 && (
-                            <>
-                              <div
-                                className="h-full bg-primary transition-all duration-500"
-                                style={{ width: `${req.stats.approvalRate}%` }}
-                              />
-                              <div
-                                className="h-full bg-destructive/80 transition-all duration-500"
-                                style={{ width: `${req.stats.rejectionRate}%` }}
-                              />
-                            </>
-                          )}
+                          <div className="flex items-center justify-between text-[11px] font-medium text-muted-foreground tabular-nums">
+                            <span className="text-primary">Approve ({req.stats.approveVotes})</span>
+                            <span className="text-destructive/90">Reject ({req.stats.rejectVotes})</span>
+                          </div>
                         </div>
-
-                        <div className="flex items-center justify-between text-[11px] font-medium text-muted-foreground tabular-nums">
-                          <span className="text-primary">Approve ({req.stats.approveVotes})</span>
-                          <span className="text-destructive/90">Reject ({req.stats.rejectVotes})</span>
-                        </div>
-                      </div>
+                      )}
 
                       {/* Clean Action Footer */}
                       {req.hasVoted ? (
@@ -639,7 +649,9 @@ const VotesPage = () => {
                           {req.userVote === "approve" ? (
                             <>
                               <CheckCircle2 className="h-4 w-4" />
-                              You voted to Approve
+                              {req.ballotKind === "adashe" && req.proposalType === "swap_positions"
+                                ? "You accepted this turn swap"
+                                : "You voted to Approve"}
                             </>
                           ) : (
                             <>
@@ -657,17 +669,19 @@ const VotesPage = () => {
                           <Button
                             type="button"
                             onClick={() => handleVote(req.requestId, "approve", req.ballotKind)}
-                            disabled={pendingVoteId === req.requestId}
+                            disabled={Boolean(pendingVoteId)}
                             className="h-12 gap-2 rounded-xl font-bold shadow-sm"
                           >
                             <ThumbsUp className="h-4 w-4" />
-                            Approve
+                            {req.ballotKind === "adashe" && req.proposalType === "swap_positions"
+                              ? "Accept Swap"
+                              : "Approve"}
                           </Button>
                           <Button
                             type="button"
                             variant="outline"
                             onClick={() => handleVote(req.requestId, "reject", req.ballotKind)}
-                            disabled={pendingVoteId === req.requestId}
+                            disabled={Boolean(pendingVoteId)}
                             className="h-12 gap-2 rounded-xl border-destructive/35 font-bold text-destructive hover:bg-destructive/10 hover:text-destructive"
                           >
                             <ThumbsDown className="h-4 w-4" />

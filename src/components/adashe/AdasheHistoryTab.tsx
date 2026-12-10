@@ -59,10 +59,12 @@ export function AdasheHistoryTab({
     Number(circle.fee_percent_snapshot ?? 0),
     Number(circle.fee_cap_snapshot ?? 0)
   );
-  const payoutFeeDisplay =
-    payoutBreakdown.fee > 0
-      ? `₦${payoutBreakdown.fee.toLocaleString("en-NG", { maximumFractionDigits: 2 })} (${payoutBreakdown.feePercent}%)`
+  const formatFeeBreakdown = (b: ReturnType<typeof computeAdashePayoutFee>) =>
+    b.fee > 0
+      ? `₦${b.fee.toLocaleString("en-NG", { maximumFractionDigits: 2 })} (${b.feePercent}%${b.isCapped ? ", capped" : ""})`
       : "₦0.00 (0%)";
+
+  const payoutFeeDisplay = formatFeeBreakdown(payoutBreakdown);
 
   const handleExportPdf = () => {
     PDFGenerator.generateAdasheScheduleReport({
@@ -151,7 +153,7 @@ export function AdasheHistoryTab({
       kind: "deposit",
       title: "Adashe Pot Payout",
       amount: cycleFee.net,
-      fee: cycleFee.fee,
+      fee: 0,
       status: "completed",
       date: cycle.paid_out_at || cycle.due_date,
       reference: cycle.payout_reference_id || cycle.payout_transaction_id || `ADASHE-R${cycle.cycle_number}`,
@@ -170,11 +172,13 @@ export function AdasheHistoryTab({
         { label: "Gross Pot", value: `₦${cycleFee.gross.toLocaleString("en-NG", { maximumFractionDigits: 2 })}` },
         {
           label: "Payout Fee",
-          value:
-            cycleFee.fee > 0
-              ? `₦${cycleFee.fee.toLocaleString("en-NG", { maximumFractionDigits: 2 })} (${cycleFee.feePercent}%)`
-              : "₦0.00 (0%)",
+          value: formatFeeBreakdown(cycleFee),
           highlight: cycleFee.fee === 0,
+        },
+        {
+          label: "Net Credited",
+          value: `₦${cycleFee.net.toLocaleString("en-NG", { maximumFractionDigits: 2 })}`,
+          highlight: true,
         },
       ],
     });
@@ -182,21 +186,40 @@ export function AdasheHistoryTab({
 
   const openAuditReceiptIfMonetary = (event: AdasheAuditEvent) => {
     const meta = event.metadata || {};
-    const amount = Number(
-      meta.amount ||
-        meta.net_amount ||
-        meta.total_refunded ||
-        meta.gross_amount ||
-        meta.net_payout ||
-        meta.pot_amount ||
-        0
-    );
-    if (!amount || amount <= 0) return;
-
     const isPayout = event.event_type === "cycle_paid_out";
     const isRefund = event.event_type.includes("refund");
     const isPayment = event.event_type === "cycle_contribution_paid";
     if (!isPayout && !isRefund && !isPayment) return;
+
+    const amount = isPayout
+      ? Number(
+          meta.net_amount ||
+            meta.net_payout ||
+            meta.amount ||
+            meta.gross_amount ||
+            meta.pot_amount ||
+            0
+        )
+      : Number(
+          meta.amount ||
+            meta.total_refunded ||
+            meta.net_amount ||
+            meta.gross_amount ||
+            meta.net_payout ||
+            meta.pot_amount ||
+            0
+        );
+    if (!amount || amount <= 0) return;
+
+    const rawPayoutFee = Number(meta.fee ?? meta.platform_fee ?? 0);
+    const rawGrossPot = Number(meta.gross_amount ?? meta.pot_amount ?? (rawPayoutFee > 0 ? amount + rawPayoutFee : 0));
+    const computedAuditFee = isPayout
+      ? computeAdashePayoutFee(
+          rawGrossPot > 0 ? rawGrossPot : amount,
+          Number(circle.fee_percent_snapshot ?? 0),
+          Number(circle.fee_cap_snapshot ?? 0)
+        )
+      : null;
 
     setActiveReceipt({
       kind: isRefund ? "refund" : isPayout ? "deposit" : "contribution",
@@ -206,7 +229,7 @@ export function AdasheHistoryTab({
           ? "Adashe Pot Payout"
           : "Adashe Round Payment",
       amount,
-      fee: Number(meta.fee || 0),
+      fee: 0,
       status: "completed",
       date: event.created_at,
       reference: meta.reference_id || meta.transaction_id || event.id.slice(0, 12).toUpperCase(),
@@ -218,6 +241,31 @@ export function AdasheHistoryTab({
         { label: "Circle", value: group.name },
         ...(meta.cycle_number
           ? [{ label: "Round", value: `Round ${meta.cycle_number} of ${circle.member_limit}` }]
+          : []),
+        ...(isPayout && rawGrossPot > 0
+          ? [
+              {
+                label: "Gross Pot",
+                value: `₦${rawGrossPot.toLocaleString("en-NG", { maximumFractionDigits: 2 })}`,
+              },
+              {
+                label: "Payout Fee",
+                value:
+                  rawPayoutFee > 0
+                    ? `₦${rawPayoutFee.toLocaleString("en-NG", { maximumFractionDigits: 2 })}${
+                        computedAuditFee && computedAuditFee.feePercent > 0
+                          ? ` (${computedAuditFee.feePercent}%${computedAuditFee.isCapped ? ", capped" : ""})`
+                          : ""
+                      }`
+                    : "₦0.00 (0%)",
+                highlight: rawPayoutFee === 0,
+              },
+              {
+                label: "Net Credited",
+                value: `₦${amount.toLocaleString("en-NG", { maximumFractionDigits: 2 })}`,
+                highlight: true,
+              },
+            ]
           : []),
       ],
     });

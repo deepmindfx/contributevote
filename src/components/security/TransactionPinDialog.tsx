@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Eye, EyeOff, KeyRound, Lock, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -47,6 +47,7 @@ export function TransactionPinDialog({
   const [showPin, setShowPin] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     if (open) {
@@ -61,7 +62,7 @@ export function TransactionPinDialog({
 
   const handleCreateAndAuthorize = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (busy) return;
+    if (submittingRef.current || busy) return;
     if (!/^\d{4}$/.test(pin)) {
       setError("Enter a 4-digit numeric PIN.");
       return;
@@ -71,6 +72,7 @@ export function TransactionPinDialog({
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     setError("");
     try {
@@ -90,18 +92,20 @@ export function TransactionPinDialog({
     } catch (err: any) {
       setError(err?.message || "Failed to save PIN.");
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
   const handleVerifyAndProceed = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (busy) return;
+    if (submittingRef.current || busy) return;
     if (!/^\d{4}$/.test(pin)) {
       setError("Enter your 4-digit Transaction PIN.");
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     setError("");
     try {
@@ -118,6 +122,7 @@ export function TransactionPinDialog({
       setError(err?.message || "Could not verify PIN.");
       setPin("");
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };

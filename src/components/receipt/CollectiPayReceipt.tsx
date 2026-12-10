@@ -298,14 +298,27 @@ export const CollectiPayReceipt: React.FC<CollectiPayReceiptProps> = ({
     });
   }
   if ((data.fee || 0) > 0 || (data.vat || 0) > 0) {
-    detailRows.push({ label: "Transfer Amount", value: formatNaira(data.amount) });
-    detailRows.push({ label: "Transaction Fee", value: formatNaira(data.fee || 0) });
-    if (typeof data.vat === "number") detailRows.push({ label: "VAT on Transfer Fee", value: formatNaira(data.vat) });
-    detailRows.push({
-      label: statusMeta.tone === "failed" ? "Amount Refunded" : "Total Debited",
-      value: formatNaira(totalAmount),
-      highlight: true,
-    });
+    if (isCreditDisplay) {
+      detailRows.push({ label: "Gross Amount", value: formatNaira(totalAmount) });
+      detailRows.push({ label: "Platform Fee", value: formatNaira(data.fee || 0) });
+      if (typeof data.vat === "number" && data.vat > 0) {
+        detailRows.push({ label: "VAT", value: formatNaira(data.vat) });
+      }
+      detailRows.push({
+        label: "Net Credited",
+        value: formatNaira(data.amount),
+        highlight: true,
+      });
+    } else {
+      detailRows.push({ label: "Transfer Amount", value: formatNaira(data.amount) });
+      detailRows.push({ label: "Transaction Fee", value: formatNaira(data.fee || 0) });
+      if (typeof data.vat === "number") detailRows.push({ label: "VAT on Transfer Fee", value: formatNaira(data.vat) });
+      detailRows.push({
+        label: statusMeta.tone === "failed" ? "Amount Refunded" : "Total Debited",
+        value: formatNaira(totalAmount),
+        highlight: true,
+      });
+    }
   }
   detailRows.push({ label: "Date & Time", value: formatDateTime(data.date) });
   if (data.reference) {

@@ -69,7 +69,7 @@ export const DiscoverService = {
     limit: number = 12
   ) {
     try {
-      let query = supabase
+      let query = (supabase as any)
         .from('contribution_groups')
         .select('*', { count: 'exact' })
         .eq('privacy', 'public')
@@ -194,7 +194,7 @@ export const DiscoverService = {
    */
   async getMarketplaceStats() {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await (supabase as any)
         .from('contribution_groups')
         .select('current_amount, target_amount, status')
         .eq('privacy', 'public')
@@ -203,12 +203,13 @@ export const DiscoverService = {
 
       if (error) throw error;
 
-      const totalGroups = data?.length || 0;
-      const totalFunded = data?.reduce((sum, g) => sum + (g.current_amount || 0), 0) || 0;
-      const activeGroups = data?.filter(g => g.status === 'active').length || 0;
-      const completedGroups = data?.filter(g => 
-        g.current_amount >= g.target_amount
-      ).length || 0;
+      const rows = (data || []) as Array<{ current_amount?: number | null; target_amount?: number | null; status?: string | null }>;
+      const totalGroups = rows.length;
+      const totalFunded = rows.reduce((sum, g) => sum + (g.current_amount || 0), 0);
+      const activeGroups = rows.filter((g) => g.status === 'active').length;
+      const completedGroups = rows.filter((g) =>
+        (g.current_amount || 0) >= (g.target_amount || 0) && (g.target_amount || 0) > 0
+      ).length;
 
       return {
         totalGroups,
@@ -235,7 +236,7 @@ export const DiscoverService = {
       const sevenDaysAgo = new Date();
       sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
 
-      const { data, error } = await supabase
+      const { data, error } = await (supabase as any)
         .from('contribution_groups')
         .select('*')
         .eq('privacy', 'public')
@@ -258,7 +259,7 @@ export const DiscoverService = {
    */
   async getFeaturedGroups(limit: number = 6) {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await (supabase as any)
         .from('contribution_groups')
         .select('*')
         .eq('privacy', 'public')
@@ -281,7 +282,7 @@ export const DiscoverService = {
    */
   async getCategoriesWithCounts() {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await (supabase as any)
         .from('contribution_groups')
         .select('category')
         .eq('privacy', 'public')
@@ -292,8 +293,10 @@ export const DiscoverService = {
 
       // Count groups per category
       const categoryCounts: Record<string, number> = {};
-      data?.forEach(group => {
-        categoryCounts[group.category] = (categoryCounts[group.category] || 0) + 1;
+      ((data || []) as Array<{ category?: string | null }>).forEach((group) => {
+        if (group.category) {
+          categoryCounts[group.category] = (categoryCounts[group.category] || 0) + 1;
+        }
       });
 
       return categoryCounts;

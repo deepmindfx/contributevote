@@ -39,7 +39,7 @@ export async function probeExplainerAudioTrack(lang: AdasheLanguageCode): Promis
     availabilityCache.set(lang, isAudio);
     return isAudio;
   } catch {
-    availabilityCache.set(lang, false);
+    // Do not permanently cache transient network/abort errors as unavailable
     return false;
   }
 }

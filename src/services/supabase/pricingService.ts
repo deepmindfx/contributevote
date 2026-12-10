@@ -57,23 +57,26 @@ export function withdrawalFee(amount: number, rate: number) {
 }
 
 export function computeAdashePayoutFee(grossPot: number, feePercent: number, feeCap?: number | null) {
-  const gross = Math.max(0, Number(grossPot) || 0);
+  const grossCents = Math.round(Math.max(0, Number(grossPot) || 0) * 100);
+  const gross = grossCents / 100;
   const pct = Math.max(0, Number(feePercent) || 0);
-  const cap = Math.max(0, Number(feeCap) || 0);
-  if (gross <= 0 || pct <= 0) {
+  const capCents = Math.round(Math.max(0, Number(feeCap) || 0) * 100);
+  const cap = capCents / 100;
+  if (grossCents <= 0 || pct <= 0) {
     return { gross, fee: 0, net: gross, feePercent: 0, feeCap: cap, isCapped: false };
   }
-  const rawFee = Math.round(gross * pct) / 100;
-  const cappedFee = cap > 0 ? Math.min(rawFee, cap) : rawFee;
-  const finalFee = Math.min(cappedFee, Math.max(gross - 0.01, 0));
-  const net = Math.round((gross - finalFee) * 100) / 100;
+  const pctBps = Math.round(pct * 100);
+  const rawFeeCents = Math.floor((grossCents * pctBps + 5000) / 10_000);
+  const cappedFeeCents = capCents > 0 ? Math.min(rawFeeCents, capCents) : rawFeeCents;
+  const finalFeeCents = Math.min(cappedFeeCents, Math.max(grossCents - 1, 0));
+  const netCents = grossCents - finalFeeCents;
   return {
     gross,
-    fee: finalFee,
-    net,
+    fee: finalFeeCents / 100,
+    net: netCents / 100,
     feePercent: pct,
     feeCap: cap,
-    isCapped: cap > 0 && rawFee > cap,
+    isCapped: capCents > 0 && rawFeeCents > capCents,
   };
 }
 

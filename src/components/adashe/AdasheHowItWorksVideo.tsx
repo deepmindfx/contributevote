@@ -97,6 +97,11 @@ export function getExplainerCopy(lang: AdasheLanguageCode): LocalizedExplainerPa
   return SCRIPTS.languages[lang] || SCRIPTS.languages.en;
 }
 
+// Minimal valid 1-sample silent WAV used solely to unlock a reused HTMLAudioElement
+// inside a synchronous user click gesture on iOS Safari while probing MP3 availability.
+const SILENT_WAV_DATA_URI =
+  "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+
 const DEMO_MEMBERS = [
   { id: 1, name: "Hauwa", fullName: "Hauwa Bello", initials: "HB", angleDeg: -90 },
   { id: 2, name: "Tunde", fullName: "Tunde Adebayo", initials: "TA", angleDeg: -18 },
@@ -173,6 +178,16 @@ export function AdasheHowItWorksVideo({
   const soundEngineRef = useRef<ExplainerSoundEngine | null>(null);
   const firedBeatsRef = useRef<Set<string>>(new Set());
   const lastSpokenSceneRef = useRef<number>(-1);
+  const pendingMetadataCleanupRef = useRef<(() => void) | null>(null);
+  const unmountedRef = useRef(false);
+
+  // Live state refs to avoid stale closures in async probe & loadedmetadata callbacks
+  const isPlayingRef = useRef(false);
+  const mutedRef = useRef(false);
+  const hasStartedRef = useRef(false);
+  const endedRef = useRef(false);
+  const audioModeRef = useRef<ExplainerAudioMode>("checking");
+  const sceneIndexRef = useRef(0);
 
   // Use exact measured ElevenLabs track timings when HD MP3 is active; fall back to crisp 40s schedule
   const useExactAudioTimings =
@@ -196,12 +211,142 @@ export function AdasheHowItWorksVideo({
   const sceneLocalSec = Math.max(0, displayMs / 1000 - currentSceneTiming.startSec);
   const sceneProgress = Math.max(0, Math.min(1, sceneLocalSec / sceneDurationSec));
 
+  isPlayingRef.current = isPlaying;
+  mutedRef.current = muted;
+  hasStartedRef.current = hasStarted;
+  endedRef.current = ended;
+  audioModeRef.current = audioMode;
+  sceneIndexRef.current = sceneIndex;
+
   const ensureSoundEngine = useCallback(() => {
     if (!soundEngineRef.current) {
       soundEngineRef.current = new ExplainerSoundEngine();
     }
     return soundEngineRef.current;
   }, []);
+
+  const ensureAudioEl = useCallback(() => {
+    if (!audioElRef.current) {
+      const el = new Audio();
+      el.preload = "auto";
+      audioElRef.current = el;
+    }
+    return audioElRef.current;
+  }, []);
+
+  const clearPendingMetadataListener = useCallback(() => {
+    if (pendingMetadataCleanupRef.current) {
+      pendingMetadataCleanupRef.current();
+      pendingMetadataCleanupRef.current = null;
+    }
+  }, []);
+
+  const unlockAudioOnGesture = useCallback(() => {
+    ensureSoundEngine().unlock();
+    const el = ensureAudioEl();
+    if (!el.src && audioModeRef.current === "checking") {
+      try {
+        el.muted = true;
+        el.src = SILENT_WAV_DATA_URI;
+        const p = el.play();
+        if (p) {
+          void p
+            .then(() => {
+              if (el.src === SILENT_WAV_DATA_URI) {
+                el.pause();
+              }
+            })
+            .catch(() => undefined);
+        }
+      } catch {
+        // Ignore gesture unlock errors
+      }
+    }
+  }, [ensureAudioEl, ensureSoundEngine]);
+
+  const startHtmlAudioAt = useCallback(
+    (targetSec: number, isActiveCheck?: () => boolean) => {
+      clearPendingMetadataListener();
+      if (
+        unmountedRef.current ||
+        !isPlayingRef.current ||
+        mutedRef.current ||
+        endedRef.current ||
+        audioModeRef.current !== "elevenlabs" ||
+        (isActiveCheck && !isActiveCheck())
+      ) {
+        return;
+      }
+      const el = audioElRef.current;
+      if (!el) return;
+
+      const runPlay = () => {
+        if (
+          unmountedRef.current ||
+          !isPlayingRef.current ||
+          mutedRef.current ||
+          endedRef.current ||
+          audioModeRef.current !== "elevenlabs" ||
+          (isActiveCheck && !isActiveCheck())
+        ) {
+          return;
+        }
+        try {
+          el.muted = false;
+          const maxSeek =
+            Number.isFinite(el.duration) && el.duration > 0.1
+              ? el.duration - 0.05
+              : targetSec;
+          el.currentTime = Math.max(0, Math.min(targetSec, maxSeek));
+          const playPromise = el.play();
+          if (playPromise) {
+            void playPromise.catch((err: unknown) => {
+              const errName = (err as { name?: string } | null)?.name;
+              // AbortError happens normally during rapid play/pause/seek/lang switch — never downgrade HD audio!
+              if (errName === "AbortError") return;
+              if (
+                unmountedRef.current ||
+                !isPlayingRef.current ||
+                mutedRef.current ||
+                endedRef.current ||
+                audioModeRef.current !== "elevenlabs" ||
+                (isActiveCheck && !isActiveCheck())
+              ) {
+                return;
+              }
+              audioModeRef.current = "fallback";
+              setAudioMode("fallback");
+            });
+          }
+        } catch {
+          if (
+            !unmountedRef.current &&
+            isPlayingRef.current &&
+            !mutedRef.current &&
+            audioModeRef.current === "elevenlabs" &&
+            (!isActiveCheck || isActiveCheck())
+          ) {
+            audioModeRef.current = "fallback";
+            setAudioMode("fallback");
+          }
+        }
+      };
+
+      if (el.readyState >= 1) {
+        runPlay();
+      } else {
+        const onLoadedMetadata = () => {
+          clearPendingMetadataListener();
+          runPlay();
+        };
+        el.addEventListener("loadedmetadata", onLoadedMetadata, { once: true });
+        pendingMetadataCleanupRef.current = () => {
+          el.removeEventListener("loadedmetadata", onLoadedMetadata);
+        };
+      }
+    },
+    [clearPendingMetadataListener]
+  );
 
   const updateScrubberDom = useCallback(
     (ms: number) => {
@@ -219,6 +364,8 @@ export function AdasheHowItWorksVideo({
   // Probe ElevenLabs MP3 availability whenever language changes
   useEffect(() => {
     let active = true;
+    clearPendingMetadataListener();
+    audioModeRef.current = "checking";
     setAudioMode("checking");
     stopSceneFallbackSpeech();
 
@@ -228,12 +375,11 @@ export function AdasheHowItWorksVideo({
     }
 
     const nextCopy = getExplainerCopy(lang);
-    const currentScene = sceneIndex;
 
     probeExplainerAudioTrack(lang).then((available) => {
-      if (!active) return;
+      if (!active || unmountedRef.current) return;
 
-      // Align timeline cleanly to the start of the active scene in the newly chosen language
+      // Align timeline cleanly using LIVE refs (not stale closure values from before probe resolved)
       const nextTimings =
         available &&
         Array.isArray(nextCopy.audioSceneTimings) &&
@@ -244,56 +390,45 @@ export function AdasheHowItWorksVideo({
         available && typeof nextCopy.audioDurationSec === "number" && nextCopy.audioDurationSec > 0
           ? nextCopy.audioDurationSec
           : SCRIPTS.totalDurationSec;
+      const nextDurationMs = nextDurationSec * 1000;
 
-      const alignedStartMs = hasStarted
-        ? (nextTimings[currentScene]?.startSec ?? 0) * 1000
-        : 0;
-
-      if (hasStarted && !ended) {
+      if (endedRef.current) {
+        // Keep ended state synced to the newly selected language's duration & 100% scrubber
+        elapsedMsRef.current = nextDurationMs;
+        setDisplayMs(nextDurationMs);
+        if (scrubFillRef.current) scrubFillRef.current.style.width = "100%";
+        if (scrubKnobRef.current) scrubKnobRef.current.style.left = "100%";
+      } else if (hasStartedRef.current) {
+        const currentScene = Math.min(sceneIndexRef.current, nextTimings.length - 1);
+        const alignedStartMs = Math.max(
+          0,
+          Math.min(nextDurationMs - 100, (nextTimings[currentScene]?.startSec ?? 0) * 1000)
+        );
         elapsedMsRef.current = alignedStartMs;
         firedBeatsRef.current.clear();
         setDisplayMs(alignedStartMs);
         setSceneNonce((n) => n + 1);
-        const pct = Math.max(0, Math.min(100, (alignedStartMs / (nextDurationSec * 1000)) * 100));
+        const pct = Math.max(0, Math.min(100, (alignedStartMs / nextDurationMs) * 100));
         if (scrubFillRef.current) scrubFillRef.current.style.width = `${pct}%`;
         if (scrubKnobRef.current) scrubKnobRef.current.style.left = `${pct}%`;
       }
 
       if (available) {
+        audioModeRef.current = "elevenlabs";
         setAudioMode("elevenlabs");
-        if (!audioElRef.current) {
-          audioElRef.current = new Audio();
-          audioElRef.current.preload = "auto";
-        }
-        const el = audioElRef.current;
+        const el = ensureAudioEl();
         const targetUrl = getExplainerAudioUrl(lang);
         const urlChanged = !el.src.endsWith(targetUrl);
         if (urlChanged) {
           el.src = targetUrl;
           el.load();
         }
-        el.muted = muted;
-        if (isPlaying && !muted) {
-          const seekSec = alignedStartMs / 1000;
-          const startPlayback = () => {
-            if (!active) return;
-            try {
-              if (seekSec > 0) el.currentTime = seekSec;
-              void el.play().catch(() => {
-                if (active) setAudioMode("fallback");
-              });
-            } catch {
-              if (active) setAudioMode("fallback");
-            }
-          };
-
-          if (el.readyState >= 1) {
-            startPlayback();
-          } else {
-            el.addEventListener("loadedmetadata", startPlayback, { once: true });
-          }
+        el.muted = mutedRef.current;
+        if (isPlayingRef.current && !mutedRef.current && !endedRef.current) {
+          startHtmlAudioAt(elapsedMsRef.current / 1000, () => active);
         }
       } else {
+        audioModeRef.current = "fallback";
         setAudioMode("fallback");
         lastSpokenSceneRef.current = -1;
       }
@@ -301,31 +436,13 @@ export function AdasheHowItWorksVideo({
 
     return () => {
       active = false;
+      clearPendingMetadataListener();
     };
-  }, [lang]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Sync mute state cleanly to active audio & speech
-  useEffect(() => {
-    if (audioElRef.current) {
-      audioElRef.current.muted = muted;
-      if (!muted && isPlaying && audioMode === "elevenlabs") {
-        audioElRef.current.currentTime = elapsedMsRef.current / 1000;
-        void audioElRef.current.play().catch(() => setAudioMode("fallback"));
-      }
-    }
-    if (muted) {
-      stopSceneFallbackSpeech();
-    } else if (isPlaying && audioMode === "fallback") {
-      // Immediately speak current scene when user unmutes mid-playback
-      const idx = getSceneIndexForMs(elapsedMsRef.current, activeTimings, totalDurationSec);
-      lastSpokenSceneRef.current = idx;
-      speakSceneFallback(copy.scenes[idx].narration, copy.speechLang);
-    }
-  }, [muted, isPlaying, audioMode, copy, activeTimings, totalDurationSec]);
+  }, [lang, clearPendingMetadataListener, ensureAudioEl, startHtmlAudioAt]);
 
   // Trigger Web Speech narration + Web Audio foley cues when in fallback mode
   useEffect(() => {
-    if (!isPlaying || muted) return;
+    if (!isPlaying || muted || ended) return;
 
     if (audioMode === "fallback") {
       if (lastSpokenSceneRef.current !== sceneIndex) {
@@ -334,7 +451,7 @@ export function AdasheHowItWorksVideo({
         speakSceneFallback(copy.scenes[sceneIndex].narration, copy.speechLang);
       }
     }
-  }, [isPlaying, muted, audioMode, sceneIndex, copy, ensureSoundEngine]);
+  }, [isPlaying, muted, ended, audioMode, sceneIndex, copy, ensureSoundEngine]);
 
   // Trigger synchronized studio motion foley beats on key visual moments (in fallback mode)
   useEffect(() => {
@@ -397,26 +514,33 @@ export function AdasheHowItWorksVideo({
       const deltaMs = Math.min(100, now - lastRafRef.current);
       lastRafRef.current = now;
 
-      // When ElevenLabs MP3 is actively playing, slave timeline directly to audio clock for zero drift
-      const useAudioClock =
-        audioMode === "elevenlabs" &&
-        !muted &&
-        audioElRef.current &&
-        !audioElRef.current.paused &&
-        Number.isFinite(audioElRef.current.currentTime);
+      // When ElevenLabs MP3 is actively playing (and not mid-seek), slave timeline directly to audio clock
+      const el = audioElRef.current;
+      const isElevenLabsActive = audioMode === "elevenlabs" && !muted && Boolean(el);
+      const audioEnded = Boolean(isElevenLabsActive && el!.ended);
+      const useAudioClock = Boolean(
+        isElevenLabsActive &&
+          !el!.paused &&
+          !el!.seeking &&
+          !el!.ended &&
+          Number.isFinite(el!.currentTime)
+      );
 
       const nextMs = useAudioClock
-        ? audioElRef.current!.currentTime * 1000
+        ? el!.currentTime * 1000
         : elapsedMsRef.current + deltaMs;
 
-      if (nextMs >= totalDurationMs || (useAudioClock && audioElRef.current!.ended)) {
+      if (nextMs >= totalDurationMs || audioEnded) {
         elapsedMsRef.current = totalDurationMs;
+        isPlayingRef.current = false;
+        endedRef.current = true;
+        clearPendingMetadataListener();
         updateScrubberDom(totalDurationMs);
         setDisplayMs(totalDurationMs);
         setIsPlaying(false);
         setEnded(true);
-        if (audioElRef.current) {
-          audioElRef.current.pause();
+        if (el) {
+          el.pause();
         }
         stopSceneFallbackSpeech();
         return;
@@ -436,61 +560,108 @@ export function AdasheHowItWorksVideo({
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [isPlaying, audioMode, muted, totalDurationMs, updateScrubberDom]);
+  }, [isPlaying, audioMode, muted, totalDurationMs, updateScrubberDom, clearPendingMetadataListener]);
 
-  // Clean up audio & speech on unmount
+  // Clean up audio, metadata listeners & speech on unmount
   useEffect(() => {
+    unmountedRef.current = false;
     return () => {
+      unmountedRef.current = true;
+      isPlayingRef.current = false;
+      clearPendingMetadataListener();
       stopSceneFallbackSpeech();
       if (audioElRef.current) {
         audioElRef.current.pause();
-        audioElRef.current.src = "";
+        audioElRef.current.removeAttribute("src");
+        audioElRef.current.load();
+        audioElRef.current = null;
       }
       soundEngineRef.current?.dispose();
+      soundEngineRef.current = null;
     };
-  }, []);
+  }, [clearPendingMetadataListener]);
 
-  const syncAudioPlay = useCallback(
-    (startMs: number) => {
-      ensureSoundEngine().unlock();
-      if (audioMode === "elevenlabs" && audioElRef.current && !muted) {
-        try {
-          audioElRef.current.currentTime = startMs / 1000;
-          void audioElRef.current.play().catch(() => setAudioMode("fallback"));
-        } catch {
-          setAudioMode("fallback");
-        }
+  const handleToggleMute = useCallback(() => {
+    triggerAdasheHaptic(8);
+    const nextMuted = !mutedRef.current;
+    mutedRef.current = nextMuted;
+    setMuted(nextMuted);
+    clearPendingMetadataListener();
+
+    if (nextMuted) {
+      if (audioElRef.current) {
+        audioElRef.current.muted = true;
+        audioElRef.current.pause();
       }
-    },
-    [audioMode, muted, ensureSoundEngine]
-  );
+      stopSceneFallbackSpeech();
+      return;
+    }
+
+    // Unmuting synchronously inside user click gesture (critical for iOS Safari)
+    unlockAudioOnGesture();
+    if (audioElRef.current) {
+      audioElRef.current.muted = false;
+    }
+    if (isPlayingRef.current && !endedRef.current) {
+      if (audioModeRef.current === "elevenlabs") {
+        startHtmlAudioAt(elapsedMsRef.current / 1000);
+      } else if (audioModeRef.current === "fallback") {
+        const idx = getSceneIndexForMs(elapsedMsRef.current, activeTimings, totalDurationSec);
+        lastSpokenSceneRef.current = idx;
+        speakSceneFallback(copy.scenes[idx].narration, copy.speechLang);
+      }
+    }
+  }, [
+    activeTimings,
+    clearPendingMetadataListener,
+    copy,
+    startHtmlAudioAt,
+    totalDurationSec,
+    unlockAudioOnGesture,
+  ]);
 
   const handlePlayPause = useCallback(() => {
     triggerAdasheHaptic(10);
     if (ended || elapsedMsRef.current >= totalDurationMs - 50) {
       // Restart from 0
+      unlockAudioOnGesture();
       elapsedMsRef.current = 0;
       firedBeatsRef.current.clear();
       lastSpokenSceneRef.current = -1;
+      endedRef.current = false;
+      hasStartedRef.current = true;
+      isPlayingRef.current = true;
       updateScrubberDom(0);
       setDisplayMs(0);
       setEnded(false);
       setHasStarted(true);
       setSceneNonce((n) => n + 1);
       setIsPlaying(true);
-      syncAudioPlay(0);
+      stopSceneFallbackSpeech();
+      if (audioModeRef.current === "elevenlabs" && !mutedRef.current) {
+        startHtmlAudioAt(0);
+      } else if (audioModeRef.current === "fallback" && !mutedRef.current) {
+        lastSpokenSceneRef.current = 0;
+        speakSceneFallback(copy.scenes[0].narration, copy.speechLang);
+      }
       return;
     }
 
     if (isPlaying) {
+      isPlayingRef.current = false;
+      clearPendingMetadataListener();
       setIsPlaying(false);
       if (audioElRef.current) audioElRef.current.pause();
       stopSceneFallbackSpeech();
     } else {
+      unlockAudioOnGesture();
+      hasStartedRef.current = true;
+      isPlayingRef.current = true;
       setHasStarted(true);
       setIsPlaying(true);
-      syncAudioPlay(elapsedMsRef.current);
-      if (audioMode === "fallback" && !muted) {
+      if (audioModeRef.current === "elevenlabs" && !mutedRef.current) {
+        startHtmlAudioAt(elapsedMsRef.current / 1000);
+      } else if (audioModeRef.current === "fallback" && !mutedRef.current) {
         const idx = getSceneIndexForMs(elapsedMsRef.current, activeTimings, totalDurationSec);
         lastSpokenSceneRef.current = idx;
         speakSceneFallback(copy.scenes[idx].narration, copy.speechLang);
@@ -499,21 +670,25 @@ export function AdasheHowItWorksVideo({
   }, [
     ended,
     isPlaying,
-    audioMode,
-    muted,
     copy,
     activeTimings,
     totalDurationSec,
     totalDurationMs,
-    syncAudioPlay,
+    clearPendingMetadataListener,
+    startHtmlAudioAt,
+    unlockAudioOnGesture,
     updateScrubberDom,
   ]);
 
   const handleRestart = useCallback(() => {
     triggerAdasheHaptic(10);
+    unlockAudioOnGesture();
     elapsedMsRef.current = 0;
     firedBeatsRef.current.clear();
     lastSpokenSceneRef.current = -1;
+    endedRef.current = false;
+    hasStartedRef.current = true;
+    isPlayingRef.current = true;
     updateScrubberDom(0);
     setDisplayMs(0);
     setEnded(false);
@@ -521,8 +696,13 @@ export function AdasheHowItWorksVideo({
     setSceneNonce((n) => n + 1);
     setIsPlaying(true);
     stopSceneFallbackSpeech();
-    syncAudioPlay(0);
-  }, [syncAudioPlay, updateScrubberDom]);
+    if (audioModeRef.current === "elevenlabs" && !mutedRef.current) {
+      startHtmlAudioAt(0);
+    } else if (audioModeRef.current === "fallback" && !mutedRef.current) {
+      lastSpokenSceneRef.current = 0;
+      speakSceneFallback(copy.scenes[0].narration, copy.speechLang);
+    }
+  }, [copy, startHtmlAudioAt, unlockAudioOnGesture, updateScrubberDom]);
 
   const seekToMs = useCallback(
     (targetMs: number, autoPlay = true) => {
@@ -531,6 +711,9 @@ export function AdasheHowItWorksVideo({
       elapsedMsRef.current = clamped;
       firedBeatsRef.current.clear();
       lastSpokenSceneRef.current = -1;
+      endedRef.current = false;
+      hasStartedRef.current = true;
+      clearPendingMetadataListener();
       updateScrubberDom(clamped);
       setDisplayMs(clamped);
       setEnded(false);
@@ -539,26 +722,33 @@ export function AdasheHowItWorksVideo({
       stopSceneFallbackSpeech();
 
       if (autoPlay) {
+        unlockAudioOnGesture();
+        isPlayingRef.current = true;
         setIsPlaying(true);
-        syncAudioPlay(clamped);
-        if (audioMode === "fallback" && !muted) {
+        if (audioModeRef.current === "elevenlabs" && !mutedRef.current) {
+          startHtmlAudioAt(clamped / 1000);
+        } else if (audioModeRef.current === "fallback" && !mutedRef.current) {
           lastSpokenSceneRef.current = targetScene;
           ensureSoundEngine().playCue("scene_whoosh");
           speakSceneFallback(copy.scenes[targetScene].narration, copy.speechLang);
         }
-      } else if (audioElRef.current) {
-        audioElRef.current.currentTime = clamped / 1000;
+      } else if (audioElRef.current && audioElRef.current.readyState >= 1) {
+        try {
+          audioElRef.current.currentTime = clamped / 1000;
+        } catch {
+          // Ignore seek error while audio metadata is loading
+        }
       }
     },
     [
-      audioMode,
-      muted,
       copy,
       activeTimings,
       totalDurationSec,
       totalDurationMs,
+      clearPendingMetadataListener,
       ensureSoundEngine,
-      syncAudioPlay,
+      startHtmlAudioAt,
+      unlockAudioOnGesture,
       updateScrubberDom,
     ]
   );
@@ -1339,10 +1529,7 @@ export function AdasheHowItWorksVideo({
             {/* Audio Equalizer + Mute/Unmute */}
             <button
               type="button"
-              onClick={() => {
-                triggerAdasheHaptic(8);
-                setMuted((m) => !m);
-              }}
+              onClick={handleToggleMute}
               aria-label={muted ? "Unmute narration" : "Mute narration"}
               className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
                 muted

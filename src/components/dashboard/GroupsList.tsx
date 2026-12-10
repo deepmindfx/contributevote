@@ -85,18 +85,28 @@ export default function GroupsList() {
               const progress = isAdashe && adasheCircle
                 ? adasheCircle.circle_status === "forming"
                   ? Math.min(100, Math.round((members / Math.max(1, adasheCircle.member_limit)) * 100))
-                  : adasheCircle.circle_status === "completed"
+                  : adasheCircle.circle_status === "voting_schedule"
                     ? 100
-                    : Math.min(100, Math.round((adasheCircle.current_cycle_number / Math.max(1, adasheCircle.member_limit)) * 100))
+                    : adasheCircle.circle_status === "completed"
+                      ? 100
+                      : adasheCircle.circle_status === "cancelled"
+                        ? 0
+                        : Math.min(100, Math.round((adasheCircle.current_cycle_number / Math.max(1, adasheCircle.member_limit)) * 100))
                 : target > 0
                   ? Math.min(100, Math.max(0, Math.round((raised / target) * 100)))
                   : 0;
               const adasheSubtitle = adasheCircle
                 ? adasheCircle.circle_status === "forming"
                   ? `Forming · ${members} of ${adasheCircle.member_limit} joined`
-                  : adasheCircle.circle_status === "completed"
-                    ? `Completed · ${adasheCircle.member_limit} rounds`
-                    : `Round ${Math.max(1, adasheCircle.current_cycle_number)} of ${adasheCircle.member_limit} · ${adasheCircle.member_limit} members`
+                  : adasheCircle.circle_status === "voting_schedule"
+                    ? `Voting on turn order · ${adasheCircle.member_limit} members`
+                    : adasheCircle.circle_status === "paused"
+                      ? `Paused · Round ${Math.max(1, adasheCircle.current_cycle_number)} of ${adasheCircle.member_limit}`
+                      : adasheCircle.circle_status === "completed"
+                        ? `Completed · ${adasheCircle.member_limit} rounds`
+                        : adasheCircle.circle_status === "cancelled"
+                          ? `Cancelled · ${adasheCircle.member_limit} members`
+                          : `Round ${Math.max(1, adasheCircle.current_cycle_number)} of ${adasheCircle.member_limit} · ${adasheCircle.member_limit} members`
                 : `${members} ${members === 1 ? "member" : "members"}`;
 
               return (

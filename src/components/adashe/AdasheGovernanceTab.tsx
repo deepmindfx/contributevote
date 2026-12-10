@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   CheckCircle2,
   ChevronDown,
@@ -89,11 +89,14 @@ export function AdasheGovernanceTab({
 }: AdasheGovernanceTabProps) {
   const { t } = useAdasheLanguage(group.id);
   const [votingId, setVotingId] = useState<string | null>(null);
+  const votingRef = useRef(false);
   const [extendOpen, setExtendOpen] = useState(false);
   const [extraHours, setExtraHours] = useState(48);
   const [extendReason, setExtendReason] = useState("");
   const [submittingExtend, setSubmittingExtend] = useState(false);
+  const submittingExtendRef = useRef(false);
   const [submittingPause, setSubmittingPause] = useState(false);
+  const submittingPauseRef = useRef(false);
   const [refundOpen, setRefundOpen] = useState(false);
 
   const isActiveMember = myMembership?.status === "active";
@@ -111,7 +114,8 @@ export function AdasheGovernanceTab({
   const pastProposals = proposals.filter((p) => p.status !== "pending");
 
   const handleVote = async (proposalId: string, approve: boolean) => {
-    if (votingId) return;
+    if (votingRef.current || votingId) return;
+    votingRef.current = true;
     setVotingId(proposalId);
     try {
       const res = await AdasheService.voteAdasheProposal(proposalId, approve);
@@ -140,12 +144,14 @@ export function AdasheGovernanceTab({
     } catch (err: any) {
       toast.error(err?.message || "Couldn’t record your vote.");
     } finally {
+      votingRef.current = false;
       setVotingId(null);
     }
   };
 
   const handleCreateExtendGrace = async () => {
-    if (submittingExtend) return;
+    if (submittingExtendRef.current || submittingExtend) return;
+    submittingExtendRef.current = true;
     setSubmittingExtend(true);
     try {
       const res = await AdasheService.createAdasheProposal(
@@ -165,12 +171,13 @@ export function AdasheGovernanceTab({
     } catch (err: any) {
       toast.error(err?.message || "Couldn’t start due date extension vote.");
     } finally {
+      submittingExtendRef.current = false;
       setSubmittingExtend(false);
     }
   };
 
   const handlePauseOrResume = async () => {
-    if (submittingPause) return;
+    if (submittingPauseRef.current || submittingPause) return;
     const isPaused = circle.circle_status === "paused";
     const confirmed = window.confirm(
       isPaused
@@ -179,6 +186,7 @@ export function AdasheGovernanceTab({
     );
     if (!confirmed) return;
 
+    submittingPauseRef.current = true;
     setSubmittingPause(true);
     try {
       const res = await AdasheService.createAdasheProposal(
@@ -196,6 +204,7 @@ export function AdasheGovernanceTab({
     } catch (err: any) {
       toast.error(err?.message || "Couldn’t submit proposal.");
     } finally {
+      submittingPauseRef.current = false;
       setSubmittingPause(false);
     }
   };
@@ -379,7 +388,7 @@ export function AdasheGovernanceTab({
             <div className="grid grid-cols-2 gap-2.5">
               <Button
                 type="button"
-                disabled={votingId === proposal.id}
+                disabled={Boolean(votingId)}
                 onClick={() => handleVote(proposal.id, true)}
                 className="h-11 gap-2 rounded-xl font-bold"
               >
@@ -389,7 +398,7 @@ export function AdasheGovernanceTab({
               <Button
                 type="button"
                 variant="outline"
-                disabled={votingId === proposal.id}
+                disabled={Boolean(votingId)}
                 onClick={() => handleVote(proposal.id, false)}
                 className="h-11 gap-2 rounded-xl border-destructive/35 font-bold text-destructive hover:bg-destructive/10 hover:text-destructive"
               >

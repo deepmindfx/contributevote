@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   ArrowLeftRight,
   Calendar,
@@ -77,6 +77,7 @@ export function AdasheTurnsTab({
   const [swapTarget, setSwapTarget] = useState<AdasheCycle | null>(null);
   const [swapReason, setSwapReason] = useState("");
   const [submittingSwap, setSubmittingSwap] = useState(false);
+  const submittingSwapRef = useRef(false);
 
   const activeMembers = members.filter(
     (m) => m.status === "active" || m.status === "defaulted"
@@ -103,7 +104,8 @@ export function AdasheTurnsTab({
     myPosition > circle.current_cycle_number;
 
   const handleRequestSwap = async () => {
-    if (!swapTarget || submittingSwap) return;
+    if (!swapTarget || submittingSwapRef.current || submittingSwap) return;
+    submittingSwapRef.current = true;
     setSubmittingSwap(true);
     try {
       const res = await AdasheService.createAdasheProposal(
@@ -126,6 +128,7 @@ export function AdasheTurnsTab({
     } catch (err: any) {
       toast.error(err?.message || "Couldn’t send swap request.");
     } finally {
+      submittingSwapRef.current = false;
       setSubmittingSwap(false);
     }
   };

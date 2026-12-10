@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Lock, Repeat, ShieldCheck, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -45,6 +45,7 @@ export function AdasheInvitePreviewCard({
   const { lang, setLang, t } = useAdasheLanguage();
   const [bvn, setBvn] = useState("");
   const [verifying, setVerifying] = useState(false);
+  const verifyingRef = useRef(false);
 
   const amount = Number(preview.contribution_amount || 0);
   const memberLimit = Number(preview.member_limit || 2);
@@ -61,11 +62,13 @@ export function AdasheInvitePreviewCard({
 
   const handleVerifyBvn = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (verifyingRef.current || verifying) return;
     const clean = bvn.replace(/\D/g, "");
     if (clean.length !== 11) {
       toast.error("Please enter a valid 11-digit BVN.");
       return;
     }
+    verifyingRef.current = true;
     setVerifying(true);
     try {
       const res = await saveUserBvn(clean);
@@ -79,6 +82,7 @@ export function AdasheInvitePreviewCard({
     } catch (err: any) {
       toast.error(err?.message || "Failed to verify BVN.");
     } finally {
+      verifyingRef.current = false;
       setVerifying(false);
     }
   };

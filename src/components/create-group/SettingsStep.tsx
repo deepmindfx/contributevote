@@ -16,8 +16,6 @@ import CategoryIcon from "@/components/ui/CategoryIcon";
 import { getCategoryLabel } from "@/services/supabase/groupEnhancementService";
 import {
   formatAdasheDuration,
-  formatAdasheFrequency,
-  formatPayoutOrderMode,
   type AdashePayoutOrderMode,
 } from "@/services/supabase/adasheService";
 import {
@@ -124,7 +122,7 @@ export default function SettingsStep({
 
   const { lang, setLang, t } = useAdasheLanguage();
   const isAdashe = formData.groupType === "adashe";
-  const adasheAmount = Number(formData.contributionAmount || 0);
+  const adasheAmount = Number(formData.adasheContributionAmount || 0);
   const adasheMembers = Math.min(20, Math.max(2, Number(formData.memberLimit) || 5));
   const adashePot = adasheAmount * adasheMembers;
   const targetNum = isAdashe ? adashePot : Number(formData.targetAmount || 0);
@@ -624,7 +622,7 @@ export default function SettingsStep({
               </div>
             </div>
             <span className="shrink-0 rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold capitalize text-[#dbf5b4]">
-              {isAdashe ? formatAdasheFrequency(formData.adasheFrequency) : formData.frequency}
+              {isAdashe ? t.frequencyLabel(formData.adasheFrequency) : formData.frequency}
             </span>
           </div>
 
@@ -645,7 +643,7 @@ export default function SettingsStep({
               <div>
                 <span className="block text-[#b6dcc9]">Turn order &amp; payout</span>
                 <span className="mt-0.5 block text-sm font-semibold text-white">
-                  {formatPayoutOrderMode(formData.payoutOrderMode)} ·{" "}
+                  {t.payoutOrderLabel(formData.payoutOrderMode)} ·{" "}
                   <span className="text-[#dbf5b4]">
                     {formatAdashePayoutFeeLabel(adashePayoutPercent, adashePayoutFeeCap)}
                   </span>

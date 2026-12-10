@@ -75,8 +75,10 @@ export type GroupDetails = {
   name: string;
   targetAmount: string;
   contributionAmount: string;
+  adasheContributionAmount: string;
   memberLimit: number;
   adasheFrequency: AdasheFrequency;
+  adasheStartDate: string;
   description: string;
   category: string;
   frequency: string;
@@ -149,18 +151,26 @@ const FEATURED_CATEGORY_VALUES = [
   "emergency",
 ];
 
-function addDaysToIso(baseDate: string, days: number) {
-  const base = baseDate ? new Date(baseDate + "T00:00:00") : new Date();
-  base.setDate(base.getDate() + days);
-  return base.toISOString().slice(0, 10);
+function formatLocalIsoDate(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
-function todayIsoDate() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+export function addDaysToIso(baseDate: string, days: number) {
+  const base = baseDate ? new Date(`${baseDate}T00:00:00`) : new Date();
+  if (Number.isNaN(base.getTime())) {
+    const fallback = new Date();
+    fallback.setDate(fallback.getDate() + days);
+    return formatLocalIsoDate(fallback);
+  }
+  base.setDate(base.getDate() + days);
+  return formatLocalIsoDate(base);
+}
+
+export function todayIsoDate() {
+  return formatLocalIsoDate(new Date());
 }
 
 export function getDetailsError(data: GroupDetails) {
@@ -168,12 +178,12 @@ export function getDetailsError(data: GroupDetails) {
   if (nameError) return { field: "group-name", message: nameError };
 
   if (data.groupType === "adashe") {
-    const amount = Number(data.contributionAmount);
+    const amount = Number(data.adasheContributionAmount);
     const members = Number(data.memberLimit);
-    if (!Number.isFinite(amount) || amount < 1000 || amount > 500000) {
+    if (!Number.isFinite(amount) || !Number.isInteger(amount) || amount < 1000 || amount > 500000) {
       return {
         field: "adashe-amount",
-        message: "Choose an amount per person between ₦1,000 and ₦500,000.",
+        message: "Choose a whole Naira amount per person between ₦1,000 and ₦500,000.",
       };
     }
     if (!Number.isInteger(members) || members < 2 || members > 20) {
@@ -188,13 +198,13 @@ export function getDetailsError(data: GroupDetails) {
         message: "Each round’s total pot cannot exceed ₦5,000,000. Lower the amount or number of people.",
       };
     }
-    if (!data.startDate) {
+    if (!data.adasheStartDate) {
       return {
         field: "adashe-start-date",
         message: "Pick the first round due date.",
       };
     }
-    if (data.startDate < todayIsoDate()) {
+    if (data.adasheStartDate < todayIsoDate()) {
       return {
         field: "adashe-start-date",
         message: "The first round due date must be today or in the future.",
@@ -280,7 +290,7 @@ export default function DetailsStep({
   }, [categoryQuery]);
 
   const isAdashe = formData.groupType === "adashe";
-  const adasheAmountNum = Number(formData.contributionAmount || 0);
+  const adasheAmountNum = Number(formData.adasheContributionAmount || 0);
   const adasheMembers = Math.min(20, Math.max(2, Number(formData.memberLimit) || 5));
   const adashePot =
     Number.isFinite(adasheAmountNum) && adasheAmountNum > 0
@@ -382,12 +392,6 @@ export default function DetailsStep({
                     onClick={() => {
                       setError(null);
                       handleChange("groupType", option.value);
-                      if (option.value === "adashe") {
-                        if (!formData.contributionAmount) handleChange("contributionAmount", "10000");
-                        if (!formData.startDate || formData.startDate < minToday) {
-                          handleChange("startDate", addDaysToIso("", 7));
-                        }
-                      }
                     }}
                     className="cp-tile-option flex items-start gap-3 p-3.5 text-left"
                   >
@@ -595,7 +599,7 @@ export default function DetailsStep({
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <Label htmlFor="adashe-amount" className="text-sm font-semibold">
-                    Each person pays
+                    {t.amountPerPersonLabel}
                   </Label>
                   {adasheAmountNum > 0 && (
                     <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-bold text-primary tabular-nums">
@@ -618,11 +622,11 @@ export default function DetailsStep({
                     autoComplete="off"
                     placeholder="10,000"
                     required
-                    value={formatAmountInputDisplay(formData.contributionAmount)}
+                    value={formatAmountInputDisplay(formData.adasheContributionAmount)}
                     onChange={(event) =>
                       applyFormattedAmountChange(
                         event.target,
-                        (sanitized) => handleChange("contributionAmount", sanitized),
+                        (sanitized) => handleChange("adasheContributionAmount", sanitized),
                         { allowDecimals: false }
                       )
                     }
@@ -632,14 +636,14 @@ export default function DetailsStep({
                 </div>
                 <div className="flex flex-wrap gap-2" role="group" aria-label="Quick amount per person">
                   {ADASHE_AMOUNT_PRESETS.map((preset) => {
-                    const isSelected = formData.contributionAmount === preset.value;
+                    const isSelected = formData.adasheContributionAmount === preset.value;
                     return (
                       <button
                         key={preset.value}
                         type="button"
                         onClick={() => {
                           setError(null);
-                          handleChange("contributionAmount", preset.value);
+                          handleChange("adasheContributionAmount", preset.value);
                         }}
                         className={cn(
                           "rounded-full border px-3.5 py-1.5 text-xs font-bold tabular-nums transition-all",
@@ -662,7 +666,7 @@ export default function DetailsStep({
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <Label htmlFor="adashe-members" className="text-sm font-semibold">
-                    Number of people
+                    {t.numberOfPeopleLabel}
                   </Label>
                   <span className="text-xs font-medium text-muted-foreground">
                     Including you · 2 to 20
@@ -740,7 +744,7 @@ export default function DetailsStep({
 
               {/* Adashe How Often */}
               <div className="space-y-2.5">
-                <Label className="text-sm font-semibold">How often?</Label>
+                <Label className="text-sm font-semibold">{t.howOftenLabel}</Label>
                 <div
                   className="grid grid-cols-3 gap-2"
                   role="radiogroup"
@@ -759,7 +763,7 @@ export default function DetailsStep({
                         className="cp-tile-option flex flex-col items-center justify-center gap-0.5 px-2 py-3 text-center"
                       >
                         <span className="text-xs font-bold text-foreground sm:text-sm">
-                          {option.label}
+                          {t.frequencyLabel(option.value)}
                         </span>
                         <span className="text-[10.5px] text-muted-foreground">
                           {option.detail}
@@ -773,15 +777,15 @@ export default function DetailsStep({
               {/* Adashe First Round Due Date */}
               <div className="space-y-2">
                 <Label htmlFor="adashe-start-date" className="text-sm font-semibold">
-                  First round due date
+                  {t.firstRoundDueLabel}
                 </Label>
                 <Input
                   id="adashe-start-date"
                   name="adashe-start-date"
                   type="date"
                   min={minToday}
-                  value={formData.startDate}
-                  onChange={(event) => handleChange("startDate", event.target.value)}
+                  value={formData.adasheStartDate}
+                  onChange={(event) => handleChange("adasheStartDate", event.target.value)}
                   className="h-12 rounded-xl"
                   {...fieldError("adashe-start-date")}
                 />
@@ -1340,7 +1344,7 @@ export default function DetailsStep({
               Watch a 40-second interactive motion explainer on how rotational savings work safely on CollectiPay.
             </DialogDescription>
           </DialogHeader>
-          <AdasheHowItWorksVideo lang={lang} onLangChange={setLang} />
+          {explainerOpen && <AdasheHowItWorksVideo lang={lang} onLangChange={setLang} />}
         </DialogContent>
       </Dialog>
 
@@ -1351,10 +1355,10 @@ export default function DetailsStep({
         category={formData.category}
         draftName={formData.name}
         draftDescription={formData.description}
-        targetAmount={formData.targetAmount}
-        contributionAmount={formData.contributionAmount}
-        frequency={formData.frequency}
-        endDate={formData.endDate}
+        targetAmount={isAdashe ? String(adashePot || "") : formData.targetAmount}
+        contributionAmount={isAdashe ? formData.adasheContributionAmount : formData.contributionAmount}
+        frequency={isAdashe ? formData.adasheFrequency : formData.frequency}
+        endDate={isAdashe ? "" : formData.endDate}
         coverPreviewUrl={coverPreviewUrl}
         onApplyTitle={(title) => {
           setError(null);

@@ -98,7 +98,7 @@ export const FAQ_ITEMS: FaqItem[] = [
     category: "adashe",
     question: "How can Adashe organizers attract trusted people to join their circle?",
     answer:
-      "Every Adashe organizer gets a built-in Promo Flyer Studio right inside their circle. Pick from 5 visual templates, choose your aspect ratio (9:16 Phone Story default for WhatsApp Status, 4:5 Portrait Flyer, 1:1 Square Post, or 16:9 Wide Banner), customize the headline and language (English, Hausa, Yorùbá, Igbo, or Pidgin), and export an ultra-HD PNG, print-ready PDF, or ready-to-paste WhatsApp caption in one tap.",
+      "Every Adashe organizer gets a built-in Promo Flyer Studio right inside their circle. Pick from 10 visual templates (5 Viral Anti-Japa + 5 Studio Luxe), choose your aspect ratio (9:16 Phone Story default for WhatsApp Status, 4:5 Portrait Flyer, 1:1 Square Post, or 16:9 Wide Banner), customize the headline and language (English, Hausa, Yorùbá, Igbo, or Pidgin), and export an ultra-HD PNG, print-ready PDF, or ready-to-paste WhatsApp caption in one tap.",
     keywords: ["flyer", "poster", "whatsapp status", "png", "pdf", "invite", "promote", "adashe"],
   },
   {

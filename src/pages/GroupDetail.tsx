@@ -278,7 +278,7 @@ export default function GroupDetail() {
   }
 
   if (group && (group as any).group_type === 'adashe') {
-    return <AdasheCircleView groupId={group.id} />;
+    return <AdasheCircleView key={group.id} groupId={group.id} />;
   }
 
   const currentAmount = Number(group.current_amount || 0);

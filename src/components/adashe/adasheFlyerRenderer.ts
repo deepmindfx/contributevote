@@ -514,8 +514,8 @@ export function createBrandAdFlyerConfig(opts: {
     startDate: "",
     gracePeriodHours: 48,
     payoutOrderMode: "random_draw",
-    feePercent: 0,
-    feeCap: 0,
+    feePercent: 1,
+    feeCap: 2500,
     template: opts.template || "december_japa",
     aspect: opts.aspect || "story",
     language: lang,
@@ -585,13 +585,21 @@ export function buildAdashePromoCaption(config: AdasheFlyerConfig): string {
   const viral = isViralFlyerTemplate(config.template)
     ? t.flyerViralPacks[config.template]
     : null;
+  const customViralHook =
+    viral &&
+    config.headline.trim() &&
+    config.headline.trim() !== t.flyerBrandHeadline &&
+    !t.flyerHeadlines.includes(config.headline.trim())
+      ? config.headline.trim()
+      : null;
+  const resolvedViralHook = customViralHook || viral?.memeHook || "";
 
   if (mode === "brand") {
     const brandUrl = "https://collectipay.com.ng";
     if (viral) {
       const lines = [
         `${viral.kicker}`,
-        `“${viral.memeHook}” — ${viral.memeSub}`,
+        `“${resolvedViralHook}” — ${viral.memeSub}`,
         "",
         `🛡️ ${viral.shieldBadge}`,
         viral.punchline,
@@ -631,7 +639,7 @@ export function buildAdashePromoCaption(config: AdasheFlyerConfig): string {
 
   const lines = [
     viral
-      ? `${viral.kicker} ${viral.memeHook} ${viral.memeSub}`
+      ? `${viral.kicker} ${resolvedViralHook} ${viral.memeSub}`
       : `${config.headline.trim() || t.flyerHeadlines[0]} — ${config.groupName}`,
     viral ? `🛡️ ${viral.shieldBadge} — ${config.groupName}` : null,
     "",
@@ -1540,10 +1548,11 @@ export async function renderAdasheFlyer(config: AdasheFlyerConfig): Promise<Rend
         const potBoxH = compact ? 104 : isStory ? 162 : 124;
         fillRoundRect(ix, potBoxY, iw, potBoxH, 22, "rgba(4, 24, 18, 0.65)", "rgba(219, 245, 180, 0.30)", 1.8);
 
+        const boxInnerW = iw - 40;
         const netStr = fmtNaira(payout.net);
-        const netFont = fitFontSize(netStr, compact ? 44 : isStory ? 68 : 54, 30, 900, iw * 0.58);
+        const netFont = fitFontSize(netStr, compact ? 44 : isStory ? 68 : 54, 26, 900, boxInnerW * 0.54);
         drawText(
-          truncate(payout.fee > 0 ? t.flyerWinnerCollectsNet : t.flyerWinnerCollectsFree, compact ? 12 : 14, 800, iw - 36),
+          truncate(payout.fee > 0 ? t.flyerWinnerCollectsNet : t.flyerWinnerCollectsFree, compact ? 12 : 14, 800, boxInnerW),
           ix + 20,
           potBoxY + (compact ? 24 : 30),
           compact ? 12 : 14,
@@ -1556,7 +1565,7 @@ export async function renderAdasheFlyer(config: AdasheFlyerConfig): Promise<Rend
         const metaRight = `${fmtNaira(config.contributionAmount)} · ${t.frequencyLabel(config.frequency)}`;
         const metaRight2 = `${config.memberLimit} ${t.peopleWord} · ${fmtStartDate(config.startDate, t.flyerSoon)}`;
         drawText(
-          truncate(metaRight, compact ? 15 : 19, 800, iw * 0.40),
+          truncate(metaRight, compact ? 15 : 19, 800, boxInnerW * 0.42),
           ix + iw - 20,
           potBoxY + (compact ? 54 : isStory ? 74 : 62),
           compact ? 15 : 19,
@@ -1565,7 +1574,7 @@ export async function renderAdasheFlyer(config: AdasheFlyerConfig): Promise<Rend
           "right"
         );
         drawText(
-          truncate(metaRight2, compact ? 14 : 17, 600, iw * 0.40),
+          truncate(metaRight2, compact ? 14 : 17, 600, boxInnerW * 0.42),
           ix + iw - 20,
           potBoxY + (compact ? 78 : isStory ? 104 : 88),
           compact ? 14 : 17,
@@ -1850,8 +1859,8 @@ export async function renderAdasheFlyer(config: AdasheFlyerConfig): Promise<Rend
             },
             {
               label: t.payoutFeeLabel.toUpperCase(),
-              value: "0%",
-              sub: t.freeWalletPayout,
+              value: "1% (max ₦2.5k)",
+              sub: "1st Circle Free · ₦0 to pay",
             },
             {
               label: t.receiptLabel.toUpperCase(),
@@ -2093,9 +2102,10 @@ export async function renderAdasheFlyer(config: AdasheFlyerConfig): Promise<Rend
       // Headline Kicker Pill
       let y = topEnd + (isStory ? 54 : isSquare ? 22 : 32);
       const hlFontSize = isSquare ? 18 : 21;
+      const hlPillH = isSquare ? 40 : 46;
       ctx.font = font(hlFontSize, 800);
       const hlW = Math.min(contentW, ctx.measureText(headlineText).width + 44);
-      fillRoundRect(padX, y, hlW, isSquare ? 40 : 46, 23, template.pillBg);
+      fillRoundRect(padX, y, hlW, hlPillH, 23, template.pillBg);
       drawText(
         truncate(headlineText, hlFontSize, 800, hlW - 32),
         padX + 22,
@@ -2105,7 +2115,7 @@ export async function renderAdasheFlyer(config: AdasheFlyerConfig): Promise<Rend
         template.pillInk
       );
 
-      // Circle / Brand Title (auto-scaled so it never overflows vertically!)
+      // Circle / Brand Title (auto-scaled so it never overflows vertically or collides with pill!)
       const titleFit = wrapLinesFit(
         displayTitle,
         isStory ? 72 : isSquare ? 50 : 60,
@@ -2114,7 +2124,7 @@ export async function renderAdasheFlyer(config: AdasheFlyerConfig): Promise<Rend
         contentW,
         isStory ? 3 : 2
       );
-      y += Math.round(titleFit.fontSize * 1.18) + (isStory ? 28 : isSquare ? 18 : 22);
+      y += hlPillH + Math.round(titleFit.fontSize * 0.92) + (isStory ? 22 : isSquare ? 14 : 18);
       const titleLineH = Math.round(titleFit.fontSize * 1.15);
       for (const line of titleFit.lines) {
         drawText(line, padX, y, titleFit.fontSize, 800, template.ink);

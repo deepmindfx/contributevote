@@ -37,7 +37,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import DetailsStep, { getDetailsError } from "./DetailsStep";
+import DetailsStep, { addDaysToIso, getDetailsError, todayIsoDate } from "./DetailsStep";
 import type { GroupDetails } from "./DetailsStep";
 import SettingsStep from "./SettingsStep";
 import type { GroupSettings } from "./SettingsStep";
@@ -73,6 +73,22 @@ function readCreationAttempt(owner: string): CreationAttempt | null {
   }
 }
 
+function sanitizeAdasheAmount(raw?: string | number | null): string {
+  const num = Number(raw);
+  if (Number.isFinite(num) && Number.isInteger(num) && num >= 1000 && num <= 500000) {
+    return String(num);
+  }
+  return "10000";
+}
+
+function sanitizeAdasheStartDate(raw?: string | null): string {
+  const today = todayIsoDate();
+  if (typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw) && raw >= today) {
+    return raw;
+  }
+  return addDaysToIso("", 7);
+}
+
 function readDraft(storageKey?: string): GroupDraft {
   let saved: Partial<GroupDraft> = {};
   try {
@@ -81,23 +97,29 @@ function readDraft(storageKey?: string): GroupDraft {
     // Start a fresh draft if saved data cannot be read.
   }
 
+  const savedIsAdashe = saved.groupType === "adashe";
+  const rawAdasheAmount = saved.adasheContributionAmount ?? (savedIsAdashe ? saved.contributionAmount : "");
+  const rawAdasheStart = saved.adasheStartDate ?? (savedIsAdashe ? saved.startDate : "");
+
   return {
-    groupType: saved.groupType === "adashe" ? "adashe" : "standard",
+    groupType: savedIsAdashe ? "adashe" : "standard",
     name: saved.name ?? "",
     description: saved.description ?? "",
     targetAmount: String(saved.targetAmount || ""),
-    contributionAmount: String(saved.contributionAmount || ""),
+    contributionAmount: savedIsAdashe && !saved.adasheContributionAmount ? "" : String(saved.contributionAmount || ""),
+    adasheContributionAmount: sanitizeAdasheAmount(rawAdasheAmount),
     memberLimit: Math.min(20, Math.max(2, Number(saved.memberLimit) || 5)),
     adasheFrequency:
       saved.adasheFrequency === "weekly" || saved.adasheFrequency === "biweekly" || saved.adasheFrequency === "monthly"
         ? saved.adasheFrequency
         : "monthly",
+    adasheStartDate: sanitizeAdasheStartDate(rawAdasheStart),
     category: saved.category || "personal",
     frequency: saved.frequency || "weekly",
-    startDate: saved.startDate ?? "",
+    startDate: savedIsAdashe && !saved.adasheStartDate ? "" : (saved.startDate ?? ""),
     endDate: saved.endDate ?? "",
-    privacy: saved.groupType === "adashe" ? "private" : saved.privacy === "public" ? "public" : "private",
-    enableVotingRights: saved.groupType === "adashe" ? true : saved.enableVotingRights !== false,
+    privacy: saved.privacy === "public" ? "public" : "private",
+    enableVotingRights: saved.enableVotingRights !== false,
     votingThreshold: Number(saved.votingThreshold) || 60,
     payoutOrderMode:
       saved.payoutOrderMode === "join_order" || saved.payoutOrderMode === "voted_custom"
@@ -134,25 +156,47 @@ function AccountGroupForm({ owner }: { owner: string }) {
   const [formData, setFormData] = useState(() => {
     const draft = readDraft(draftKey);
     if (!preselectAdashe) return draft;
-    const defaultStart =
-      draft.startDate || new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10);
     return {
       ...draft,
       groupType: "adashe" as const,
-      privacy: "private" as const,
-      enableVotingRights: true,
-      contributionAmount: draft.contributionAmount || "10000",
-      startDate: defaultStart,
+      adasheContributionAmount: sanitizeAdasheAmount(draft.adasheContributionAmount),
+      adasheStartDate: sanitizeAdasheStartDate(draft.adasheStartDate),
     };
   });
   const [step, setStep] = useState<Step>(() => {
     try {
+      const savedDraft = readDraft(draftKey);
+      // If navigating to /create-group?type=adashe while saved draft was standard, always start on Step 1
+      if (preselectAdashe && savedDraft.groupType !== "adashe") {
+        return "goal";
+      }
       const savedStep = localStorage.getItem(stepKey);
       return (savedStep === "settings" || savedStep === "3") && !getDetailsError(formData) ? "settings" : "goal";
     } catch {
       return "goal";
     }
   });
+  const prevPreselectAdasheRef = useRef(preselectAdashe);
+  const verifyingBvnRef = useRef(false);
+
+  // Sync URL ?type=adashe transitions while mounted (e.g. clicking sidebar "Start Adashe" while on /create-group)
+  useEffect(() => {
+    const wasPreselected = prevPreselectAdasheRef.current;
+    prevPreselectAdasheRef.current = preselectAdashe;
+    if (preselectAdashe && !wasPreselected) {
+      setFormData((previous) => {
+        if (previous.groupType !== "adashe") {
+          setStep("goal");
+        }
+        return {
+          ...previous,
+          groupType: "adashe",
+          adasheContributionAmount: sanitizeAdasheAmount(previous.adasheContributionAmount),
+          adasheStartDate: sanitizeAdasheStartDate(previous.adasheStartDate),
+        };
+      });
+    }
+  }, [preselectAdashe]);
   const [checkingFee, setCheckingFee] = useState(false);
   const [freeRemaining, setFreeRemaining] = useState<number | null>(null);
   const [adasheEligibility, setAdasheEligibility] = useState<{
@@ -282,8 +326,8 @@ function AccountGroupForm({ owner }: { owner: string }) {
     setFormData((previous) => {
       const next = { ...previous, [field]: value };
       if (field === "groupType" && value === "adashe") {
-        next.privacy = "private";
-        next.enableVotingRights = true;
+        next.adasheContributionAmount = sanitizeAdasheAmount(previous.adasheContributionAmount);
+        next.adasheStartDate = sanitizeAdasheStartDate(previous.adasheStartDate);
       }
       return next;
     });
@@ -299,12 +343,14 @@ function AccountGroupForm({ owner }: { owner: string }) {
 
   const handleVerifyBvn = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (verifyingBvnRef.current || verifyingBvn) return;
     const clean = bvnInput.replace(/\D/g, "");
     if (clean.length !== 11) {
       toast.error("Enter a valid 11-digit Bank Verification Number (BVN).");
       return;
     }
 
+    verifyingBvnRef.current = true;
     setVerifyingBvn(true);
     try {
       const res = await saveUserBvn(clean);
@@ -318,6 +364,7 @@ function AccountGroupForm({ owner }: { owner: string }) {
     } catch (error: any) {
       toast.error(error?.message || "Failed to save BVN. Please try again.");
     } finally {
+      verifyingBvnRef.current = false;
       setVerifyingBvn(false);
     }
   };
@@ -339,6 +386,13 @@ function AccountGroupForm({ owner }: { owner: string }) {
       localStorage.removeItem(draftKey);
       localStorage.removeItem(stepKey);
     } catch { /* Storage unavailable. */ }
+  };
+
+  const cancelPendingAttempt = () => {
+    if (!pendingAttempt || pendingAttempt.groupId || submitPending.current || creating) return;
+    clearAttempt(pendingAttempt);
+    setBankSetupError("");
+    setBankSetupNeedsReview(false);
   };
 
   const startDifferentGroup = () => {
@@ -390,10 +444,11 @@ function AccountGroupForm({ owner }: { owner: string }) {
             ? uploadedCoverRef.current.reference
             : null;
         const isAdasheDraft = formData.groupType === "adashe";
-        const adasheContribution = Number(formData.contributionAmount);
+        const adasheContribution = Number(formData.adasheContributionAmount);
         const adasheMembers = Math.min(20, Math.max(2, Number(formData.memberLimit) || 5));
         const adasheStartIso =
-          toSafeIso(formData.startDate, "T12:00:00") || new Date(Date.now() + 7 * 86400_000).toISOString();
+          toSafeIso(formData.adasheStartDate, "T12:00:00") ||
+          new Date(`${addDaysToIso("", 7)}T12:00:00`).toISOString();
         attempt = {
           owner,
           groupType: isAdasheDraft ? "adashe" : "standard",
@@ -473,20 +528,31 @@ function AccountGroupForm({ owner }: { owner: string }) {
             setPinDialogOpen(false);
             setPinTargetAttempt(null);
             pinClosed = true;
+            const required = Number(result.required_amount || 0);
             if (isAdasheAttempt) {
               setAdasheEligibility((prev) => ({
                 ...prev,
-                freeRemaining: typeof result.free_remaining === "number" ? result.free_remaining : 0,
+                freeRemaining:
+                  typeof result.free_remaining === "number"
+                    ? result.free_remaining
+                    : required === 0
+                      ? Math.max(1, prev.freeRemaining ?? 1)
+                      : 0,
+                paidFee: required > 0 ? required : prev.paidFee,
               }));
             } else {
               setFreeRemaining(result.free_remaining ?? null);
             }
-            const required = Number(result.required_amount || 0);
             if (required > 0) {
               setPendingFeeAmount(required);
               setShowFeeConfirmation(true);
               return;
             }
+            setPendingFeeAmount(0);
+            toast.info(
+              "Good news — your creation fee is now ₦0 (free). Tap Create again to continue without a fee."
+            );
+            return;
           }
           const failureMessage = result?.message || result?.error || "Couldn’t create the group. Try again.";
           if (usingPinDialog) {
@@ -784,6 +850,11 @@ function AccountGroupForm({ owner }: { owner: string }) {
             <Button onClick={() => void retryCreation()} disabled={creating}>
               {pendingAttempt.groupId ? creating ? "Setting up bank account…" : "Retry bank setup" : creating ? "Creating group…" : "Retry group creation"}
             </Button>
+            {!pendingAttempt.groupId && !creating && (
+              <Button variant="outline" onClick={cancelPendingAttempt}>
+                Cancel &amp; edit form
+              </Button>
+            )}
             {pendingAttempt.groupId && !creating && <>
               <Button variant="outline" onClick={() => navigate(`/groups/${pendingAttempt.groupId}`)}>View saved group</Button>
               <Button variant="ghost" onClick={startDifferentGroup}>Create a different group</Button>
@@ -885,7 +956,7 @@ function AccountGroupForm({ owner }: { owner: string }) {
           <AlertDialogFooter>
             <AlertDialogCancel className="rounded-xl">Cancel</AlertDialogCancel>
             {Number(user?.wallet_balance ?? 0) < pendingFeeAmount ? (
-              <AlertDialogAction onClick={() => navigate("/dashboard")} className="rounded-xl">
+              <AlertDialogAction onClick={() => navigate("/dashboard?wallet=add")} className="rounded-xl">
                 Fund wallet
               </AlertDialogAction>
             ) : (

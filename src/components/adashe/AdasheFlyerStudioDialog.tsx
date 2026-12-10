@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   Copy,
@@ -111,23 +111,34 @@ function AdasheFlyerStudioBase({
   // Phone 9:16 is the default aspect ratio for WhatsApp Status & phone sharing
   const [aspect, setAspect] = useState<AdasheFlyerAspectId>(defaultAspect);
   const [presetIndex, setPresetIndex] = useState<number>(0);
-  const [customHeadline, setCustomHeadline] = useState<string>("");
+  const [luxeCustomHeadline, setLuxeCustomHeadline] = useState<string>("");
+  const [viralCustomHook, setViralCustomHook] = useState<string>("");
   const [ctaNote, setCtaNote] = useState<string>("");
 
   const [showSpotsBadge, setShowSpotsBadge] = useState<boolean>(true);
   const [showOrganizer, setShowOrganizer] = useState<boolean>(Boolean(organizerName));
   const [useCoverPhoto, setUseCoverPhoto] = useState<boolean>(Boolean(group?.cover_image_url));
   const [exportingPdf, setExportingPdf] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const sharingRef = useRef(false);
   const [copiedCaption, setCopiedCaption] = useState(false);
+  const lastSyncedInitialLangRef = useRef<AdasheLanguageCode | undefined>(initialLanguage);
 
-  // Allow parent (e.g. Landing Page cultural switcher) to pass a preferred language when opening
+  // Sync only if parent explicitly switched initialLanguage prop before opening (never clobber user's saved language on reopen)
   useEffect(() => {
-    if (open && initialLanguage && initialLanguage !== lang) {
+    if (
+      open &&
+      initialLanguage &&
+      initialLanguage !== lastSyncedInitialLangRef.current &&
+      initialLanguage !== lang
+    ) {
+      lastSyncedInitialLangRef.current = initialLanguage;
       setLang(initialLanguage);
+    } else if (!open && initialLanguage) {
+      // Keep tracking when closed so parent changes while closed still apply on next open
     }
-    // Only sync on dialog open so user can freely switch inside the studio
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, initialLanguage]);
 
   const { url: coverUrl, loading: coverLoading } = useGroupCoverState(
     open && mode === "circle" ? group?.cover_image_url || null : null
@@ -136,16 +147,18 @@ function AdasheFlyerStudioBase({
   const [rendered, setRendered] = useState<RenderedAdasheFlyer | null>(null);
   const [rendering, setRendering] = useState(false);
   const [renderError, setRenderError] = useState(false);
-  const previewCanvasRef = useRef<HTMLCanvasElement>(null);
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const isViral = isViralFlyerTemplate(template);
   const activeViralCopy = isViral ? t.flyerViralPacks[template] : null;
+  const activeCustomOverride = isViral ? viralCustomHook : luxeCustomHeadline;
 
-  const effectiveHeadline = useMemo(() => {
-    if (customHeadline.trim()) return customHeadline;
+  const defaultLuxeHeadline = useMemo(() => {
     if (mode === "brand") return t.flyerBrandHeadline;
     return t.flyerHeadlines[presetIndex] || t.flyerHeadlines[0];
-  }, [customHeadline, mode, presetIndex, t.flyerBrandHeadline, t.flyerHeadlines]);
+  }, [mode, presetIndex, t.flyerBrandHeadline, t.flyerHeadlines]);
+
+  const effectiveLuxeHeadline = luxeCustomHeadline.trim() || defaultLuxeHeadline;
 
   const joinLink = useMemo(() => {
     const origin =
@@ -157,12 +170,13 @@ function AdasheFlyerStudioBase({
   }, [group, mode]);
 
   const config = useMemo<AdasheFlyerConfig>(() => {
+    const resolvedHeadline = isViral ? viralCustomHook.trim() : effectiveLuxeHeadline;
     if (mode === "brand" || !group || !circle) {
       return createBrandAdFlyerConfig({
         template,
         aspect,
         language: lang,
-        headline: customHeadline.trim() ? customHeadline : t.flyerBrandHeadline,
+        headline: resolvedHeadline,
         ctaNote,
       });
     }
@@ -189,7 +203,7 @@ function AdasheFlyerStudioBase({
       template,
       aspect,
       language: lang,
-      headline: effectiveHeadline,
+      headline: resolvedHeadline,
       ctaNote,
       showSpotsBadge,
       showOrganizer,
@@ -200,9 +214,9 @@ function AdasheFlyerStudioBase({
     circle,
     coverUrl,
     ctaNote,
-    customHeadline,
-    effectiveHeadline,
+    effectiveLuxeHeadline,
     group,
+    isViral,
     joinLink,
     lang,
     mode,
@@ -210,9 +224,9 @@ function AdasheFlyerStudioBase({
     showOrganizer,
     showSpotsBadge,
     spotsFilled,
-    t.flyerBrandHeadline,
     template,
     useCoverPhoto,
+    viralCustomHook,
   ]);
 
   const promoCaption = useMemo(() => buildAdashePromoCaption(config), [config]);
@@ -246,16 +260,31 @@ function AdasheFlyerStudioBase({
     };
   }, [config, coverLoading, group?.cover_image_url, mode, open, useCoverPhoto]);
 
+  const drawPreviewToCanvas = useCallback(
+    (preview: HTMLCanvasElement | null, flyer: RenderedAdasheFlyer | null) => {
+      if (!preview || !flyer) return;
+      preview.width = flyer.width;
+      preview.height = flyer.height;
+      const ctx = preview.getContext("2d");
+      if (!ctx) return;
+      ctx.clearRect(0, 0, preview.width, preview.height);
+      ctx.drawImage(flyer.canvas, 0, 0);
+    },
+    []
+  );
+
+  const handlePreviewCanvasRef = useCallback(
+    (node: HTMLCanvasElement | null) => {
+      previewCanvasRef.current = node;
+      drawPreviewToCanvas(node, rendered);
+    },
+    [drawPreviewToCanvas, rendered]
+  );
+
   useEffect(() => {
-    if (!rendered || !previewCanvasRef.current) return;
-    const preview = previewCanvasRef.current;
-    preview.width = rendered.width;
-    preview.height = rendered.height;
-    const ctx = preview.getContext("2d");
-    if (!ctx) return;
-    ctx.clearRect(0, 0, preview.width, preview.height);
-    ctx.drawImage(rendered.canvas, 0, 0);
-  }, [rendered]);
+    if (!open) return;
+    drawPreviewToCanvas(previewCanvasRef.current, rendered);
+  }, [drawPreviewToCanvas, open, rendered]);
 
   const handlePackSelect = (nextPack: AdasheFlyerPackId) => {
     triggerAdasheHaptic(8);
@@ -306,29 +335,41 @@ function AdasheFlyerStudioBase({
   };
 
   const handleShareFlyer = async () => {
-    if (!rendered) return;
-    triggerAdasheHaptic(14);
-    const files = [rendered.file];
-    const shareTitle =
-      mode === "brand" ? `${t.flyerBrandTitle} — CollectiPay` : `${group?.name || t.term} — Adashe Circle`;
-    if (navigator.share && navigator.canShare?.({ files })) {
-      try {
-        await navigator.share({
-          files,
-          title: shareTitle,
-          text: promoCaption,
-        });
-        return;
-      } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-      }
-    }
-    handleSavePng();
+    if (!rendered || sharingRef.current) return;
+    sharingRef.current = true;
+    setSharing(true);
     try {
-      await navigator.clipboard.writeText(promoCaption);
-      toast.info("PNG saved & ad caption copied — paste it straight into WhatsApp or Instagram!");
-    } catch {
-      // PNG already downloaded above.
+      triggerAdasheHaptic(14);
+      const files = [rendered.file];
+      const shareTitle =
+        mode === "brand" ? `${t.flyerBrandTitle} — CollectiPay` : `${group?.name || t.term} — Adashe Circle`;
+      if (navigator.share && navigator.canShare?.({ files })) {
+        try {
+          await navigator.share({
+            files,
+            title: shareTitle,
+            text: promoCaption,
+          });
+          return;
+        } catch (err) {
+          if (
+            err instanceof DOMException &&
+            (err.name === "AbortError" || err.name === "InvalidStateError")
+          ) {
+            return;
+          }
+        }
+      }
+      handleSavePng();
+      try {
+        await navigator.clipboard.writeText(promoCaption);
+        toast.info("PNG saved & ad caption copied — paste it straight into WhatsApp or Instagram!");
+      } catch {
+        // PNG already downloaded above.
+      }
+    } finally {
+      sharingRef.current = false;
+      setSharing(false);
     }
   };
 
@@ -433,7 +474,7 @@ function AdasheFlyerStudioBase({
                     className="group relative flex h-full w-full items-center justify-center focus-visible:outline-none"
                   >
                     <canvas
-                      ref={previewCanvasRef}
+                      ref={handlePreviewCanvasRef}
                       role="img"
                       aria-label={`Promotional flyer preview — ${activeTemplateMeta.name}`}
                       style={{
@@ -491,12 +532,12 @@ function AdasheFlyerStudioBase({
               </Button>
               <Button
                 type="button"
-                disabled={!rendered || rendering}
+                disabled={!rendered || rendering || sharing}
                 onClick={() => void handleShareFlyer()}
                 className="h-11 gap-1.5 rounded-xl font-bold shadow-sm"
               >
                 <Share2 className="h-4 w-4" aria-hidden="true" />
-                Share Flyer
+                {sharing ? "Sharing…" : "Share Flyer"}
               </Button>
             </div>
           </div>
@@ -680,10 +721,16 @@ function AdasheFlyerStudioBase({
                     >
                       {isViral ? "Viral Quote Override (Optional)" : "Headline Hook"}
                     </Label>
-                    {customHeadline.trim() && (
+                    {activeCustomOverride.trim() && (
                       <button
                         type="button"
-                        onClick={() => setCustomHeadline("")}
+                        onClick={() => {
+                          if (isViral) {
+                            setViralCustomHook("");
+                          } else {
+                            setLuxeCustomHeadline("");
+                          }
+                        }}
                         className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline"
                       >
                         <RotateCcw className="h-3 w-3" aria-hidden="true" />
@@ -702,9 +749,9 @@ function AdasheFlyerStudioBase({
                       </div>
                       <Input
                         id="adashe-flyer-headline"
-                        value={customHeadline}
+                        value={viralCustomHook}
                         maxLength={110}
-                        onChange={(e) => setCustomHeadline(e.target.value)}
+                        onChange={(e) => setViralCustomHook(e.target.value)}
                         placeholder="Leave blank to keep auto-translated viral quote, or type custom hook…"
                         className="h-10 rounded-xl text-xs sm:text-sm"
                       />
@@ -713,23 +760,23 @@ function AdasheFlyerStudioBase({
                     <>
                       <Input
                         id="adashe-flyer-headline"
-                        value={customHeadline || effectiveHeadline}
+                        value={luxeCustomHeadline}
                         maxLength={54}
-                        onChange={(e) => setCustomHeadline(e.target.value)}
-                        placeholder={t.flyerHeadlines[0]}
+                        onChange={(e) => setLuxeCustomHeadline(e.target.value)}
+                        placeholder={defaultLuxeHeadline}
                         className="h-10 rounded-xl text-sm font-semibold"
                       />
                       {mode === "circle" && (
                         <div className="flex flex-wrap gap-1.5">
                           {t.flyerHeadlines.map((preset, idx) => {
-                            const active = !customHeadline.trim() && presetIndex === idx;
+                            const active = !luxeCustomHeadline.trim() && presetIndex === idx;
                             return (
                               <button
                                 key={preset}
                                 type="button"
                                 onClick={() => {
                                   setPresetIndex(idx);
-                                  setCustomHeadline("");
+                                  setLuxeCustomHeadline("");
                                 }}
                                 className={cn(
                                   "rounded-full border px-2.5 py-1 text-[10.5px] font-bold transition-colors",
@@ -856,8 +903,8 @@ function AdasheFlyerStudioBase({
                     <a
                       href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(
                         isViral && activeViralCopy
-                          ? `${activeViralCopy.memeHook} ${activeViralCopy.memeSub} — ${activeViralCopy.shieldBadge}`
-                          : `${effectiveHeadline} — ${mode === "brand" ? t.flyerBrandTitle : group?.name || t.term} on CollectiPay`
+                          ? `${viralCustomHook.trim() || activeViralCopy.memeHook} ${activeViralCopy.memeSub} — ${activeViralCopy.shieldBadge}`
+                          : `${effectiveLuxeHeadline} — ${mode === "brand" ? t.flyerBrandTitle : group?.name || t.term} on CollectiPay`
                       )}&url=${encodeURIComponent(joinLink)}`}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -921,12 +968,12 @@ function AdasheFlyerStudioBase({
           </Button>
           <Button
             type="button"
-            disabled={!rendered || rendering}
+            disabled={!rendered || rendering || sharing}
             onClick={() => void handleShareFlyer()}
             className="h-11 gap-1.5 rounded-xl px-2 text-xs font-bold shadow-sm sm:text-sm"
           >
             <Share2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Share</span>
+            <span>{sharing ? "Sharing…" : "Share"}</span>
           </Button>
         </div>
       </DialogContent>

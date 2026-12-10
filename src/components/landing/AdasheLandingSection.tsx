@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
   ArrowRight,
   CheckCircle2,
@@ -17,9 +16,7 @@ import {
 import { Link } from "react-router-dom";
 import {
   ADASHE_LANGUAGES,
-  getAdasheLanguageMeta,
-  getAdasheStrings,
-  type AdasheLanguageCode,
+  useAdasheLanguage,
 } from "@/lib/adasheI18n";
 import {
   AdasheHowItWorksVideo,
@@ -36,9 +33,7 @@ const SAMPLE_TURNS = [
 const STEP_ICONS = [Users, Shuffle, Wallet, Sparkles] as const;
 
 export function AdasheLandingSection({ isAuthenticated }: { isAuthenticated: boolean }) {
-  const [lang, setLang] = useState<AdasheLanguageCode>("en");
-  const t = getAdasheStrings(lang);
-  const meta = getAdasheLanguageMeta(lang);
+  const { lang, setLang, t, meta } = useAdasheLanguage();
   const explainerCopy = getExplainerCopy(lang);
 
   const ctaPath = isAuthenticated
