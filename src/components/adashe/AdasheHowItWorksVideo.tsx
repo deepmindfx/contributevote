@@ -1,0 +1,1427 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowRight,
+  BadgeCheck,
+  Check,
+  CheckCircle2,
+  Coins,
+  FileCheck2,
+  Globe,
+  Lock,
+  Pause,
+  Play,
+  RotateCcw,
+  ShieldAlert,
+  ShieldCheck,
+  Shuffle,
+  Sparkles,
+  Subtitles,
+  Users,
+  Volume2,
+  VolumeX,
+  Vote,
+  Wallet,
+} from "lucide-react";
+import { Link } from "react-router-dom";
+import { ADASHE_LANGUAGES, type AdasheLanguageCode } from "@/lib/adasheI18n";
+import { triggerAdasheHaptic } from "./AdasheCelebrationBanner";
+import {
+  ExplainerSoundEngine,
+  getExplainerAudioUrl,
+  probeExplainerAudioTrack,
+  speakSceneFallback,
+  stopSceneFallbackSpeech,
+  type ExplainerAudioMode,
+} from "./adasheExplainerAudio";
+import rawScripts from "./adasheExplainerScripts.json";
+import "./adashe-explainer.css";
+
+interface SceneTiming {
+  id: string;
+  startSec: number;
+  endSec: number;
+}
+
+interface LocalizedSceneCopy {
+  chapter: string;
+  badge?: string;
+  headline: string;
+  narration: string;
+}
+
+export interface LocalizedExplainerPack {
+  speechLang: string;
+  badge: string;
+  watchTitle: string;
+  watchSubtitle: string;
+  watchCta: string;
+  replayCta: string;
+  startCircleCta: string;
+  endHeadline: string;
+  endSubline: string;
+  drawTerm: string;
+  panicQuote: string;
+  panicTag: string;
+  shieldStamp: string;
+  shieldSub: string;
+  flyerMiniHeadline: string;
+  flyerMiniPot: string;
+  flyerMiniTag: string;
+  lockedBadge: string;
+  potLabel: string;
+  paidAllBadge: string;
+  instantCreditTag: string;
+  voteTitle: string;
+  voteTurnout: string;
+  voteApproval: string;
+  votePassed: string;
+  receiptTitle: string;
+  receiptStamp: string;
+  howItWorksHeading: string;
+  howItWorksSubheading: string;
+  steps: { title: string; desc: string }[];
+  scenes: LocalizedSceneCopy[];
+  audioDurationSec?: number;
+  audioSceneTimings?: SceneTiming[];
+}
+
+interface ExplainerScriptsFile {
+  totalDurationSec: number;
+  scenes: SceneTiming[];
+  languages: Record<AdasheLanguageCode, LocalizedExplainerPack>;
+}
+
+const SCRIPTS = rawScripts as ExplainerScriptsFile;
+
+export function getExplainerCopy(lang: AdasheLanguageCode): LocalizedExplainerPack {
+  return SCRIPTS.languages[lang] || SCRIPTS.languages.en;
+}
+
+const DEMO_MEMBERS = [
+  { id: 1, name: "Hauwa", fullName: "Hauwa Bello", initials: "HB", angleDeg: -90 },
+  { id: 2, name: "Tunde", fullName: "Tunde Adebayo", initials: "TA", angleDeg: -18 },
+  { id: 3, name: "Chidinma", fullName: "Chidinma Okafor", initials: "CO", angleDeg: 54 },
+  { id: 4, name: "Musa", fullName: "Musa Ibrahim", initials: "MI", angleDeg: 126 },
+  { id: 5, name: "Ada", fullName: "Ada Eze", initials: "AE", angleDeg: 198 },
+] as const;
+
+function getSceneIndexForMs(ms: number, timings: SceneTiming[], totalSec: number): number {
+  const sec = Math.max(0, Math.min(totalSec - 0.001, ms / 1000));
+  const idx = timings.findIndex((s) => sec >= s.startSec && sec < s.endSec);
+  return idx === -1 ? timings.length - 1 : idx;
+}
+
+function formatClock(ms: number, maxMs: number): string {
+  const clamped = Math.max(0, Math.min(maxMs, ms));
+  const totalSecs = Math.floor(clamped / 1000);
+  const mins = Math.floor(totalSecs / 60);
+  const secs = totalSecs % 60;
+  return `${mins}:${secs.toString().padStart(2, "0")}`;
+}
+
+export interface AdasheHowItWorksVideoProps {
+  lang?: AdasheLanguageCode;
+  onLangChange?: (lang: AdasheLanguageCode) => void;
+  ctaHref?: string;
+  onOpenFlyerPreview?: () => void;
+  className?: string;
+}
+
+export function AdasheHowItWorksVideo({
+  lang: controlledLang,
+  onLangChange,
+  ctaHref = "/create-group?type=adashe",
+  onOpenFlyerPreview,
+  className = "",
+}: AdasheHowItWorksVideoProps) {
+  const [internalLang, setInternalLang] = useState<AdasheLanguageCode>(controlledLang ?? "en");
+  const lang = controlledLang ?? internalLang;
+
+  const setLang = useCallback(
+    (next: AdasheLanguageCode) => {
+      triggerAdasheHaptic(8);
+      if (controlledLang === undefined) {
+        setInternalLang(next);
+      }
+      onLangChange?.(next);
+    },
+    [controlledLang, onLangChange]
+  );
+
+  const copy = useMemo(() => getExplainerCopy(lang), [lang]);
+
+  // Playback state
+  const [hasStarted, setHasStarted] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [ended, setEnded] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [showSubtitles, setShowSubtitles] = useState(true);
+  const [audioMode, setAudioMode] = useState<ExplainerAudioMode>("checking");
+  const [sceneNonce, setSceneNonce] = useState(0);
+
+  // Quantized timeline state for scene choreography (~10Hz updates for beats; 60fps via DOM ref for scrubber!)
+  const [displayMs, setDisplayMs] = useState(0);
+
+  // Refs for 60fps smooth timeline & audio orchestration
+  const elapsedMsRef = useRef(0);
+  const lastRafRef = useRef<number | null>(null);
+  const lastUiSyncRef = useRef(0);
+  const scrubFillRef = useRef<HTMLDivElement | null>(null);
+  const scrubKnobRef = useRef<HTMLDivElement | null>(null);
+  const scrubberTrackRef = useRef<HTMLDivElement | null>(null);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const soundEngineRef = useRef<ExplainerSoundEngine | null>(null);
+  const firedBeatsRef = useRef<Set<string>>(new Set());
+  const lastSpokenSceneRef = useRef<number>(-1);
+
+  // Use exact measured ElevenLabs track timings when HD MP3 is active; fall back to crisp 40s schedule
+  const useExactAudioTimings =
+    audioMode === "elevenlabs" &&
+    Array.isArray(copy.audioSceneTimings) &&
+    copy.audioSceneTimings.length === SCRIPTS.scenes.length &&
+    typeof copy.audioDurationSec === "number" &&
+    copy.audioDurationSec > 0;
+
+  const activeTimings = useMemo(
+    () => (useExactAudioTimings ? copy.audioSceneTimings! : SCRIPTS.scenes),
+    [useExactAudioTimings, copy.audioSceneTimings]
+  );
+  const totalDurationSec = useExactAudioTimings ? copy.audioDurationSec! : SCRIPTS.totalDurationSec;
+  const totalDurationMs = totalDurationSec * 1000;
+
+  const sceneIndex = getSceneIndexForMs(displayMs, activeTimings, totalDurationSec);
+  const currentSceneTiming = activeTimings[sceneIndex];
+  const currentSceneCopy = copy.scenes[sceneIndex];
+  const sceneDurationSec = Math.max(1, currentSceneTiming.endSec - currentSceneTiming.startSec);
+  const sceneLocalSec = Math.max(0, displayMs / 1000 - currentSceneTiming.startSec);
+  const sceneProgress = Math.max(0, Math.min(1, sceneLocalSec / sceneDurationSec));
+
+  const ensureSoundEngine = useCallback(() => {
+    if (!soundEngineRef.current) {
+      soundEngineRef.current = new ExplainerSoundEngine();
+    }
+    return soundEngineRef.current;
+  }, []);
+
+  const updateScrubberDom = useCallback(
+    (ms: number) => {
+      const pct = Math.max(0, Math.min(100, (ms / totalDurationMs) * 100));
+      if (scrubFillRef.current) {
+        scrubFillRef.current.style.width = `${pct}%`;
+      }
+      if (scrubKnobRef.current) {
+        scrubKnobRef.current.style.left = `${pct}%`;
+      }
+    },
+    [totalDurationMs]
+  );
+
+  // Probe ElevenLabs MP3 availability whenever language changes
+  useEffect(() => {
+    let active = true;
+    setAudioMode("checking");
+    stopSceneFallbackSpeech();
+
+    // Pause any previously playing HTMLAudio element
+    if (audioElRef.current) {
+      audioElRef.current.pause();
+    }
+
+    const nextCopy = getExplainerCopy(lang);
+    const currentScene = sceneIndex;
+
+    probeExplainerAudioTrack(lang).then((available) => {
+      if (!active) return;
+
+      // Align timeline cleanly to the start of the active scene in the newly chosen language
+      const nextTimings =
+        available &&
+        Array.isArray(nextCopy.audioSceneTimings) &&
+        nextCopy.audioSceneTimings.length === SCRIPTS.scenes.length
+          ? nextCopy.audioSceneTimings
+          : SCRIPTS.scenes;
+      const nextDurationSec =
+        available && typeof nextCopy.audioDurationSec === "number" && nextCopy.audioDurationSec > 0
+          ? nextCopy.audioDurationSec
+          : SCRIPTS.totalDurationSec;
+
+      const alignedStartMs = hasStarted
+        ? (nextTimings[currentScene]?.startSec ?? 0) * 1000
+        : 0;
+
+      if (hasStarted && !ended) {
+        elapsedMsRef.current = alignedStartMs;
+        firedBeatsRef.current.clear();
+        setDisplayMs(alignedStartMs);
+        setSceneNonce((n) => n + 1);
+        const pct = Math.max(0, Math.min(100, (alignedStartMs / (nextDurationSec * 1000)) * 100));
+        if (scrubFillRef.current) scrubFillRef.current.style.width = `${pct}%`;
+        if (scrubKnobRef.current) scrubKnobRef.current.style.left = `${pct}%`;
+      }
+
+      if (available) {
+        setAudioMode("elevenlabs");
+        if (!audioElRef.current) {
+          audioElRef.current = new Audio();
+          audioElRef.current.preload = "auto";
+        }
+        const el = audioElRef.current;
+        const targetUrl = getExplainerAudioUrl(lang);
+        const urlChanged = !el.src.endsWith(targetUrl);
+        if (urlChanged) {
+          el.src = targetUrl;
+          el.load();
+        }
+        el.muted = muted;
+        if (isPlaying && !muted) {
+          const seekSec = alignedStartMs / 1000;
+          const startPlayback = () => {
+            if (!active) return;
+            try {
+              if (seekSec > 0) el.currentTime = seekSec;
+              void el.play().catch(() => {
+                if (active) setAudioMode("fallback");
+              });
+            } catch {
+              if (active) setAudioMode("fallback");
+            }
+          };
+
+          if (el.readyState >= 1) {
+            startPlayback();
+          } else {
+            el.addEventListener("loadedmetadata", startPlayback, { once: true });
+          }
+        }
+      } else {
+        setAudioMode("fallback");
+        lastSpokenSceneRef.current = -1;
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [lang]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Sync mute state cleanly to active audio & speech
+  useEffect(() => {
+    if (audioElRef.current) {
+      audioElRef.current.muted = muted;
+      if (!muted && isPlaying && audioMode === "elevenlabs") {
+        audioElRef.current.currentTime = elapsedMsRef.current / 1000;
+        void audioElRef.current.play().catch(() => setAudioMode("fallback"));
+      }
+    }
+    if (muted) {
+      stopSceneFallbackSpeech();
+    } else if (isPlaying && audioMode === "fallback") {
+      // Immediately speak current scene when user unmutes mid-playback
+      const idx = getSceneIndexForMs(elapsedMsRef.current, activeTimings, totalDurationSec);
+      lastSpokenSceneRef.current = idx;
+      speakSceneFallback(copy.scenes[idx].narration, copy.speechLang);
+    }
+  }, [muted, isPlaying, audioMode, copy, activeTimings, totalDurationSec]);
+
+  // Trigger Web Speech narration + Web Audio foley cues when in fallback mode
+  useEffect(() => {
+    if (!isPlaying || muted) return;
+
+    if (audioMode === "fallback") {
+      if (lastSpokenSceneRef.current !== sceneIndex) {
+        lastSpokenSceneRef.current = sceneIndex;
+        ensureSoundEngine().playCue("scene_whoosh");
+        speakSceneFallback(copy.scenes[sceneIndex].narration, copy.speechLang);
+      }
+    }
+  }, [isPlaying, muted, audioMode, sceneIndex, copy, ensureSoundEngine]);
+
+  // Trigger synchronized studio motion foley beats on key visual moments (in fallback mode)
+  useEffect(() => {
+    if (!isPlaying || muted || audioMode !== "fallback") return;
+
+    const fireOnce = (key: string, fn: () => void) => {
+      if (!firedBeatsRef.current.has(key)) {
+        firedBeatsRef.current.add(key);
+        fn();
+      }
+    };
+
+    const sfx = ensureSoundEngine();
+
+    if (sceneIndex === 0 && sceneProgress >= 0.3) {
+      fireOnce("s0-shield", () => sfx.playCue("shield_slam"));
+    }
+
+    if (sceneIndex === 1) {
+      [0.08, 0.2, 0.34, 0.48, 0.62].forEach((p, idx) => {
+        if (sceneProgress >= p) {
+          fireOnce(`s1-m-${idx}`, () => sfx.playCue("member_pop", idx));
+        }
+      });
+    }
+
+    if (sceneIndex === 2 && sceneProgress >= 0.4) {
+      fireOnce("s2-lock", () => sfx.playCue("lock_snap"));
+    }
+
+    if (sceneIndex === 3) {
+      [0.08, 0.17, 0.26, 0.35, 0.44].forEach((p, idx) => {
+        if (sceneProgress >= p) {
+          fireOnce(`s3-coin-${idx}`, () => sfx.playCue("coin_drop", idx));
+        }
+      });
+      if (sceneProgress >= 0.54) {
+        fireOnce("s3-payout", () => sfx.playCue("payout_burst"));
+      }
+    }
+
+    if (sceneIndex === 4 && sceneProgress >= 0.32) {
+      fireOnce("s4-stamp", () => sfx.playCue("stamp_thump"));
+    }
+  }, [isPlaying, muted, audioMode, sceneIndex, sceneProgress, ensureSoundEngine]);
+
+  // 60fps Master Timeline Clock (requestAnimationFrame)
+  useEffect(() => {
+    if (!isPlaying) {
+      lastRafRef.current = null;
+      return;
+    }
+
+    let rafId = 0;
+
+    const tick = (now: number) => {
+      if (lastRafRef.current === null) {
+        lastRafRef.current = now;
+      }
+      const deltaMs = Math.min(100, now - lastRafRef.current);
+      lastRafRef.current = now;
+
+      // When ElevenLabs MP3 is actively playing, slave timeline directly to audio clock for zero drift
+      const useAudioClock =
+        audioMode === "elevenlabs" &&
+        !muted &&
+        audioElRef.current &&
+        !audioElRef.current.paused &&
+        Number.isFinite(audioElRef.current.currentTime);
+
+      const nextMs = useAudioClock
+        ? audioElRef.current!.currentTime * 1000
+        : elapsedMsRef.current + deltaMs;
+
+      if (nextMs >= totalDurationMs || (useAudioClock && audioElRef.current!.ended)) {
+        elapsedMsRef.current = totalDurationMs;
+        updateScrubberDom(totalDurationMs);
+        setDisplayMs(totalDurationMs);
+        setIsPlaying(false);
+        setEnded(true);
+        if (audioElRef.current) {
+          audioElRef.current.pause();
+        }
+        stopSceneFallbackSpeech();
+        return;
+      }
+
+      elapsedMsRef.current = nextMs;
+      updateScrubberDom(nextMs);
+
+      // Sync React beat state smoothly every ~80ms (~12fps state ticks, 60fps GPU CSS & scrubber)
+      if (now - lastUiSyncRef.current >= 80) {
+        lastUiSyncRef.current = now;
+        setDisplayMs(nextMs);
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [isPlaying, audioMode, muted, totalDurationMs, updateScrubberDom]);
+
+  // Clean up audio & speech on unmount
+  useEffect(() => {
+    return () => {
+      stopSceneFallbackSpeech();
+      if (audioElRef.current) {
+        audioElRef.current.pause();
+        audioElRef.current.src = "";
+      }
+      soundEngineRef.current?.dispose();
+    };
+  }, []);
+
+  const syncAudioPlay = useCallback(
+    (startMs: number) => {
+      ensureSoundEngine().unlock();
+      if (audioMode === "elevenlabs" && audioElRef.current && !muted) {
+        try {
+          audioElRef.current.currentTime = startMs / 1000;
+          void audioElRef.current.play().catch(() => setAudioMode("fallback"));
+        } catch {
+          setAudioMode("fallback");
+        }
+      }
+    },
+    [audioMode, muted, ensureSoundEngine]
+  );
+
+  const handlePlayPause = useCallback(() => {
+    triggerAdasheHaptic(10);
+    if (ended || elapsedMsRef.current >= totalDurationMs - 50) {
+      // Restart from 0
+      elapsedMsRef.current = 0;
+      firedBeatsRef.current.clear();
+      lastSpokenSceneRef.current = -1;
+      updateScrubberDom(0);
+      setDisplayMs(0);
+      setEnded(false);
+      setHasStarted(true);
+      setSceneNonce((n) => n + 1);
+      setIsPlaying(true);
+      syncAudioPlay(0);
+      return;
+    }
+
+    if (isPlaying) {
+      setIsPlaying(false);
+      if (audioElRef.current) audioElRef.current.pause();
+      stopSceneFallbackSpeech();
+    } else {
+      setHasStarted(true);
+      setIsPlaying(true);
+      syncAudioPlay(elapsedMsRef.current);
+      if (audioMode === "fallback" && !muted) {
+        const idx = getSceneIndexForMs(elapsedMsRef.current, activeTimings, totalDurationSec);
+        lastSpokenSceneRef.current = idx;
+        speakSceneFallback(copy.scenes[idx].narration, copy.speechLang);
+      }
+    }
+  }, [
+    ended,
+    isPlaying,
+    audioMode,
+    muted,
+    copy,
+    activeTimings,
+    totalDurationSec,
+    totalDurationMs,
+    syncAudioPlay,
+    updateScrubberDom,
+  ]);
+
+  const handleRestart = useCallback(() => {
+    triggerAdasheHaptic(10);
+    elapsedMsRef.current = 0;
+    firedBeatsRef.current.clear();
+    lastSpokenSceneRef.current = -1;
+    updateScrubberDom(0);
+    setDisplayMs(0);
+    setEnded(false);
+    setHasStarted(true);
+    setSceneNonce((n) => n + 1);
+    setIsPlaying(true);
+    stopSceneFallbackSpeech();
+    syncAudioPlay(0);
+  }, [syncAudioPlay, updateScrubberDom]);
+
+  const seekToMs = useCallback(
+    (targetMs: number, autoPlay = true) => {
+      const clamped = Math.max(0, Math.min(totalDurationMs - 100, targetMs));
+      const targetScene = getSceneIndexForMs(clamped, activeTimings, totalDurationSec);
+      elapsedMsRef.current = clamped;
+      firedBeatsRef.current.clear();
+      lastSpokenSceneRef.current = -1;
+      updateScrubberDom(clamped);
+      setDisplayMs(clamped);
+      setEnded(false);
+      setHasStarted(true);
+      setSceneNonce((n) => n + 1);
+      stopSceneFallbackSpeech();
+
+      if (autoPlay) {
+        setIsPlaying(true);
+        syncAudioPlay(clamped);
+        if (audioMode === "fallback" && !muted) {
+          lastSpokenSceneRef.current = targetScene;
+          ensureSoundEngine().playCue("scene_whoosh");
+          speakSceneFallback(copy.scenes[targetScene].narration, copy.speechLang);
+        }
+      } else if (audioElRef.current) {
+        audioElRef.current.currentTime = clamped / 1000;
+      }
+    },
+    [
+      audioMode,
+      muted,
+      copy,
+      activeTimings,
+      totalDurationSec,
+      totalDurationMs,
+      ensureSoundEngine,
+      syncAudioPlay,
+      updateScrubberDom,
+    ]
+  );
+
+  const handleScrubPointer = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      if (!scrubberTrackRef.current) return;
+      const rect = scrubberTrackRef.current.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      seekToMs(ratio * totalDurationMs, true);
+    },
+    [seekToMs, totalDurationMs]
+  );
+
+  // Proportional visual beat markers — stay locked to narration in ALL 5 languages!
+  const scene1ShieldLocked = sceneIndex === 0 && hasStarted && sceneProgress >= 0.3;
+  const scene2JoinedCount =
+    sceneIndex === 1
+      ? Math.min(5, Math.max(1, Math.floor((sceneProgress - 0.04) / 0.14) + 1))
+      : 5;
+  const scene3Locked = sceneIndex === 2 && sceneProgress >= 0.4;
+  const scene4PaidCount =
+    sceneIndex === 3 ? Math.min(5, Math.max(0, Math.floor((sceneProgress - 0.03) / 0.095))) : 0;
+  const scene4PayoutTriggered = sceneIndex === 3 && sceneProgress >= 0.54;
+  const scene5BarsLoaded = sceneIndex === 4 && sceneProgress >= 0.08;
+  const scene5StampVisible = sceneIndex === 4 && sceneProgress >= 0.32;
+
+  const scene4PotAmount = scene4PaidCount * 20000;
+
+  return (
+    <div
+      className={`cp-exp-shell ${className}`}
+      role="region"
+      aria-label={copy.watchTitle}
+    >
+      {/* Top Studio Header Bar + Language Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/10 bg-[#041712]/90 px-4 py-3 sm:px-5">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#dbf5b4]/15 px-2.5 py-1 text-[11px] font-extrabold tracking-wide text-[#dbf5b4]">
+            <span
+              className={`h-2 w-2 rounded-full ${
+                isPlaying ? "animate-pulse bg-[#dbf5b4]" : "bg-emerald-400"
+              }`}
+              aria-hidden="true"
+            />
+            {copy.badge}
+          </span>
+          {hasStarted && (
+            <span className="hidden items-center gap-1 rounded-full border border-white/12 bg-white/5 px-2 py-0.5 text-[10.5px] font-semibold text-[#b8dccb] sm:inline-flex">
+              {muted
+                ? "Muted"
+                : audioMode === "elevenlabs"
+                  ? "ElevenLabs HD"
+                  : "Voice + SFX"}
+            </span>
+          )}
+        </div>
+
+        {/* Interactive Culture / Language Switcher */}
+        <div
+          className="flex flex-wrap items-center gap-1 rounded-xl border border-white/12 bg-white/[0.05] p-1"
+          role="tablist"
+          aria-label="Explainer video language"
+        >
+          <span className="hidden items-center gap-1 px-1.5 text-[10.5px] font-bold text-[#9ecab6] md:inline-flex">
+            <Globe size={12} aria-hidden="true" />
+          </span>
+          {ADASHE_LANGUAGES.map((item) => {
+            const active = lang === item.code;
+            return (
+              <button
+                key={item.code}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setLang(item.code)}
+                className={`rounded-lg px-2 py-1 text-[11px] font-bold transition-all ${
+                  active
+                    ? "bg-[#dbf5b4] text-[#07261e] shadow-xs"
+                    : "text-[#cbe9da] hover:bg-white/10"
+                }`}
+              >
+                <span className="sm:hidden">{item.shortBadge}</span>
+                <span className="hidden sm:inline">{item.nativeName}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Main 60fps Cinema Motion Stage */}
+      <div
+        className={`cp-exp-stage ${!isPlaying && hasStarted ? "is-paused" : ""}`}
+        onClick={() => {
+          if (hasStarted && !ended) {
+            handlePlayPause();
+          }
+        }}
+      >
+        <div className="cp-exp-grid" aria-hidden="true" />
+        <div className="cp-exp-orb cp-exp-orb--1" aria-hidden="true" />
+        <div className="cp-exp-orb cp-exp-orb--2" aria-hidden="true" />
+
+        {/* Stage Broadcast Watermark Bar */}
+        <div className="pointer-events-none absolute inset-x-3.5 top-3 z-10 flex items-center justify-between gap-2 sm:inset-x-5 sm:top-4">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-white/14 bg-[#031510]/75 px-2.5 py-1 text-[11px] font-bold text-[#dbf5b4] backdrop-blur-md">
+            <span className="tabular-nums opacity-80">
+              {sceneIndex + 1}/5
+            </span>
+            <span aria-hidden="true" className="opacity-40">
+              ·
+            </span>
+            <span className="max-w-[165px] truncate sm:max-w-none">
+              {currentSceneCopy.chapter}
+            </span>
+          </div>
+
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-[#031510]/70 px-2.5 py-1 text-[10.5px] font-extrabold tracking-wide text-white/90 backdrop-blur-md">
+            <ShieldCheck size={12} className="text-[#dbf5b4]" aria-hidden="true" />
+            <span>{currentSceneCopy.badge || "CollectiPay"}</span>
+          </div>
+        </div>
+
+        {/* ================================================================
+            ACTIVE MOTION-GRAPHICS SCENE
+           ================================================================ */}
+        <div key={`${sceneIndex}-${sceneNonce}`} className="cp-exp-scene">
+          {/* Scene Headline */}
+          <h3 className="cp-exp-headline mb-3 text-center text-base font-extrabold tracking-tight text-white sm:mb-4 sm:text-xl lg:text-2xl">
+            {currentSceneCopy.headline}
+          </h3>
+
+          {/* SCENE 1 (0-8s): THE HOOK — "NO MORE DECEMBER JAPA!" */}
+          {sceneIndex === 0 && (
+            <div className="relative flex w-full max-w-lg flex-col items-center justify-center">
+              {/* Viral Panic Card */}
+              <div
+                className={`cp-exp-panic-card w-full rounded-2xl border border-rose-400/40 bg-gradient-to-br from-[#3b0d1b] via-[#260912] to-[#1a070e] p-4 shadow-2xl sm:p-5 ${
+                  scene1ShieldLocked ? "is-locked" : ""
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/25 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-rose-200">
+                    <ShieldAlert size={12} aria-hidden="true" />
+                    {copy.panicTag}
+                  </span>
+                  <span
+                    className="cp-exp-runner-icon inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-2 py-0.5 text-xs"
+                    aria-hidden="true"
+                  >
+                    🏃‍♂️💨 🚨
+                  </span>
+                </div>
+
+                <p className="mt-3 text-sm font-extrabold leading-snug text-white sm:text-base">
+                  {copy.panicQuote}
+                </p>
+
+                <div className="mt-3 flex flex-wrap gap-1.5 text-[10.5px] font-semibold text-rose-200/80">
+                  <span className="rounded-lg bg-white/8 px-2 py-0.5">Phone switched off</span>
+                  <span className="rounded-lg bg-white/8 px-2 py-0.5">No receipts</span>
+                  <span className="rounded-lg bg-white/8 px-2 py-0.5">December stories</span>
+                </div>
+              </div>
+
+              {/* CollectiPay Emerald BVN Security Shield SLAM */}
+              {scene1ShieldLocked && (
+                <div className="cp-exp-shield-slam absolute inset-x-2 top-1/2 z-20 -translate-y-1/2 sm:inset-x-6">
+                  <div className="relative overflow-visible rounded-2xl border-2 border-[#dbf5b4] bg-gradient-to-br from-[#0a4a37] via-[#0d6247] to-[#08382a] p-3.5 text-center shadow-[0_20px_50px_rgba(4,24,18,0.85)] sm:p-4">
+                    <div className="cp-exp-shockwave" aria-hidden="true" />
+                    <Sparkles
+                      size={18}
+                      aria-hidden="true"
+                      className="cp-exp-spark-pop absolute -left-2.5 -top-2.5 text-[#dbf5b4]"
+                    />
+                    <Sparkles
+                      size={16}
+                      aria-hidden="true"
+                      className="cp-exp-spark-pop absolute -bottom-2 -right-2 text-emerald-300"
+                    />
+                    <div className="flex items-center justify-center gap-2.5">
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#dbf5b4] text-[#07261e] shadow-md">
+                        <ShieldCheck size={22} strokeWidth={2.5} aria-hidden="true" />
+                      </span>
+                      <div className="text-left">
+                        <p className="text-sm font-black uppercase tracking-wider text-white sm:text-base">
+                          {copy.shieldStamp}
+                        </p>
+                        <p className="text-[10.5px] font-extrabold tracking-wide text-[#dbf5b4] sm:text-xs">
+                          {copy.shieldSub}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* SCENE 2 (8-16s): GATHER 2-20 TRUSTED PEOPLE + FLOATING PROMO FLYER */}
+          {sceneIndex === 1 && (
+            <div className="flex w-full max-w-2xl flex-col items-center justify-center gap-4 sm:flex-row sm:gap-8">
+              {/* Circular Member Slot Ring */}
+              <div className="cp-exp-orbit-ring shrink-0">
+                <div className="cp-exp-orbit-track" aria-hidden="true" />
+
+                {/* Center Circle Hub */}
+                <div className="absolute left-1/2 top-1/2 flex h-24 w-24 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border border-[#dbf5b4]/45 bg-[#062920]/95 shadow-[0_0_28px_rgba(45,174,117,0.38)]">
+                  <Users size={16} className="text-[#dbf5b4]" aria-hidden="true" />
+                  <span className="mt-0.5 text-lg font-black text-white tabular-nums">
+                    {scene2JoinedCount}/5
+                  </span>
+                  <span className="text-[9.5px] font-bold uppercase tracking-wider text-[#b7e2cd]">
+                    2–20 Slots
+                  </span>
+                </div>
+
+                {/* 5 Orbital Member Nodes */}
+                {DEMO_MEMBERS.map((member, idx) => {
+                  const joined = idx < scene2JoinedCount;
+                  const rad = (member.angleDeg * Math.PI) / 180;
+                  const radiusPct = 42;
+                  const leftPct = 50 + Math.cos(rad) * radiusPct;
+                  const topPct = 50 + Math.sin(rad) * radiusPct;
+
+                  return (
+                    <div
+                      key={member.id}
+                      style={{ left: `${leftPct}%`, top: `${topPct}%` }}
+                      className={`cp-exp-slot-node ${joined ? "is-joined" : ""}`}
+                    >
+                      <div className="relative flex flex-col items-center">
+                        <div
+                          className={`grid h-11 w-11 place-items-center rounded-full border-2 text-xs font-extrabold shadow-lg ${
+                            joined
+                              ? "border-[#dbf5b4] bg-gradient-to-br from-[#10b981] to-[#065f46] text-white"
+                              : "border-white/20 bg-white/10 text-white/50"
+                          }`}
+                        >
+                          {member.initials}
+                        </div>
+                        {joined && (
+                          <span className="absolute -right-1 -top-1 grid h-5 w-5 place-items-center rounded-full bg-[#dbf5b4] text-[#07261e] shadow-sm">
+                            <BadgeCheck size={13} strokeWidth={2.7} aria-hidden="true" />
+                          </span>
+                        )}
+                        <span className="mt-1 rounded-md bg-[#031611]/85 px-1.5 py-0.5 text-[9.5px] font-bold text-[#d9f3e6]">
+                          {member.name}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Floating Mini Promo Flyer Preview Card */}
+              <div className="cp-exp-flyer-float w-44 shrink-0 rounded-2xl border border-[#dbf5b4]/45 bg-gradient-to-b from-[#0b4736] via-[#073126] to-[#041d16] p-3 text-left shadow-2xl sm:w-48">
+                <div className="flex items-center justify-between">
+                  <span className="rounded-full bg-[#dbf5b4] px-2 py-0.5 text-[8.5px] font-black uppercase tracking-wider text-[#07261e]">
+                    {copy.flyerMiniHeadline}
+                  </span>
+                  <Sparkles size={12} className="text-[#dbf5b4]" aria-hidden="true" />
+                </div>
+
+                <p className="mt-2.5 text-lg font-black tracking-tight text-white tabular-nums">
+                  {copy.flyerMiniPot}
+                </p>
+                <p className="text-[10px] font-semibold text-[#c5ead8]">
+                  5 × ₦20,000 · Monthly
+                </p>
+
+                {/* Mini Slot Progress Dots */}
+                <div className="mt-2.5 flex items-center gap-1.5">
+                  {DEMO_MEMBERS.map((m, idx) => (
+                    <span
+                      key={m.id}
+                      className={`h-2 w-2 rounded-full transition-colors ${
+                        idx < scene2JoinedCount ? "bg-[#dbf5b4]" : "bg-white/25"
+                      }`}
+                    />
+                  ))}
+                  <span className="ml-auto text-[9px] font-bold text-[#dbf5b4]">
+                    {scene2JoinedCount}/5
+                  </span>
+                </div>
+
+                <div className="mt-2.5 rounded-lg border border-white/12 bg-white/[0.06] px-2 py-1 text-[9px] font-bold text-[#d8f3e4]">
+                  ✓ {copy.flyerMiniTag}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* SCENE 3 (16-24s): FAIR TURN DRAW — LOCKED FOREVER */}
+          {sceneIndex === 2 && (
+            <div className="flex w-full max-w-2xl flex-col items-center justify-center gap-4 sm:flex-row sm:gap-7">
+              {/* Spinning Fair Draw Wheel */}
+              <div className="relative flex flex-col items-center">
+                {/* Top Pointer */}
+                <div
+                  className="z-10 -mb-2 h-0 w-0 border-x-[8px] border-t-[13px] border-x-transparent border-t-[#dbf5b4] drop-shadow"
+                  aria-hidden="true"
+                />
+                <div className={`cp-exp-wheel ${scene3Locked ? "is-settled" : ""}`}>
+                  {[1, 2, 3, 4, 5].map((num, idx) => {
+                    const angle = idx * 72 + 36;
+                    return (
+                      <span
+                        key={num}
+                        style={{
+                          transform: `translate(-50%, -50%) rotate(${angle}deg) translateY(-48px) rotate(-${angle}deg)`,
+                        }}
+                        className="absolute left-1/2 top-1/2 text-xs font-black text-white drop-shadow"
+                      >
+                        #{num}
+                      </span>
+                    );
+                  })}
+                  <div className="absolute left-1/2 top-1/2 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-2 border-[#dbf5b4] bg-[#06261d] text-center shadow-inner">
+                    {scene3Locked ? (
+                      <Lock size={18} className="cp-exp-padlock-snap text-[#dbf5b4]" />
+                    ) : (
+                      <Shuffle size={18} className="text-[#dbf5b4]" />
+                    )}
+                  </div>
+                </div>
+                <span className="mt-2 rounded-full border border-[#dbf5b4]/35 bg-[#dbf5b4]/12 px-2.5 py-0.5 text-[10.5px] font-extrabold text-[#dbf5b4]">
+                  {copy.drawTerm}
+                </span>
+              </div>
+
+              {/* Locked Turn Order Ladder #1 -> #5 */}
+              <div className="w-full max-w-xs space-y-1.5">
+                {DEMO_MEMBERS.map((member, idx) => (
+                  <div
+                    key={member.id}
+                    style={{ animationDelay: `${scene3Locked ? idx * 75 : 0}ms` }}
+                    className={`cp-exp-turn-row flex items-center justify-between rounded-xl border px-3 py-1.5 ${
+                      scene3Locked
+                        ? idx === 0
+                          ? "border-[#dbf5b4]/60 bg-[#dbf5b4]/16"
+                          : "border-white/14 bg-white/[0.07]"
+                        : "border-white/10 bg-white/[0.04] opacity-75"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className={`grid h-6 w-6 place-items-center rounded-lg text-[11px] font-black tabular-nums ${
+                          scene3Locked && idx === 0
+                            ? "bg-[#dbf5b4] text-[#07261e]"
+                            : "bg-white/14 text-white"
+                        }`}
+                      >
+                        #{idx + 1}
+                      </span>
+                      <span className="text-xs font-bold text-white">
+                        {scene3Locked ? member.fullName : "Shuffling turns..."}
+                      </span>
+                    </div>
+                    {scene3Locked ? (
+                      <Lock size={12} className="text-[#dbf5b4]" aria-hidden="true" />
+                    ) : (
+                      <Shuffle size={12} className="animate-spin text-emerald-300" aria-hidden="true" />
+                    )}
+                  </div>
+                ))}
+
+                {scene3Locked && (
+                  <div className="cp-exp-padlock-snap mt-2 flex items-center justify-center gap-1.5 rounded-xl bg-[#dbf5b4] px-3 py-1.5 text-[10.5px] font-black tracking-wide text-[#07261e] shadow-lg">
+                    <Lock size={12} strokeWidth={2.6} aria-hidden="true" />
+                    {copy.lockedBadge}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* SCENE 4 (24-33s): EVERYONE DROPS -> WINNER PACKS INSTANTLY */}
+          {sceneIndex === 3 && (
+            <div className="flex w-full max-w-2xl flex-col gap-3 sm:grid sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,1.05fr)] sm:items-center sm:gap-4">
+              {/* Member Wallets Dropping ₦20k (compact 5-chip row on mobile, vertical stack on sm+) */}
+              <div className="grid grid-cols-5 gap-1 sm:grid-cols-1 sm:gap-1.5">
+                {DEMO_MEMBERS.map((member, idx) => {
+                  const hasPaid = idx < scene4PaidCount;
+                  const justPaid = idx === scene4PaidCount - 1 && !scene4PayoutTriggered;
+                  return (
+                    <div
+                      key={member.id}
+                      className={`relative flex flex-col items-center justify-between gap-0.5 rounded-xl border px-1.5 py-1.5 text-[10px] transition-all sm:flex-row sm:gap-1 sm:px-2.5 sm:text-[10.5px] ${
+                        hasPaid
+                          ? "border-emerald-400/50 bg-emerald-500/18 text-white"
+                          : "border-white/10 bg-white/[0.04] text-white/65"
+                      }`}
+                    >
+                      <span className="max-w-full truncate font-bold">{member.name}</span>
+                      <span
+                        className={`shrink-0 font-extrabold tabular-nums ${
+                          hasPaid ? "text-[#dbf5b4]" : "text-white/50"
+                        }`}
+                      >
+                        {hasPaid ? "✓ ₦20k" : "₦20k"}
+                      </span>
+
+                      {justPaid && (
+                        <span
+                          aria-hidden="true"
+                          style={{ ["--coin-y" as string]: `${(idx - 2) * 14}px` }}
+                          className="cp-exp-coin-fly pointer-events-none absolute -right-3 top-1/2 z-20 hidden -translate-y-1/2 rounded-full bg-[#dbf5b4] px-1.5 py-0.5 text-[9px] font-black text-[#07261e] shadow-md sm:inline-block"
+                        >
+                          ₦20k
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Pot + Turn #1 Winner Wallet (side-by-side on mobile, col 2 & 3 via contents on sm+) */}
+              <div className="grid grid-cols-2 items-center gap-2.5 sm:contents">
+                {/* Center: Glowing Emerald Pot */}
+                <div className="relative flex flex-col items-center justify-center">
+                  <div
+                    key={`pot-${scene4PaidCount}`}
+                    className={`cp-exp-pot-core relative flex w-full max-w-[176px] flex-col items-center rounded-2xl border-2 px-2.5 py-3 text-center sm:px-3 sm:py-4 ${
+                      scene4PayoutTriggered
+                        ? "is-bursting border-[#dbf5b4] bg-gradient-to-b from-[#0d5d44] to-[#063225]"
+                        : "is-pulsing border-emerald-400/45 bg-gradient-to-b from-[#0a4132] to-[#05231b]"
+                    }`}
+                  >
+                    {scene4PayoutTriggered && (
+                      <>
+                        <Sparkles
+                          size={16}
+                          aria-hidden="true"
+                          className="cp-exp-spark-pop absolute -left-2 -top-2 text-[#dbf5b4]"
+                        />
+                        <Sparkles
+                          size={15}
+                          aria-hidden="true"
+                          className="cp-exp-spark-pop absolute -right-2 -top-1 text-emerald-300"
+                        />
+                      </>
+                    )}
+                    <Coins size={20} className="text-[#dbf5b4]" aria-hidden="true" />
+                    <p className="mt-1 text-[9px] font-extrabold uppercase tracking-wider text-[#b6e0cc]">
+                      {copy.potLabel}
+                    </p>
+                    <p className="mt-0.5 text-base font-black text-white tabular-nums sm:text-xl">
+                      ₦{scene4PotAmount.toLocaleString("en-NG")}
+                    </p>
+                    <span
+                      className={`mt-1.5 rounded-full px-2 py-0.5 text-[9.5px] font-extrabold tabular-nums ${
+                        scene4PaidCount === 5
+                          ? "bg-[#dbf5b4] text-[#07261e]"
+                          : "bg-white/12 text-[#d7f2e4]"
+                      }`}
+                    >
+                      {scene4PaidCount === 5 ? copy.paidAllBadge : `${scene4PaidCount}/5`}
+                    </span>
+                  </div>
+
+                  {/* Animated Payout Energy Beam */}
+                  {scene4PayoutTriggered && (
+                    <div
+                      aria-hidden="true"
+                      className="cp-exp-payout-beam mt-2 flex items-center gap-1 rounded-full bg-[#dbf5b4]/20 px-2.5 py-0.5 text-[9.5px] font-black text-[#dbf5b4]"
+                    >
+                      <span>AUTO PAYOUT</span>
+                      <ArrowRight size={11} />
+                    </div>
+                  )}
+                </div>
+
+                {/* Right: Turn #1's CollectiPay Wallet */}
+                <div
+                  className={`rounded-2xl border p-2.5 transition-all sm:p-3.5 ${
+                    scene4PayoutTriggered
+                      ? "cp-exp-wallet-win border-[#dbf5b4] bg-gradient-to-br from-[#0e5740] via-[#093e2e] to-[#06271d] shadow-[0_0_32px_rgba(219,245,180,0.28)]"
+                      : "border-white/12 bg-white/[0.05] opacity-75"
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#dbf5b4] text-[#07261e]">
+                      <Wallet size={14} aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-[9.5px] font-extrabold uppercase tracking-wide text-[#dbf5b4] sm:text-[10px]">
+                        Turn #1 Winner
+                      </p>
+                      <p className="truncate text-xs font-bold text-white">Hauwa Bello</p>
+                    </div>
+                  </div>
+
+                  <div className="mt-2 rounded-xl bg-[#041b14]/80 px-2 py-1.5 sm:mt-2.5 sm:px-2.5 sm:py-2">
+                    <p className="text-[9px] font-semibold uppercase tracking-wider text-[#a7d7c1]">
+                      Wallet Balance
+                    </p>
+                    <p
+                      className={`mt-0.5 text-sm font-black tabular-nums sm:text-lg ${
+                        scene4PayoutTriggered ? "text-[#dbf5b4]" : "text-white/70"
+                      }`}
+                    >
+                      {scene4PayoutTriggered ? "+₦99,000" : "Waiting 5/5..."}
+                    </p>
+                  </div>
+
+                  {scene4PayoutTriggered && (
+                    <p className="mt-1.5 inline-flex items-center gap-1 text-[9px] font-extrabold text-[#dbf5b4] sm:mt-2 sm:text-[9.5px]">
+                      <CheckCircle2 size={11} className="shrink-0" aria-hidden="true" />
+                      <span className="truncate">{copy.instantCreditTag}</span>
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* SCENE 5 (33-40s): DEMOCRATIC VOTES & IMMUTABLE RECEIPTS */}
+          {sceneIndex === 4 && (
+            <div className="grid w-full max-w-2xl gap-3 sm:grid-cols-2 sm:gap-4">
+              {/* Left Card: Democratic Governance Vote (70% / 60%) */}
+              <div className="rounded-2xl border border-white/14 bg-white/[0.07] p-3.5 backdrop-blur-md sm:p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-white">
+                    <Vote size={14} className="text-[#dbf5b4]" aria-hidden="true" />
+                    {copy.voteTitle}
+                  </span>
+                  {scene5StampVisible && (
+                    <span className="rounded-full bg-[#dbf5b4] px-2 py-0.5 text-[9.5px] font-black text-[#07261e]">
+                      {copy.votePassed}
+                    </span>
+                  )}
+                </div>
+
+                {/* Participation Bar (70% quorum) */}
+                <div className="mt-3">
+                  <div className="flex items-center justify-between text-[10.5px] font-semibold text-[#c9ead9]">
+                    <span>{copy.voteTurnout} (70% min)</span>
+                    <span className="font-extrabold text-white tabular-nums">
+                      {scene5BarsLoaded ? "80%" : "20%"}
+                    </span>
+                  </div>
+                  <div className="relative mt-1 h-2.5 overflow-hidden rounded-full bg-white/12">
+                    <div
+                      className="cp-exp-bar-fill h-full rounded-full bg-emerald-400"
+                      style={{ width: scene5BarsLoaded ? "80%" : "18%" }}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-y-0 left-[70%] w-0.5 bg-white/75"
+                    />
+                  </div>
+                </div>
+
+                {/* Approval Bar (60% yes) */}
+                <div className="mt-2.5">
+                  <div className="flex items-center justify-between text-[10.5px] font-semibold text-[#c9ead9]">
+                    <span>{copy.voteApproval} (60% min)</span>
+                    <span className="font-extrabold text-[#dbf5b4] tabular-nums">
+                      {scene5BarsLoaded ? "85%" : "25%"}
+                    </span>
+                  </div>
+                  <div className="relative mt-1 h-2.5 overflow-hidden rounded-full bg-white/12">
+                    <div
+                      className="cp-exp-bar-fill h-full rounded-full bg-[#dbf5b4]"
+                      style={{ width: scene5BarsLoaded ? "85%" : "22%" }}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-y-0 left-[60%] w-0.5 bg-white/75"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Card: Immutable Official Receipt + Stamp */}
+              <div className="relative overflow-hidden rounded-2xl border border-[#dbf5b4]/35 bg-[#06241c]/90 p-3.5 sm:p-4">
+                <div className="flex items-center gap-2">
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#dbf5b4]/18 text-[#dbf5b4]">
+                    <FileCheck2 size={16} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-extrabold text-white">
+                      {copy.receiptTitle}
+                    </p>
+                    <p className="text-[10px] text-[#a7d7c1] tabular-nums">
+                      REF #CP-ADS-10492 · Round 1
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-3 space-y-1.5 text-[11px]">
+                  <div className="flex items-center justify-between text-[#cdebdc]">
+                    <span>Pot Payout</span>
+                    <strong className="font-extrabold text-white tabular-nums">₦99,000.00</strong>
+                  </div>
+                  <div className="flex items-center justify-between text-[#cdebdc]">
+                    <span>Audit Ledger</span>
+                    <strong className="inline-flex items-center gap-1 font-bold text-[#dbf5b4]">
+                      <Check size={11} /> Locked &amp; Public to Circle
+                    </strong>
+                  </div>
+                </div>
+
+                {scene5StampVisible && (
+                  <div className="cp-exp-receipt-stamp mt-3 inline-flex items-center gap-1.5 rounded-lg border-2 border-[#dbf5b4] bg-[#dbf5b4]/15 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-[#dbf5b4]">
+                    <ShieldCheck size={12} aria-hidden="true" />
+                    {copy.receiptStamp}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* ================================================================
+            CINEMA-STYLE SYNCHRONIZED SUBTITLES
+           ================================================================ */}
+        {showSubtitles && hasStarted && !ended && (
+          <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 flex justify-center sm:inset-x-6 sm:bottom-4">
+            <p
+              key={`${lang}-${sceneIndex}`}
+              aria-live="polite"
+              className="cp-exp-subtitle-pill max-w-2xl rounded-2xl border border-white/14 bg-[#03140f]/88 px-3.5 py-2 text-center text-xs font-semibold leading-snug text-white shadow-xl backdrop-blur-md sm:px-5 sm:py-2.5 sm:text-sm"
+            >
+              {currentSceneCopy.narration}
+            </p>
+          </div>
+        )}
+
+        {/* ================================================================
+            INITIAL INVITING POSTER OVERLAY (Before 1st Play)
+           ================================================================ */}
+        {!hasStarted && (
+          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#041913]/68 p-5 text-center backdrop-blur-[3px]">
+            <button
+              type="button"
+              onClick={handlePlayPause}
+              aria-label={copy.watchCta}
+              className="group flex flex-col items-center gap-3 focus-visible:outline-none"
+            >
+              <span className="grid h-16 w-16 place-items-center rounded-full border-2 border-[#dbf5b4] bg-[#dbf5b4] text-[#07261e] shadow-[0_0_40px_rgba(219,245,180,0.48)] transition-transform duration-200 group-hover:scale-105 group-active:scale-95 sm:h-20 sm:w-20">
+                <Play size={30} className="ml-1 fill-current" aria-hidden="true" />
+              </span>
+              <div className="max-w-md space-y-1">
+                <p className="text-lg font-extrabold tracking-tight text-white sm:text-2xl">
+                  {copy.watchTitle}
+                </p>
+                <p className="text-xs leading-relaxed text-[#cce9da] sm:text-sm">
+                  {copy.watchSubtitle}
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-2 rounded-full bg-white/14 px-4 py-1.5 text-xs font-extrabold text-[#dbf5b4] backdrop-blur-md transition-colors group-hover:bg-white/22">
+                <Volume2 size={13} aria-hidden="true" />
+                {copy.watchCta} · {formatClock(totalDurationMs, totalDurationMs)}
+              </span>
+            </button>
+          </div>
+        )}
+
+        {/* ================================================================
+            END-OF-VIDEO FINALE OVERLAY (At 40s)
+           ================================================================ */}
+        {ended && (
+          <div
+            className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#041913]/88 p-5 text-center backdrop-blur-md"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#dbf5b4] text-[#07261e] shadow-lg">
+              <ShieldCheck size={24} strokeWidth={2.4} aria-hidden="true" />
+            </span>
+            <h4 className="mt-3 text-xl font-extrabold tracking-tight text-white sm:text-2xl">
+              {copy.endHeadline}
+            </h4>
+            <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#cdebd9] sm:text-sm">
+              {copy.endSubline}
+            </p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+              <Link to={ctaHref} className="cb-btn cb-btn--cta-light">
+                <span>{copy.startCircleCta}</span>
+                <ArrowRight size={15} strokeWidth={2.4} aria-hidden="true" />
+              </Link>
+              <button
+                type="button"
+                onClick={handleRestart}
+                className="cb-btn cb-btn--cta-glass"
+              >
+                <RotateCcw size={14} aria-hidden="true" />
+                <span>{copy.replayCta}</span>
+              </button>
+              {onOpenFlyerPreview && (
+                <button
+                  type="button"
+                  onClick={onOpenFlyerPreview}
+                  className="cb-btn cb-btn--cta-glass"
+                >
+                  <Sparkles size={14} aria-hidden="true" />
+                  <span>Viral Flyers</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* ====================================================================
+          PLAYER SCRUBBER & TRANSPORT CONTROLS
+         ==================================================================== */}
+      <div className="border-t border-white/10 bg-[#041812]/95 px-4 py-3.5 sm:px-5">
+        {/* Scrubbable Progress Timeline with Scene Chapter Ticks */}
+        <div
+          ref={scrubberTrackRef}
+          role="slider"
+          tabIndex={0}
+          aria-label="Explainer video timeline"
+          aria-valuemin={0}
+          aria-valuemax={Math.round(totalDurationSec)}
+          aria-valuenow={Math.round(displayMs / 1000)}
+          onClick={handleScrubPointer}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowRight") seekToMs(elapsedMsRef.current + 3000, isPlaying);
+            if (e.key === "ArrowLeft") seekToMs(elapsedMsRef.current - 3000, isPlaying);
+          }}
+          className="cp-exp-scrubber"
+        >
+          <div ref={scrubFillRef} className="cp-exp-scrubber-fill" style={{ width: "0%" }} />
+          {/* Chapter tick markers */}
+          {activeTimings.slice(1).map((s) => (
+            <span
+              key={s.id}
+              aria-hidden="true"
+              style={{ left: `${(s.startSec / totalDurationSec) * 100}%` }}
+              className="pointer-events-none absolute inset-y-0 w-0.5 bg-[#041812]/80"
+            />
+          ))}
+          <div ref={scrubKnobRef} className="cp-exp-scrubber-knob" style={{ left: "0%" }} />
+        </div>
+
+        {/* Transport Buttons Row */}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={handlePlayPause}
+              aria-label={isPlaying ? "Pause explainer" : "Play explainer"}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#dbf5b4] px-3.5 text-xs font-extrabold text-[#07261e] transition-transform hover:scale-[1.02] active:scale-95"
+            >
+              {isPlaying ? (
+                <>
+                  <Pause size={14} className="fill-current" aria-hidden="true" />
+                  <span>Pause</span>
+                </>
+              ) : (
+                <>
+                  <Play size={14} className="fill-current" aria-hidden="true" />
+                  <span>{ended ? copy.replayCta : "Play"}</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleRestart}
+              aria-label="Restart explainer"
+              title="Restart"
+              className="grid h-9 w-9 place-items-center rounded-xl border border-white/12 bg-white/[0.06] text-[#d5f0e2] transition-colors hover:bg-white/14"
+            >
+              <RotateCcw size={14} aria-hidden="true" />
+            </button>
+
+            <span className="ml-1 text-xs font-bold text-[#bfe0cf] tabular-nums">
+              {formatClock(displayMs, totalDurationMs)}{" "}
+              <span className="opacity-50">/ {formatClock(totalDurationMs, totalDurationMs)}</span>
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {/* Audio Equalizer + Mute/Unmute */}
+            <button
+              type="button"
+              onClick={() => {
+                triggerAdasheHaptic(8);
+                setMuted((m) => !m);
+              }}
+              aria-label={muted ? "Unmute narration" : "Mute narration"}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
+                muted
+                  ? "border-white/12 bg-white/[0.05] text-white/60 hover:bg-white/12"
+                  : "border-[#dbf5b4]/30 bg-[#dbf5b4]/12 text-[#dbf5b4] hover:bg-[#dbf5b4]/20"
+              }`}
+            >
+              {muted ? (
+                <VolumeX size={14} aria-hidden="true" />
+              ) : (
+                <>
+                  <Volume2 size={14} aria-hidden="true" />
+                  <span
+                    className={`cp-exp-eq ${!isPlaying ? "is-paused" : ""}`}
+                    aria-hidden="true"
+                  >
+                    <span />
+                    <span />
+                    <span />
+                  </span>
+                </>
+              )}
+              <span className="hidden sm:inline">{muted ? "Muted" : "Sound"}</span>
+            </button>
+
+            {/* Subtitles CC Toggle */}
+            <button
+              type="button"
+              onClick={() => {
+                triggerAdasheHaptic(8);
+                setShowSubtitles((s) => !s);
+              }}
+              aria-pressed={showSubtitles}
+              aria-label="Toggle subtitles"
+              className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors ${
+                showSubtitles
+                  ? "border-emerald-400/40 bg-emerald-500/18 text-[#dbf5b4]"
+                  : "border-white/12 bg-white/[0.05] text-white/60 hover:bg-white/12"
+              }`}
+            >
+              <Subtitles size={14} aria-hidden="true" />
+              <span className="hidden sm:inline">CC</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Interactive 5-Scene Chapter Pills */}
+        <div
+          className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-5"
+          role="tablist"
+          aria-label="Explainer video chapters"
+        >
+          {activeTimings.map((scene, idx) => {
+            const active = hasStarted && sceneIndex === idx && !ended;
+            const completed = displayMs >= scene.endSec * 1000;
+            return (
+              <button
+                key={scene.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => seekToMs(scene.startSec * 1000, true)}
+                className={`group flex items-center justify-between gap-1.5 rounded-xl border px-2.5 py-2 text-left text-[11px] font-bold transition-all ${
+                  active
+                    ? "border-[#dbf5b4]/60 bg-[#dbf5b4]/16 text-white shadow-xs"
+                    : completed
+                      ? "border-emerald-400/25 bg-emerald-500/10 text-[#cbead9] hover:bg-emerald-500/18"
+                      : "border-white/10 bg-white/[0.04] text-[#b8dccb] hover:bg-white/10"
+                }`}
+              >
+                <span className="truncate">{copy.scenes[idx].chapter}</span>
+                <span className="shrink-0 text-[9.5px] opacity-65 tabular-nums">
+                  {Math.round(scene.startSec)}s
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}

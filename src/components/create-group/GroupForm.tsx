@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Lock, ShieldAlert, ShieldCheck } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -117,6 +117,8 @@ export default function GroupForm() {
 
 function AccountGroupForm({ owner }: { owner: string }) {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const preselectAdashe = searchParams.get("type") === "adashe";
   const { user, refreshCurrentUser } = useSupabaseUser();
   const { refreshContributionData } = useSupabaseContribution();
   const progressHeading = useRef<HTMLDivElement>(null);
@@ -129,7 +131,20 @@ function AccountGroupForm({ owner }: { owner: string }) {
   const [pendingAttempt, setPendingAttempt] = useState(() => readCreationAttempt(owner));
   const [bankSetupError, setBankSetupError] = useState("");
   const [bankSetupNeedsReview, setBankSetupNeedsReview] = useState(false);
-  const [formData, setFormData] = useState(() => readDraft(draftKey));
+  const [formData, setFormData] = useState(() => {
+    const draft = readDraft(draftKey);
+    if (!preselectAdashe) return draft;
+    const defaultStart =
+      draft.startDate || new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10);
+    return {
+      ...draft,
+      groupType: "adashe" as const,
+      privacy: "private" as const,
+      enableVotingRights: true,
+      contributionAmount: draft.contributionAmount || "10000",
+      startDate: defaultStart,
+    };
+  });
   const [step, setStep] = useState<Step>(() => {
     try {
       const savedStep = localStorage.getItem(stepKey);

@@ -1,0 +1,619 @@
+/* ============================================================================
+ * CollectiPay Adashe — 60fps Interactive Motion-Graphics Explainer Styles
+ * Pure GPU-composited animations (transform, opacity, stroke-dashoffset)
+ * ========================================================================== */
+
+.cp-exp-shell {
+  position: relative;
+  border-radius: 28px;
+  border: 1px solid rgba(219, 245, 180, 0.24);
+  background: linear-gradient(160deg, #051c16 0%, #072920 55%, #041611 100%);
+  box-shadow:
+    0 28px 70px -28px rgba(3, 20, 15, 0.78),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+/* Stage Viewport — Cinema 16:9 on tablet/desktop, generous readable height on mobile */
+.cp-exp-stage {
+  position: relative;
+  width: 100%;
+  min-height: 360px;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 18% 20%, rgba(45, 174, 117, 0.24) 0%, transparent 45%),
+    radial-gradient(circle at 82% 78%, rgba(219, 245, 180, 0.14) 0%, transparent 44%),
+    linear-gradient(145deg, #041913 0%, #072d23 50%, #041712 100%);
+  isolation: isolate;
+}
+
+@media (max-width: 639px) {
+  .cp-exp-stage {
+    aspect-ratio: auto;
+    min-height: 410px;
+  }
+}
+
+/* Pause ALL nested keyframes cleanly when player is paused */
+.cp-exp-stage.is-paused *,
+.cp-exp-stage.is-paused *::before,
+.cp-exp-stage.is-paused *::after {
+  animation-play-state: paused !important;
+}
+
+/* Subtle broadcast grid & floating ambient bokeh */
+.cp-exp-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 36px 36px;
+  mask-image: radial-gradient(ellipse 80% 75% at 50% 48%, #000 35%, transparent 100%);
+}
+
+.cp-exp-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(42px);
+  pointer-events: none;
+  opacity: 0.48;
+  will-change: transform;
+  animation: cp-exp-orb-drift 11s ease-in-out infinite alternate;
+}
+
+.cp-exp-orb--1 {
+  width: 240px;
+  height: 240px;
+  left: -60px;
+  top: -50px;
+  background: rgba(45, 174, 117, 0.36);
+}
+
+.cp-exp-orb--2 {
+  width: 220px;
+  height: 220px;
+  right: -40px;
+  bottom: -60px;
+  background: rgba(219, 245, 180, 0.25);
+  animation-delay: -4s;
+}
+
+/* Scene Transition Entrance */
+.cp-exp-scene {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 3.1rem 1.25rem 4.6rem;
+  animation: cp-exp-scene-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (min-width: 640px) {
+  .cp-exp-scene {
+    padding: 3.35rem 2.25rem 4.85rem;
+  }
+}
+
+/* Kinetic Scene Headline */
+.cp-exp-headline {
+  animation: cp-exp-rise 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ============================================================================
+ * SCENE 1: NO MORE DECEMBER JAPA (Panic Card -> Emerald BVN Shield Slam)
+ * ========================================================================== */
+.cp-exp-panic-card {
+  position: relative;
+  animation: cp-exp-panic-wobble 0.42s ease-in-out 0.35s 4;
+  transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 340ms ease, filter 340ms ease;
+}
+
+.cp-exp-panic-card.is-locked {
+  transform: scale(0.93) rotate(-1.5deg);
+  opacity: 0.56;
+  filter: saturate(0.45);
+}
+
+.cp-exp-runner-icon {
+  animation: cp-exp-runner-dash 0.65s ease-in-out infinite alternate;
+}
+
+.cp-exp-shield-slam {
+  animation: cp-exp-shield-drop 540ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+.cp-exp-shockwave {
+  position: absolute;
+  inset: -12px;
+  border-radius: 26px;
+  border: 2.5px solid #dbf5b4;
+  pointer-events: none;
+  animation: cp-exp-shockwave-out 780ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.cp-exp-spark-pop {
+  animation: cp-exp-spark-burst 920ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ============================================================================
+ * SCENE 2: GATHER 2-20 TRUSTED PEOPLE (Circular Slots + Floating Flyer)
+ * ========================================================================== */
+.cp-exp-orbit-ring {
+  position: relative;
+  width: 204px;
+  height: 204px;
+}
+
+@media (min-width: 640px) {
+  .cp-exp-orbit-ring {
+    width: 224px;
+    height: 224px;
+  }
+}
+
+.cp-exp-orbit-track {
+  position: absolute;
+  inset: 14px;
+  border-radius: 9999px;
+  border: 1.5px dashed rgba(219, 245, 180, 0.35);
+  animation: cp-exp-spin-slow 22s linear infinite;
+}
+
+.cp-exp-slot-node {
+  position: absolute;
+  transform: translate(-50%, -50%) scale(0.7);
+  opacity: 0.25;
+  transition: transform 380ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 300ms ease;
+}
+
+.cp-exp-slot-node.is-joined {
+  transform: translate(-50%, -50%) scale(1);
+  opacity: 1;
+}
+
+.cp-exp-flyer-float {
+  animation: cp-exp-flyer-enter 600ms cubic-bezier(0.22, 1, 0.36, 1) 0.55s both,
+    cp-exp-float-gentle 3.4s ease-in-out 1.2s infinite alternate;
+  will-change: transform;
+}
+
+/* ============================================================================
+ * SCENE 3: FAIR TURN DRAW (Spinning Wheel -> Locked Ladder + Padlock Snap)
+ * ========================================================================== */
+.cp-exp-wheel {
+  position: relative;
+  width: 148px;
+  height: 148px;
+  border-radius: 9999px;
+  background: conic-gradient(
+    from 0deg,
+    #10b981 0deg 72deg,
+    #064e3b 72deg 144deg,
+    #2dae75 144deg 216deg,
+    #0d5c45 216deg 288deg,
+    #34d399 288deg 360deg
+  );
+  box-shadow:
+    0 0 0 4px rgba(219, 245, 180, 0.32),
+    0 16px 34px -10px rgba(0, 0, 0, 0.65);
+  will-change: transform;
+  animation: cp-exp-wheel-spin 3.2s cubic-bezier(0.14, 0.88, 0.22, 1) forwards;
+}
+
+.cp-exp-wheel.is-settled {
+  box-shadow:
+    0 0 0 4px #dbf5b4,
+    0 0 32px rgba(219, 245, 180, 0.38),
+    0 16px 34px -10px rgba(0, 0, 0, 0.65);
+}
+
+.cp-exp-turn-row {
+  animation: cp-exp-row-snap 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cp-exp-padlock-snap {
+  animation: cp-exp-lock-snap 460ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* ============================================================================
+ * SCENE 4: EVERYONE DROPS -> WINNER PACKS INSTANTLY (Coins -> Pot -> Wallet)
+ * ========================================================================== */
+.cp-exp-coin-fly {
+  animation: cp-exp-coin-glide 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.cp-exp-pot-core {
+  transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 260ms ease;
+}
+
+.cp-exp-pot-core.is-pulsing {
+  animation: cp-exp-pot-bump 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.cp-exp-pot-core.is-bursting {
+  box-shadow:
+    0 0 0 6px rgba(219, 245, 180, 0.32),
+    0 0 44px rgba(219, 245, 180, 0.55);
+}
+
+.cp-exp-payout-beam {
+  animation: cp-exp-beam-shoot 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.cp-exp-wallet-win {
+  animation: cp-exp-wallet-pop 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* ============================================================================
+ * SCENE 5: DEMOCRATIC VOTES & IMMUTABLE RECEIPTS
+ * ========================================================================== */
+.cp-exp-bar-fill {
+  transition: width 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cp-exp-receipt-stamp {
+  animation: cp-exp-stamp-slam 440ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ============================================================================
+ * CINEMA SUBTITLES & AUDIO EQUALIZER
+ * ========================================================================== */
+.cp-exp-subtitle-pill {
+  animation: cp-exp-subtitle-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cp-exp-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+
+.cp-exp-eq span {
+  width: 2.5px;
+  border-radius: 999px;
+  background: #dbf5b4;
+  animation: cp-exp-eq-bounce 0.72s ease-in-out infinite alternate;
+}
+
+.cp-exp-eq span:nth-child(2) {
+  animation-delay: 0.18s;
+}
+
+.cp-exp-eq span:nth-child(3) {
+  animation-delay: 0.34s;
+}
+
+.cp-exp-eq.is-paused span {
+  animation-play-state: paused;
+  height: 4px !important;
+}
+
+/* Progress Bar Chapter Scrub */
+.cp-exp-scrubber {
+  position: relative;
+  height: 8px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+  overflow: visible;
+}
+
+.cp-exp-scrubber-fill {
+  height: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #2dae75 0%, #dbf5b4 100%);
+  box-shadow: 0 0 12px rgba(219, 245, 180, 0.45);
+  will-change: width;
+}
+
+.cp-exp-scrubber-knob {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #dbf5b4;
+  border: 2.5px solid #072920;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  transform: translate(-50%, -50%) scale(0.92);
+  transition: transform 140ms ease;
+  pointer-events: none;
+}
+
+.cp-exp-scrubber:hover .cp-exp-scrubber-knob {
+  transform: translate(-50%, -50%) scale(1.18);
+}
+
+/* ============================================================================
+ * KEYFRAMES
+ * ========================================================================== */
+@keyframes cp-exp-orb-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(26px, 18px, 0) scale(1.12);
+  }
+}
+
+@keyframes cp-exp-scene-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes cp-exp-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes cp-exp-panic-wobble {
+  0%, 100% {
+    transform: rotate(0deg) translate3d(0, 0, 0);
+  }
+  25% {
+    transform: rotate(-2.2deg) translate3d(-3px, 0, 0);
+  }
+  75% {
+    transform: rotate(2.2deg) translate3d(3px, 0, 0);
+  }
+}
+
+@keyframes cp-exp-runner-dash {
+  from {
+    transform: translate3d(-3px, 0, 0) rotate(-6deg);
+  }
+  to {
+    transform: translate3d(4px, -2px, 0) rotate(6deg);
+  }
+}
+
+@keyframes cp-exp-shield-drop {
+  0% {
+    opacity: 0;
+    transform: scale(1.55) translate3d(0, -34px, 0) rotate(-8deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(0.95) translate3d(0, 3px, 0) rotate(1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0) rotate(-2deg);
+  }
+}
+
+@keyframes cp-exp-shockwave-out {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.88);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.32);
+  }
+}
+
+@keyframes cp-exp-spark-burst {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) rotate(-20deg);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.22) rotate(10deg);
+  }
+  100% {
+    opacity: 0.85;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes cp-exp-spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes cp-exp-flyer-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(24px, 14px, 0) rotate(6deg) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(3deg) scale(1);
+  }
+}
+
+@keyframes cp-exp-float-gentle {
+  from {
+    transform: translate3d(0, 0, 0) rotate(2.5deg);
+  }
+  to {
+    transform: translate3d(0, -8px, 0) rotate(4deg);
+  }
+}
+
+@keyframes cp-exp-wheel-spin {
+  0% {
+    transform: rotate(0deg) scale(0.92);
+  }
+  18% {
+    transform: rotate(340deg) scale(1.03);
+  }
+  100% {
+    transform: rotate(1152deg) scale(1);
+  }
+}
+
+@keyframes cp-exp-row-snap {
+  from {
+    opacity: 0;
+    transform: translate3d(16px, 0, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes cp-exp-lock-snap {
+  0% {
+    opacity: 0;
+    transform: scale(1.45) rotate(-14deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(0.92) rotate(4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes cp-exp-coin-glide {
+  0% {
+    opacity: 0;
+    transform: translate3d(-44px, var(--coin-y, 0px), 0) scale(0.65);
+  }
+  25% {
+    opacity: 1;
+    transform: translate3d(-12px, calc(var(--coin-y, 0px) * 0.45), 0) scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(38px, 0, 0) scale(0.5);
+  }
+}
+
+@keyframes cp-exp-pot-bump {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes cp-exp-beam-shoot {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.1);
+    transform-origin: left center;
+  }
+  60% {
+    opacity: 1;
+    transform: scaleX(1.04);
+    transform-origin: left center;
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+    transform-origin: left center;
+  }
+}
+
+@keyframes cp-exp-wallet-pop {
+  0% {
+    opacity: 0.45;
+    transform: scale(0.9);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes cp-exp-stamp-slam {
+  0% {
+    opacity: 0;
+    transform: scale(1.7) rotate(-16deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(0.94) rotate(-5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-7deg);
+  }
+}
+
+@keyframes cp-exp-subtitle-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes cp-exp-eq-bounce {
+  0% {
+    height: 3px;
+  }
+  100% {
+    height: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-exp-orb,
+  .cp-exp-scene,
+  .cp-exp-headline,
+  .cp-exp-panic-card,
+  .cp-exp-runner-icon,
+  .cp-exp-shield-slam,
+  .cp-exp-shockwave,
+  .cp-exp-spark-pop,
+  .cp-exp-orbit-track,
+  .cp-exp-flyer-float,
+  .cp-exp-wheel,
+  .cp-exp-turn-row,
+  .cp-exp-padlock-snap,
+  .cp-exp-coin-fly,
+  .cp-exp-pot-core,
+  .cp-exp-payout-beam,
+  .cp-exp-wallet-win,
+  .cp-exp-receipt-stamp,
+  .cp-exp-subtitle-pill,
+  .cp-exp-eq span {
+    animation: none !important;
+    transition: none !important;
+  }
+}

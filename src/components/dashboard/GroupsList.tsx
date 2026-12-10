@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, Repeat, Users } from "lucide-react";
+import { ChevronRight, Plus, Repeat, Users } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -27,11 +27,24 @@ export default function GroupsList() {
 
   return (
     <>
-      <div className="mb-3 flex min-h-11 items-center justify-between gap-2">
+      <div className="mb-3 flex min-h-11 flex-wrap items-center justify-between gap-2">
         <h2 id="groups-heading" className="app-section-title">My groups</h2>
-        <Button asChild variant="ghost" className="gap-1 text-primary">
-          <Link to="/all-groups">View all <ChevronRight size={16} aria-hidden="true" /></Link>
-        </Button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            asChild
+            size="sm"
+            variant="outline"
+            className="h-9 gap-1.5 rounded-xl border-primary/25 bg-primary/[0.06] px-3 text-xs font-semibold text-primary hover:bg-primary/15 hover:text-primary"
+          >
+            <Link to="/create-group?type=adashe">
+              <Repeat size={14} aria-hidden="true" />
+              Start Adashe
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="ghost" className="h-9 gap-1 rounded-xl px-2.5 text-primary">
+            <Link to="/all-groups">View all <ChevronRight size={15} aria-hidden="true" /></Link>
+          </Button>
+        </div>
       </div>
       <Card className="overflow-hidden rounded-[1.35rem]">
         {loading ? (
@@ -45,8 +58,21 @@ export default function GroupsList() {
               <Users size={21} aria-hidden="true" />
             </span>
             <h3 className="font-semibold">No groups yet</h3>
-            <p className="max-w-60 text-sm text-muted-foreground">Start a group for something you’re saving toward together.</p>
-            <Button asChild variant="outline"><Link to="/create-group">Create a group</Link></Button>
+            <p className="max-w-64 text-sm text-muted-foreground">Start a rotating Adashe circle or a shared savings pool together.</p>
+            <div className="mt-1 flex w-full flex-wrap items-center justify-center gap-2 sm:w-auto">
+              <Button asChild className="h-10 rounded-xl font-semibold">
+                <Link to="/create-group?type=adashe">
+                  <Repeat size={15} aria-hidden="true" />
+                  Start Adashe
+                </Link>
+              </Button>
+              <Button asChild variant="outline" className="h-10 rounded-xl font-semibold">
+                <Link to="/create-group">
+                  <Plus size={15} aria-hidden="true" />
+                  Create a group
+                </Link>
+              </Button>
+            </div>
           </div>
         ) : (
           <ul className="divide-y divide-border">

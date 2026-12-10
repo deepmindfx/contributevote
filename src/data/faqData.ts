@@ -1,5 +1,6 @@
 export type FaqCategoryId =
   | "getting-started"
+  | "adashe"
   | "groups"
   | "voting"
   | "transfers-fees"
@@ -22,6 +23,7 @@ export interface FaqItem {
 
 export const FAQ_CATEGORIES: FaqCategory[] = [
   { id: "getting-started", label: "Getting Started" },
+  { id: "adashe", label: "Adashe / Ajo / Esusu" },
   { id: "groups", label: "Groups & Pools" },
   { id: "voting", label: "Voting & Refunds" },
   { id: "transfers-fees", label: "Transfers & Fees" },
@@ -56,6 +58,56 @@ export const FAQ_ITEMS: FaqItem[] = [
     answer:
       "Nigerian banking and anti-money-laundering (AML) regulations require a unique 11-digit BVN to open dedicated Flutterwave virtual deposit accounts and to create contribution groups. Your BVN is verified privately on your profile and is never shown to other users.",
     keywords: ["kyc", "aml", "identity", "verification", "bank account"],
+  },
+  {
+    id: "what-is-adashe",
+    category: "adashe",
+    featured: true,
+    question: "What is an Adashe (Ajo / Esusu / Isusu) circle on CollectiPay?",
+    answer:
+      "Adashe (also known across Nigeria as Àjọ or Èsúsú in Yorùbá, Ịsụsụ in Igbo, Osusu, Bam, Dashi, and Akawo) is a private rotational savings circle for 2 to 20 trusted, BVN-verified members. Everyone contributes the same agreed amount every week, every 2 weeks, or every month from their CollectiPay wallet, and one member automatically receives the round’s pot until every person has collected.",
+    keywords: ["adashe", "ajo", "esusu", "isusu", "osusu", "bam", "dashi", "akawo", "rosca", "rotating"],
+  },
+  {
+    id: "adashe-turn-order-and-fraud-protection",
+    category: "adashe",
+    featured: true,
+    question: "How are Adashe turns decided, and can the organizer change turns or take the pot?",
+    answer:
+      "No — an organizer can never change locked payout positions or withdraw pooled funds privately. When creating a circle, you choose Fair Random Draw (Ƙuri'a / Ìdìbò / Ịtụ Nza), First-Come First-Served, or Group Votes on Order. Once turns lock, payouts go automatically to the scheduled member’s CollectiPay wallet as soon as all members pay that round. Only future unpaid turns can be swapped, and only when both members agree.",
+    keywords: ["adashe", "turn order", "random draw", "kuri'a", "security", "fraud", "swap", "vote"],
+  },
+  {
+    id: "adashe-fees",
+    category: "adashe",
+    question: "How much does it cost to create and run an Adashe circle?",
+    answer:
+      "Your first Adashe circle is completely free (separate from your 3 free standard private groups). Additional Adashe circles cost a one-time ₦1,000 wallet creation fee. Members pay ₦0 extra fee when paying their round from their CollectiPay wallet. When a full round pays out to the turn winner, a small 1% payout fee (capped at ₦2,500) is snapshotted upfront at creation so every member sees the exact net payout before joining.",
+    keywords: ["adashe fee", "1%", "1000", "free adashe", "payout fee", "cap", "2500"],
+  },
+  {
+    id: "adashe-languages-and-cultures",
+    category: "adashe",
+    question: "Can we switch our Adashe circle into Hausa, Yorùbá, Igbo, or Pidgin?",
+    answer:
+      "Yes! Every Adashe circle, invite preview, setup screen, and Promo Flyer Studio includes a built-in Culture & Language switcher supporting English, Hausa (Adashe · Zubin Kuɗi & Zagaye), Yorùbá (Àjọ / Èsúsú · Ìdáwó & Ìkó-owó), Igbo (Ịsụsụ / Esusu · Ụtụ & Agba), and Nigerian Pidgin — so every member feels at home in their own language.",
+    keywords: ["hausa", "yoruba", "igbo", "pidgin", "language", "culture", "adashe", "ajo", "isusu"],
+  },
+  {
+    id: "adashe-promo-flyers",
+    category: "adashe",
+    question: "How can Adashe organizers attract trusted people to join their circle?",
+    answer:
+      "Every Adashe organizer gets a built-in Promo Flyer Studio right inside their circle. Pick from 5 visual templates, choose your aspect ratio (9:16 Phone Story default for WhatsApp Status, 4:5 Portrait Flyer, 1:1 Square Post, or 16:9 Wide Banner), customize the headline and language (English, Hausa, Yorùbá, Igbo, or Pidgin), and export an ultra-HD PNG, print-ready PDF, or ready-to-paste WhatsApp caption in one tap.",
+    keywords: ["flyer", "poster", "whatsapp status", "png", "pdf", "invite", "promote", "adashe"],
+  },
+  {
+    id: "adashe-refunds-and-late-payers",
+    category: "adashe",
+    question: "What happens if someone pays late or the Adashe group wants a refund?",
+    answer:
+      "Every circle has a configurable grace period (24h, 48h, or 72h) after each due date, and members can vote democratically to extend a round’s grace window or pause the circle. If the group votes to cancel an open round, CollectiPay refunds 100% of that current open round’s contributions back to each payer’s wallet while keeping past completed rounds untouched. Members who default after collecting are automatically flagged to protect future circles.",
+    keywords: ["adashe refund", "late", "default", "grace period", "cancel", "pause", "vote"],
   },
   {
     id: "how-many-groups",

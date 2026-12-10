@@ -1,6 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Building2, ChevronRight, Plus, ReceiptText } from "lucide-react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Building2, ChevronRight, Plus, ReceiptText, Repeat } from "lucide-react";
 import { useSupabaseUser } from "@/contexts/SupabaseUserContext";
 import { useSupabaseContribution } from "@/contexts/SupabaseContributionContext";
 import { AdasheService } from "@/services/supabase/adasheService";
@@ -98,9 +98,14 @@ export default function WorkspaceNavigation() {
           <CollectiPayMark size={32} />
           <span>CollectiPay</span>
         </Link>
-        <Button asChild className="workspace-create gap-2">
-          <Link to="/create-group"><Plus size={17} aria-hidden="true" /> Create group</Link>
-        </Button>
+        <div className="mb-4 flex flex-col gap-2">
+          <Button asChild className="workspace-create gap-2 rounded-xl">
+            <Link to="/create-group"><Plus size={17} aria-hidden="true" /> Create group</Link>
+          </Button>
+          <Button asChild variant="ghost" className="workspace-adashe gap-2 rounded-xl">
+            <Link to="/create-group?type=adashe"><Repeat size={16} aria-hidden="true" /> Start Adashe</Link>
+          </Button>
+        </div>
         <nav className="workspace-links" aria-label="Workspace navigation">
           {workspaceLinks.map(({ to, icon: Icon, label }) => (
             <Link

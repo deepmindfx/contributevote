@@ -8,6 +8,7 @@ import {
   HeartHandshake,
   Lock,
   Menu,
+  Repeat,
   Send,
   ShieldCheck,
   Sparkles,
@@ -24,6 +25,16 @@ interface LandingHeaderProps {
 }
 
 const PRODUCT_ITEMS = [
+  {
+    title: "Adashe / Àjọ / Ịsụsụ Circles",
+    badge: "New",
+    badgeTone: "emerald",
+    description: "Private rotating savings with Fair Draw, auto wallet payouts & promo flyers.",
+    href: "#adashe-circles",
+    isRoute: false,
+    icon: Repeat,
+    iconTone: "emerald",
+  },
   {
     title: "Group Contribution Pools",
     badge: "Popular",
@@ -96,11 +107,11 @@ const USE_CASE_ITEMS = [
     iconTone: "emerald",
   },
   {
-    title: "Families & Ajo Circles",
-    badge: "Shared Ledger",
-    description: "Save for weddings, rent, and family milestones without screenshot chaos.",
-    href: "#how-it-works",
-    icon: UsersRound,
+    title: "Families & Adashe / Ajo Circles",
+    badge: "Rotating Pot",
+    description: "Run Hausa Adashe, Yorùbá Àjọ, or Igbo Ịsụsụ in your culture & language.",
+    href: "#adashe-circles",
+    icon: Repeat,
     iconTone: "amber",
   },
   {

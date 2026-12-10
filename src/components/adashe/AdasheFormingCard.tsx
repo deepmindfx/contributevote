@@ -26,6 +26,7 @@ import {
   type AdasheGroupSummary,
   type AdasheMember,
 } from "@/services/supabase/adasheService";
+import { useAdasheLanguage } from "@/lib/adasheI18n";
 import { cn } from "@/lib/utils";
 
 interface AdasheFormingCardProps {
@@ -54,6 +55,7 @@ export function AdasheFormingCard({
   onRefresh,
   onStarted,
 }: AdasheFormingCardProps) {
+  const { t } = useAdasheLanguage(group.id);
   const activeMembers = members.filter((m) => m.status === "active");
   const pendingMembers = members.filter((m) => m.status === "pending_approval");
   const creatorMember = members.find((m) => m.is_creator);
@@ -224,14 +226,12 @@ export function AdasheFormingCard({
             </span>
             <div>
               <h2 className="text-base font-bold text-foreground">
-                {isFull ? "Everyone is in — ready to start!" : `${spotsFilled} of ${spotsTotal} spots filled`}
+                {isFull ? t.everyoneInTitle : t.spotsFilledTitle(spotsFilled, spotsTotal)}
               </h2>
               <p className="text-xs text-muted-foreground">
                 {isFull
-                  ? "All members joined. Set turns to open Round 1."
-                  : `Invite ${spotsTotal - spotsFilled} more trusted ${
-                      spotsTotal - spotsFilled === 1 ? "person" : "people"
-                    } to begin Round 1.`}
+                  ? t.everyoneInSubtitle
+                  : t.inviteMoreSubtitle(spotsTotal - spotsFilled)}
               </p>
             </div>
           </div>
@@ -259,7 +259,7 @@ export function AdasheFormingCard({
               circle={circle}
               spotsFilled={spotsFilled}
               organizerName={organizerName}
-              triggerLabel="Design Promo Flyer"
+              triggerLabel={t.designPromoFlyer}
               triggerVariant="default"
               triggerClassName="h-11 flex-1 sm:flex-none"
             />
@@ -270,7 +270,7 @@ export function AdasheFormingCard({
               className="h-11 flex-1 gap-2 rounded-xl font-semibold sm:flex-none"
             >
               <Copy className="h-4 w-4" />
-              Copy Invite Link
+              {t.copyInviteLink}
             </Button>
             {typeof navigator !== "undefined" && typeof navigator.share === "function" && (
               <Button
@@ -295,7 +295,7 @@ export function AdasheFormingCard({
             <div className="flex items-center justify-between">
               <h3 className="flex items-center gap-1.5 text-sm font-bold text-foreground">
                 <UserCheck className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                Waiting for your approval ({pendingMembers.length})
+                {t.waitingApprovalHeading(pendingMembers.length)}
               </h3>
             </div>
             <div className="space-y-2">
@@ -313,7 +313,7 @@ export function AdasheFormingCard({
                       </span>
                       <div className="min-w-0">
                         <p className="truncate text-sm font-bold text-foreground">{name}</p>
-                        <p className="text-xs text-muted-foreground">BVN verified · Requested to join</p>
+                        <p className="text-xs text-muted-foreground">{t.bvnVerifiedRequested}</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -325,7 +325,7 @@ export function AdasheFormingCard({
                         className="h-9 gap-1.5 rounded-xl font-bold"
                       >
                         <Check className="h-4 w-4" />
-                        Approve
+                        {t.approve}
                       </Button>
                       <Button
                         type="button"
@@ -336,7 +336,7 @@ export function AdasheFormingCard({
                         className="h-9 gap-1.5 rounded-xl border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
                       >
                         <X className="h-4 w-4" />
-                        Decline
+                        {t.decline}
                       </Button>
                     </div>
                   </div>
@@ -349,7 +349,7 @@ export function AdasheFormingCard({
         {/* Joined Members Roster */}
         <div className="space-y-2.5">
           <h3 className="text-sm font-bold text-foreground">
-            Joined members ({spotsFilled})
+            {t.joinedMembersHeading(spotsFilled)}
           </h3>
           <div className="grid gap-2 sm:grid-cols-2">
             {activeMembers.map((member, idx) => {

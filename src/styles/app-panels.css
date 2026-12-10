@@ -27,6 +27,7 @@
 
 .app-panel-primary:hover, .app-panel-primary:active {
   background: #efffdc;
+  color: #0b392c;
 }
 
 .app-panel-secondary, .app-panel-tools > button {
@@ -45,6 +46,18 @@
   position: relative;
   min-width: 0;
   padding-top: 1.4rem;
+}
+
+@media (min-width: 48rem) {
+  .desktop-dashboard-hero {
+    min-height: 6.75rem;
+    padding: clamp(1.25rem, 2.75vw, 2.75rem);
+    border-radius: 1.6rem;
+    color: #f8fffb;
+    background:
+      repeating-radial-gradient(ellipse at 100% 115%, transparent 0 1.75rem, #c1f7dd19 1.8rem 1.85rem),
+      linear-gradient(147deg, var(--mobile-wallet-green) 5%, var(--mobile-wallet-green-deep) 100%);
+  }
 }
 
 @media (min-width: 64rem) {
@@ -75,12 +88,6 @@
 
   .desktop-dashboard-hero {
     min-height: 8rem;
-    padding: clamp(1.25rem, 2.75vw, 2.75rem);
-    border-radius: 1.6rem;
-    color: #f8fffb;
-    background:
-      repeating-radial-gradient(ellipse at 100% 115%, transparent 0 1.75rem, #c1f7dd19 1.8rem 1.85rem),
-      linear-gradient(147deg, var(--mobile-wallet-green) 5%, var(--mobile-wallet-green-deep) 100%);
   }
 }
 

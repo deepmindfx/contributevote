@@ -32,6 +32,7 @@ import {
   type AdasheMyMembership,
 } from "@/services/supabase/adasheService";
 import { computeAdashePayoutFee } from "@/services/supabase/pricingService";
+import { useAdasheLanguage } from "@/lib/adasheI18n";
 import { cn } from "@/lib/utils";
 
 interface AdasheTurnsTabProps {
@@ -72,6 +73,7 @@ export function AdasheTurnsTab({
   onRefresh,
   onOpenPay,
 }: AdasheTurnsTabProps) {
+  const { t } = useAdasheLanguage(groupId);
   const [swapTarget, setSwapTarget] = useState<AdasheCycle | null>(null);
   const [swapReason, setSwapReason] = useState("");
   const [submittingSwap, setSubmittingSwap] = useState(false);
@@ -137,14 +139,14 @@ export function AdasheTurnsTab({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-primary">
-                  Round {currentCycle.cycle_number} of {circle.member_limit}
+                  {t.statusRound(currentCycle.cycle_number, circle.member_limit)}
                 </p>
                 <h2 className="mt-0.5 text-base font-bold text-foreground">
-                  Who has paid this round?
+                  {t.whoHasPaidTitle}
                 </h2>
               </div>
               <span className="rounded-full bg-primary/12 px-3 py-1 text-xs font-extrabold text-primary tabular-nums">
-                {currentCycle.paid_count} of {circle.member_limit} paid
+                {t.paidCountLabel(currentCycle.paid_count, circle.member_limit)}
               </span>
             </div>
 
@@ -167,13 +169,13 @@ export function AdasheTurnsTab({
 
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
               <span>
-                Collected:{" "}
+                {t.collectedLabel}{" "}
                 <strong className="text-foreground">
                   ₦{Number(currentCycle.collected_amount || 0).toLocaleString("en-NG")}
                 </strong>{" "}
-                of ₦{Number(currentCycle.expected_amount || circle.pot_amount).toLocaleString("en-NG")}
+                {t.ofWord} ₦{Number(currentCycle.expected_amount || circle.pot_amount).toLocaleString("en-NG")}
               </span>
-              <span>Due {fmtShortDate(currentCycle.due_date)}</span>
+              <span>{t.dueLabel} {fmtShortDate(currentCycle.due_date)}</span>
             </div>
           </div>
 
@@ -210,7 +212,7 @@ export function AdasheTurnsTab({
                         {isRecipientThisRound && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300">
                             <Crown className="h-3 w-3" />
-                            Collects this round
+                            {t.collectsThisRound}
                           </span>
                         )}
                       </p>
@@ -225,7 +227,7 @@ export function AdasheTurnsTab({
                   {hasPaid ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
                       <CheckCircle2 className="h-3.5 w-3.5" />
-                      Paid
+                      {t.paidStatus}
                     </span>
                   ) : isSelf && circle.circle_status === "active" ? (
                     <Button
@@ -235,12 +237,12 @@ export function AdasheTurnsTab({
                       className="h-9 gap-1.5 rounded-xl px-3.5 text-xs font-bold"
                     >
                       <Wallet className="h-3.5 w-3.5" />
-                      Pay now
+                      {t.payNow}
                     </Button>
                   ) : (
                     <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/12 px-3 py-1 text-xs font-bold text-amber-700 dark:text-amber-300">
                       <Clock className="h-3.5 w-3.5" />
-                      Waiting
+                      {t.waitingStatus}
                     </span>
                   )}
                 </li>
@@ -255,19 +257,19 @@ export function AdasheTurnsTab({
         <div className="border-b bg-muted/25 px-5 py-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-base font-bold text-foreground">Turn Order</h2>
+              <h2 className="text-base font-bold text-foreground">{t.turnOrderTitle}</h2>
               <p className="text-xs text-muted-foreground">
                 {cycles.length > 0
                   ? payoutBreakdown.fee > 0
-                    ? `Everyone collects ₦${payoutBreakdown.net.toLocaleString("en-NG", { maximumFractionDigits: 2 })} net on their turn (₦${payoutBreakdown.gross.toLocaleString("en-NG")} pot · ${payoutBreakdown.feePercent}% payout fee).`
-                    : `Everyone gets ₦${Number(circle.pot_amount).toLocaleString("en-NG")} on their turn (0% payout fee).`
-                  : "Turns will appear here as soon as all members join and the circle starts."}
+                    ? `${t.winnerGets} ₦${payoutBreakdown.net.toLocaleString("en-NG", { maximumFractionDigits: 2 })} ${t.netWord} (₦${payoutBreakdown.gross.toLocaleString("en-NG")} · ${payoutBreakdown.feePercent}%)`
+                    : `${t.winnerGets} ₦${Number(circle.pot_amount).toLocaleString("en-NG")} (0%)`
+                  : t.turnOrderEmpty(circle.member_limit)}
               </p>
             </div>
             {circle.draw_seed && (
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
                 <Sparkles className="h-3 w-3" />
-                Fair Random Draw
+                {t.fairRandomDrawBadge}
               </span>
             )}
           </div>
@@ -276,10 +278,8 @@ export function AdasheTurnsTab({
         {cycles.length === 0 ? (
           <div className="p-8 text-center text-sm text-muted-foreground">
             {circle.circle_status === "voting_schedule"
-              ? "A proposed turn order is up for member vote — check the Votes & Rules tab to approve it!"
-              : "Once all spots are filled and the organizer starts the circle, every member’s turn #1 to #" +
-                circle.member_limit +
-                " will be locked here."}
+              ? t.turnOrderVotingHint
+              : t.turnOrderEmpty(circle.member_limit)}
           </div>
         ) : (
           <ol className="divide-y divide-border">
@@ -323,7 +323,7 @@ export function AdasheTurnsTab({
                         </span>
                         {isMine && (
                           <span className="rounded-full bg-primary/12 px-2 py-0.5 text-[10px] font-bold text-primary">
-                            Your turn
+                            {t.yourTurnChip}
                           </span>
                         )}
                       </p>
@@ -346,28 +346,28 @@ export function AdasheTurnsTab({
                     {isPaidOut && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
                         <CheckCircle2 className="h-3.5 w-3.5" />
-                        Collected
+                        {t.collectedStatus}
                       </span>
                     )}
                     {isCurrent && (
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-3 py-1 text-xs font-bold text-primary">
                         <span className="cp-adashe-live-dot" aria-hidden="true" />
-                        Collecting ({cycle.paid_count}/{circle.member_limit})
+                        {t.collectingStatus(cycle.paid_count, circle.member_limit)}
                       </span>
                     )}
                     {isUpcoming && (
                       <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
-                        Upcoming
+                        {t.upcomingStatus}
                       </span>
                     )}
                     {isRefunded && (
                       <span className="rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-bold text-amber-800 dark:text-amber-300">
-                        Refunded
+                        {t.refundedStatus}
                       </span>
                     )}
                     {isCancelled && (
                       <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
-                        Cancelled
+                        {t.statusCancelled}
                       </span>
                     )}
 
@@ -380,7 +380,7 @@ export function AdasheTurnsTab({
                         className="h-8 gap-1.5 rounded-xl px-2.5 text-xs font-semibold"
                       >
                         <ArrowLeftRight className="h-3.5 w-3.5" />
-                        Swap turn
+                        {t.swapTurnButton}
                       </Button>
                     )}
                   </div>

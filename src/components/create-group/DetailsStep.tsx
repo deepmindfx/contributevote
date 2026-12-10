@@ -12,6 +12,7 @@ import {
   Grid2x2,
   ImagePlus,
   Minus,
+  Play,
   Plus,
   Repeat,
   Search,
@@ -60,11 +61,12 @@ import { AiGroupCopyDialog } from "./AiGroupCopyDialog";
 import type { AiCopyTarget } from "@/services/supabase/aiGroupCopyService";
 import {
   formatAdasheDuration,
-  formatAdasheFrequency,
-  formatAdasheFrequencyAdverb,
   type AdasheFrequency,
 } from "@/services/supabase/adasheService";
 import { computeAdashePayoutFee } from "@/services/supabase/pricingService";
+import { useAdasheLanguage } from "@/lib/adasheI18n";
+import { AdasheLanguageSwitcher } from "@/components/adashe/AdasheLanguageSwitcher";
+import { AdasheHowItWorksVideo } from "@/components/adashe/AdasheHowItWorksVideo";
 
 export type GroupType = "standard" | "adashe";
 
@@ -250,6 +252,8 @@ export default function DetailsStep({
   const [categoryQuery, setCategoryQuery] = useState("");
   const [aiDialogOpen, setAiDialogOpen] = useState(false);
   const [aiTarget, setAiTarget] = useState<AiCopyTarget>("both");
+  const [explainerOpen, setExplainerOpen] = useState(false);
+  const { lang, setLang, t } = useAdasheLanguage();
   const advanced = useRef<HTMLDetailsElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -324,14 +328,21 @@ export default function DetailsStep({
     <>
       <form onSubmit={handleSubmit} onChange={() => setError(null)} noValidate>
         <CardHeader className="group-form-heading pb-3 pt-5">
-          <h2 className="text-xl font-bold tracking-tight">
-            {isAdashe ? "Set up your Adashe circle" : "Design your group pool"}
-          </h2>
-          <CardDescription>
-            {isAdashe
-              ? "Everyone pays the same amount each round, and one person collects the whole pot."
-              : "Choose a clear name, savings target, category, and contribution rhythm."}
-          </CardDescription>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="text-xl font-bold tracking-tight">
+                {isAdashe ? t.createAdasheTitle : "Design your group pool"}
+              </h2>
+              <CardDescription className="mt-1">
+                {isAdashe
+                  ? t.createAdasheSubtitle
+                  : "Choose a clear name, savings target, category, and contribution rhythm."}
+              </CardDescription>
+            </div>
+            {isAdashe && (
+              <AdasheLanguageSwitcher lang={lang} onChange={setLang} variant="surface" />
+            )}
+          </div>
         </CardHeader>
 
         <CardContent className="group-form-fields space-y-6 pb-6">
@@ -789,25 +800,29 @@ export default function DetailsStep({
                     <Users className="h-5 w-5" aria-hidden="true" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-primary">
-                      How your circle works
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-primary">
+                        {t.howYourCircleWorks}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setExplainerOpen(true)}
+                        className="inline-flex items-center gap-1 rounded-full bg-primary/12 px-2.5 py-1 text-[11px] font-bold text-primary transition-colors hover:bg-primary/20"
+                      >
+                        <Play className="h-3 w-3 fill-current" aria-hidden="true" />
+                        Watch 40s video
+                      </button>
+                    </div>
                     <p className="mt-1 text-sm font-bold leading-snug text-foreground">
-                      {adashePot > 0 ? (
-                        <>
-                          {adasheMembers} people pay{" "}
-                          <span className="text-primary tabular-nums">
-                            ₦{adasheAmountNum.toLocaleString("en-NG")}
-                          </span>{" "}
-                          {formatAdasheFrequencyAdverb(formData.adasheFrequency)} → 1 person gets{" "}
-                          <span className="text-primary tabular-nums">
-                            ₦{adashePayoutPreview.net.toLocaleString("en-NG", { maximumFractionDigits: 2 })}
-                          </span>{" "}
-                          each round for {formatAdasheDuration(adasheMembers, formData.adasheFrequency)}.
-                        </>
-                      ) : (
-                        "Enter an amount per person above to see your round pot."
-                      )}
+                      {adashePot > 0
+                        ? t.summaryFormula(
+                            adasheMembers,
+                            `₦${adasheAmountNum.toLocaleString("en-NG")}`,
+                            t.frequencyAdverb(formData.adasheFrequency),
+                            `₦${adashePayoutPreview.net.toLocaleString("en-NG", { maximumFractionDigits: 2 })}`,
+                            formatAdasheDuration(adasheMembers, formData.adasheFrequency)
+                          )
+                        : "Enter an amount per person above to see your round pot."}
                     </p>
                     <p className="mt-1.5 text-xs text-muted-foreground">
                       {adashePayoutPreview.fee > 0 ? (
@@ -1313,6 +1328,19 @@ export default function DetailsStep({
               </p>
             )}
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Interactive 40s Adashe Motion Explainer Modal */}
+      <Dialog open={explainerOpen} onOpenChange={setExplainerOpen}>
+        <DialogContent className="max-h-[94dvh] w-[calc(100vw-1rem)] max-w-4xl overflow-y-auto rounded-3xl p-3 sm:p-5">
+          <DialogHeader className="sr-only">
+            <DialogTitle>How Adashe Works on CollectiPay</DialogTitle>
+            <DialogDescription>
+              Watch a 40-second interactive motion explainer on how rotational savings work safely on CollectiPay.
+            </DialogDescription>
+          </DialogHeader>
+          <AdasheHowItWorksVideo lang={lang} onLangChange={setLang} />
         </DialogContent>
       </Dialog>
 

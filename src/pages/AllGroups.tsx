@@ -128,14 +128,37 @@ const AllGroups = () => {
 
       <main className="app-page app-panel-page desktop-panel-wide max-w-5xl">
         <section className="app-panel-hero" aria-labelledby="my-groups-heading">
-          <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-3 sm:items-center sm:gap-4">
             <h1 id="my-groups-heading" className="app-page-title">My groups</h1>
-            <div className="flex flex-wrap gap-2">
-              <Button asChild variant="ghost" className="app-panel-secondary">
-                <Link to="/discover"><Compass size={17} aria-hidden="true" /> Discover</Link>
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              <Button
+                asChild
+                className="app-panel-primary h-11 flex-1 rounded-xl px-3.5 font-semibold shadow-sm sm:flex-none sm:px-4"
+              >
+                <Link to="/create-group?type=adashe">
+                  <Repeat size={17} aria-hidden="true" />
+                  Start Adashe
+                </Link>
               </Button>
-              <Button asChild className="app-panel-primary">
-                <Link to="/create-group"><Plus size={17} aria-hidden="true" /> New group</Link>
+              <Button
+                asChild
+                variant="ghost"
+                className="h-11 flex-1 rounded-xl bg-white px-3.5 font-semibold text-[#0b392c] shadow-sm hover:bg-[#effaf3] hover:text-[#0b392c] active:bg-[#e2f5e9] sm:flex-none sm:px-4"
+              >
+                <Link to="/create-group">
+                  <Plus size={17} aria-hidden="true" />
+                  New group
+                </Link>
+              </Button>
+              <Button
+                asChild
+                variant="ghost"
+                className="app-panel-secondary h-11 w-full rounded-xl px-3.5 font-semibold sm:w-auto sm:px-4"
+              >
+                <Link to="/discover">
+                  <Compass size={17} aria-hidden="true" />
+                  Discover
+                </Link>
               </Button>
             </div>
           </div>
@@ -238,27 +261,41 @@ const AllGroups = () => {
         {isLoading ? (
           <BrandLoader variant="page" message="Loading your groups…" />
         ) : sortedContributions.length === 0 ? (
-          <Card className="rounded-[1.5rem] p-10 text-center shadow-sm">
+          <Card className="rounded-[1.5rem] p-6 text-center shadow-sm sm:p-10">
             <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-accent text-primary">
-              <Users className="h-7 w-7" />
+              {filterType === "adashe" ? <Repeat className="h-7 w-7" /> : <Users className="h-7 w-7" />}
             </div>
             <h3 className="text-lg font-bold tracking-tight">
-              {filterCategory === "all" ? "No groups to show" : "No groups in this category"}
+              {filterType === "adashe" && filterCategory === "all"
+                ? "No Adashe circles yet"
+                : filterCategory === "all"
+                  ? "No groups to show"
+                  : "No groups in this category"}
             </h3>
             <p className="mx-auto mt-1.5 max-w-sm text-sm text-muted-foreground">
               {showArchived
                 ? "Archived groups are included in this view."
-                : "Create your first shared savings pool or discover open community groups."}
+                : "Start a rotating Adashe circle, create a shared savings pool, or explore open community groups."}
             </p>
             {!showArchived && (
               <div className="mt-5 flex flex-wrap justify-center gap-2.5">
-                <Button asChild className="h-11 rounded-xl font-semibold">
-                  <Link to="/create-group">
-                    <Plus className="mr-1.5 h-4 w-4" />
-                    Create group
+                <Button asChild className="h-11 w-full rounded-xl font-semibold sm:w-auto">
+                  <Link to="/create-group?type=adashe">
+                    <Repeat className="h-4 w-4" aria-hidden="true" />
+                    Start Adashe
                   </Link>
                 </Button>
-                <Button asChild variant="outline" className="h-11 rounded-xl font-semibold">
+                <Button
+                  asChild
+                  variant="outline"
+                  className="h-11 w-full rounded-xl border-primary/30 font-semibold text-primary hover:bg-primary/5 hover:text-primary sm:w-auto"
+                >
+                  <Link to="/create-group">
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    New group
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" className="h-11 w-full rounded-xl font-semibold sm:w-auto">
                   <Link to="/discover">Explore public groups</Link>
                 </Button>
               </div>

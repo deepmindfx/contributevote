@@ -47,6 +47,7 @@ import {
   computeAdashePayoutFee,
   formatAdashePayoutFeeLabel,
 } from "@/services/supabase/pricingService";
+import { useAdasheLanguage } from "@/lib/adasheI18n";
 import { cn } from "@/lib/utils";
 
 interface AdasheGovernanceTabProps {
@@ -86,6 +87,7 @@ export function AdasheGovernanceTab({
   onRefresh,
   onVoteRecorded,
 }: AdasheGovernanceTabProps) {
+  const { t } = useAdasheLanguage(group.id);
   const [votingId, setVotingId] = useState<string | null>(null);
   const [extendOpen, setExtendOpen] = useState(false);
   const [extraHours, setExtraHours] = useState(48);
@@ -471,9 +473,9 @@ export function AdasheGovernanceTab({
             <span className="mx-auto grid h-11 w-11 place-items-center rounded-2xl bg-accent text-primary">
               <CheckCircle2 className="h-5 w-5" />
             </span>
-            <p className="mt-3 text-sm font-bold text-foreground">No open votes right now</p>
+            <p className="mt-3 text-sm font-bold text-foreground">{t.noOpenVotesTitle}</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Turn swaps, due date extensions, and circle decisions will show up here when proposed.
+              {t.noOpenVotesSubtitle}
             </p>
           </Card>
         ) : (
@@ -487,7 +489,7 @@ export function AdasheGovernanceTab({
       {pastProposals.length > 0 && (
         <div className="space-y-3">
           <h3 className="text-sm font-bold text-foreground">
-            Past votes ({pastProposals.length})
+            {t.pastVotesHeading(pastProposals.length)}
           </h3>
           <div className="space-y-3">
             {pastProposals.slice(0, 6).map(renderProposalCard)}
@@ -503,9 +505,9 @@ export function AdasheGovernanceTab({
               <ShieldCheck className="h-4 w-4" />
             </span>
             <span>
-              <span className="block text-sm font-bold text-foreground">Circle Rules</span>
+              <span className="block text-sm font-bold text-foreground">{t.circleRulesTitle}</span>
               <span className="block text-xs text-muted-foreground">
-                Plain-English rules protecting everyone’s money
+                {t.circleRulesSubtitle}
               </span>
             </span>
           </span>
@@ -516,36 +518,36 @@ export function AdasheGovernanceTab({
           <div className="grid gap-2.5 sm:grid-cols-2">
             <div className="rounded-xl border bg-card p-3">
               <span className="block text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground">
-                Each person pays
+                {t.eachPersonPays}
               </span>
               <span className="mt-0.5 block text-sm font-extrabold text-foreground tabular-nums">
-                ₦{Number(circle.contribution_amount).toLocaleString("en-NG")} · {formatAdasheFrequency(circle.frequency)}
+                ₦{Number(circle.contribution_amount).toLocaleString("en-NG")} · {t.frequencyLabel(circle.frequency)}
               </span>
             </div>
             <div className="rounded-xl border bg-card p-3">
               <span className="block text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground">
-                Pot &amp; payout fee
+                {t.potAndPayoutFee}
               </span>
               <span className="mt-0.5 block text-sm font-extrabold text-primary tabular-nums">
                 {payoutBreakdown.fee > 0
-                  ? `₦${payoutBreakdown.net.toLocaleString("en-NG", { maximumFractionDigits: 2 })} net · ${formatAdashePayoutFeeLabel(payoutBreakdown.feePercent, payoutBreakdown.feeCap)}`
-                  : `₦${Number(circle.pot_amount).toLocaleString("en-NG")} (0% payout fee)`}
+                  ? `₦${payoutBreakdown.net.toLocaleString("en-NG", { maximumFractionDigits: 2 })} ${t.netWord} · ${formatAdashePayoutFeeLabel(payoutBreakdown.feePercent, payoutBreakdown.feeCap)}`
+                  : `₦${Number(circle.pot_amount).toLocaleString("en-NG")} (0%)`}
               </span>
             </div>
             <div className="rounded-xl border bg-card p-3">
               <span className="block text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground">
-                Turn order &amp; duration
+                {t.turnOrderAndDuration}
               </span>
               <span className="mt-0.5 block text-sm font-bold text-foreground">
-                {formatPayoutOrderMode(circle.payout_order_mode)} · {formatAdasheDuration(circle.member_limit, circle.frequency)}
+                {t.payoutOrderLabel(circle.payout_order_mode)} · {formatAdasheDuration(circle.member_limit, circle.frequency)}
               </span>
             </div>
             <div className="rounded-xl border bg-card p-3">
               <span className="block text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground">
-                Grace period
+                {t.gracePeriodLabel}
               </span>
               <span className="mt-0.5 block text-sm font-bold text-foreground">
-                {circle.grace_period_hours} hours after each due date
+                {t.graceHoursDetail(circle.grace_period_hours)}
               </span>
             </div>
           </div>

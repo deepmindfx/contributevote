@@ -821,8 +821,8 @@ p a:active,
     padding-top: calc(var(--app-header-height) + env(safe-area-inset-top));
   }
 
-  .dashboard-wallet-mode .dashboard-intro,
-  .dashboard-wallet-mode .dashboard-wallet-heading {
+  .dashboard-wallet-mode .dashboard-wallet-heading,
+  .dashboard-wallet-mode .dashboard-intro .app-page-title {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -834,8 +834,13 @@ p a:active,
     white-space: nowrap;
   }
 
-  .dashboard-wallet-mode .dashboard-intro a {
-    display: none;
+  .dashboard-wallet-mode .dashboard-intro {
+    margin-top: 0;
+    margin-bottom: 0;
+    margin-inline: calc(-1 * var(--dashboard-inset-left)) calc(-1 * var(--dashboard-inset-right));
+    padding: .15rem var(--dashboard-inset-right) .55rem var(--dashboard-inset-left);
+    background: var(--mobile-wallet-green);
+    color: #f8fffb;
   }
 
   .dashboard-wallet-mode .dashboard-wallet-card {
@@ -984,7 +989,6 @@ p a:active,
 
   .workspace-create {
     justify-content: flex-start;
-    margin-bottom: 1.15rem;
     background-color: #dcf6b8;
     color: #133b2d;
   }
@@ -992,6 +996,19 @@ p a:active,
   .workspace-create:hover {
     background-color: #efffdc;
     color: #133b2d;
+  }
+
+  .workspace-adashe {
+    justify-content: flex-start;
+    border: 1px solid #dcf6b845;
+    background-color: #144335;
+    color: #efffdc;
+  }
+
+  .workspace-adashe:hover {
+    border-color: #dcf6b880;
+    background-color: #1b5442;
+    color: #ffffff;
   }
 
   .workspace-links {

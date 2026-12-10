@@ -40,13 +40,14 @@ import {
 import { primeGroupCoverCache } from "@/hooks/useGroupCoverUrl";
 import {
   AdasheService,
-  formatAdasheFrequency,
   type AdasheCircleDetails,
 } from "@/services/supabase/adasheService";
 import {
   computeAdashePayoutFee,
   formatAdashePayoutFeeLabel,
 } from "@/services/supabase/pricingService";
+import { useAdasheLanguage } from "@/lib/adasheI18n";
+import { AdasheLanguageSwitcher } from "./AdasheLanguageSwitcher";
 import {
   AdasheCelebrationBanner,
   triggerAdasheHaptic,
@@ -74,6 +75,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
   const queryClient = useQueryClient();
   const { user, refreshCurrentUser } = useSupabaseUser();
   const { refreshContributionData } = useSupabaseContribution();
+  const { lang, setLang, t } = useAdasheLanguage(groupId);
   const [activeTab, setActiveTab] = useState<"turns" | "votes" | "history">("turns");
   const [pinDialogOpen, setPinDialogOpen] = useState(false);
   const [paying, setPaying] = useState(false);
@@ -264,17 +266,17 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
   const statusBadge = (() => {
     switch (circle.circle_status) {
       case "forming":
-        return `Forming · ${activeMembersCount} of ${circle.member_limit} joined`;
+        return t.statusForming(activeMembersCount, circle.member_limit);
       case "voting_schedule":
-        return "Voting on Turn Order";
+        return t.statusVotingSchedule;
       case "active":
-        return `Round ${circle.current_cycle_number} of ${circle.member_limit}`;
+        return t.statusRound(circle.current_cycle_number, circle.member_limit);
       case "paused":
-        return "Paused";
+        return t.statusPaused;
       case "completed":
-        return "Completed ✓";
+        return t.statusCompleted;
       case "cancelled":
-        return "Cancelled";
+        return t.statusCancelled;
       default:
         return circle.circle_status;
     }
@@ -455,13 +457,14 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
                 onClick={() => navigate("/all-groups")}
               >
                 <ArrowLeft size={16} aria-hidden="true" />
-                My groups
+                {t.backToGroups}
               </Button>
 
               <div className="flex flex-wrap items-center gap-1.5">
+                <AdasheLanguageSwitcher lang={lang} onChange={setLang} variant="hero" />
                 <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-bold text-[#dbf5b4]">
                   <Repeat className="h-3 w-3" />
-                  Adashe · <Lock className="h-3 w-3" /> Private
+                  {t.term} · <Lock className="h-3 w-3" /> {t.privateLabel}
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full bg-[#dbf5b4] px-2.5 py-1 text-[11px] font-extrabold text-[#0c3027]">
                   {statusBadge}
@@ -489,23 +492,23 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
               <div>
                 <p className="panel-kicker text-xs font-semibold uppercase tracking-wider">
                   {payoutBreakdown.fee > 0
-                    ? `Pot each round · ${formatAdashePayoutFeeLabel(payoutBreakdown.feePercent, payoutBreakdown.feeCap)}`
-                    : "Full pot each round (0% payout fee)"}
+                    ? t.potEachRoundWithFee(formatAdashePayoutFeeLabel(payoutBreakdown.feePercent, payoutBreakdown.feeCap))
+                    : t.potEachRoundZeroFee}
                 </p>
                 <p className="mt-1 text-[clamp(2rem,7vw,3rem)] font-extrabold leading-none tracking-[-0.045em] text-white tabular-nums">
                   ₦{potAmount.toLocaleString("en-NG")}
                 </p>
                 <p className="mt-2 text-xs text-[#c7e7d8] tabular-nums">
-                  Each person pays{" "}
+                  {t.eachPersonPays}{" "}
                   <strong className="text-white">
                     ₦{requiredAmount.toLocaleString("en-NG")}
                   </strong>{" "}
-                  · {formatAdasheFrequency(circle.frequency)} · {circle.member_limit} people
+                  · {t.frequencyLabel(circle.frequency)} · {circle.member_limit} {t.peopleWord}
                   {payoutBreakdown.fee > 0 && (
                     <>
-                      {" "}· Winner gets{" "}
+                      {" "}· {t.winnerGets}{" "}
                       <strong className="text-[#dbf5b4]">
-                        ₦{payoutBreakdown.net.toLocaleString("en-NG", { maximumFractionDigits: 2 })} net
+                        ₦{payoutBreakdown.net.toLocaleString("en-NG", { maximumFractionDigits: 2 })} {t.netWord}
                       </strong>
                     </>
                   )}
@@ -515,10 +518,10 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
               {my_membership?.payout_position && (
                 <div className="cp-adashe-pop rounded-2xl border border-white/15 bg-white/10 px-3.5 py-2.5 text-right backdrop-blur-sm">
                   <span className="block text-[10.5px] font-semibold uppercase tracking-wider text-[#c7e7d8]">
-                    Your Turn
+                    {t.yourTurnLabel}
                   </span>
                   <span className="mt-0.5 block text-lg font-extrabold text-[#dbf5b4] tabular-nums">
-                    #{my_membership.payout_position} of {circle.member_limit}
+                    {t.turnOf(my_membership.payout_position, circle.member_limit)}
                   </span>
                 </div>
               )}
@@ -527,37 +530,31 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
             {/* Plain-English Current Round Summary + Live Shimmer Progress */}
             <div className="mt-4 rounded-2xl border border-white/15 bg-white/[0.08] px-4 py-3 text-xs text-[#dbf5b4] backdrop-blur-sm sm:text-sm">
               {circle.circle_status === "forming" ? (
-                <span>
-                  Waiting for everyone to join: <strong className="text-white">{activeMembersCount} of {circle.member_limit}</strong> people in · First round due <strong className="text-white">{fmtShortDate(circle.start_date)}</strong>.
-                </span>
+                <span>{t.waitingToJoin(activeMembersCount, circle.member_limit, fmtShortDate(circle.start_date))}</span>
               ) : circle.circle_status === "voting_schedule" ? (
-                <span>
-                  All {circle.member_limit} people joined! Vote on the proposed turn order to begin Round 1.
-                </span>
+                <span>{t.allJoinedVote(circle.member_limit)}</span>
               ) : circle.circle_status === "active" && currentCycle ? (
                 <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                   <span className="cp-adashe-live-dot mr-0.5 text-[#dbf5b4]" aria-hidden="true" />
                   <span>
-                    Next to collect:{" "}
+                    {t.nextToCollect}{" "}
                     <strong className="text-white">
                       {currentCycle.recipient_name || "Circle Member"}
                     </strong>{" "}
-                    · Due <strong className="text-white">{fmtShortDate(currentCycle.due_date)}</strong> ·{" "}
+                    · {t.dueLabel} <strong className="text-white">{fmtShortDate(currentCycle.due_date)}</strong> ·{" "}
                     <strong className="text-white tabular-nums">
-                      {currentCycle.paid_count}/{circle.member_limit} paid
+                      {t.paidCountLabel(currentCycle.paid_count, circle.member_limit)}
                     </strong>
                   </span>
                 </span>
               ) : circle.circle_status === "completed" ? (
                 <span>
-                  🎉 Every member collected their ₦{payoutBreakdown.net.toLocaleString("en-NG", { maximumFractionDigits: 2 })} payout! All {circle.member_limit} rounds are complete.
+                  🎉 {t.completedBanner(`₦${payoutBreakdown.net.toLocaleString("en-NG", { maximumFractionDigits: 2 })}`, circle.member_limit)}
                 </span>
               ) : circle.circle_status === "paused" ? (
-                <span>
-                  This circle is paused by member vote. Open Votes &amp; Rules to resume when ready.
-                </span>
+                <span>{t.pausedBanner}</span>
               ) : (
-                <span>This circle has been cancelled.</span>
+                <span>{t.cancelledBanner}</span>
               )}
 
               {heroProgressPct !== null && (
@@ -582,7 +579,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
                   <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#dbf5b4] px-4 py-3 text-sm font-extrabold text-[#0c3027] sm:w-auto sm:min-w-[16rem]">
                     <span className="inline-flex items-center gap-2">
                       <CheckCircle2 className="h-5 w-5" />
-                      ✓ You paid Round {currentCycle.cycle_number}
+                      {t.youPaidRound(currentCycle.cycle_number)}
                     </span>
                     {myCurrentPayment && (
                       <button
@@ -612,7 +609,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
                         }
                         className="rounded-lg bg-[#0c3027]/12 px-2.5 py-1 text-xs font-bold hover:bg-[#0c3027]/20"
                       >
-                        Receipt
+                        {t.receiptLabel}
                       </button>
                     )}
                   </div>
@@ -623,7 +620,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
                     className="app-panel-primary h-12 w-full gap-2 rounded-2xl px-6 text-sm font-extrabold shadow-md sm:w-auto"
                   >
                     <Wallet className="h-4 w-4" />
-                    Pay Round {currentCycle.cycle_number} · ₦{requiredAmount.toLocaleString("en-NG")}
+                    {t.payRoundButton(currentCycle.cycle_number, `₦${requiredAmount.toLocaleString("en-NG")}`)}
                   </Button>
                 )
               )}
@@ -636,7 +633,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
                       circle={circle}
                       spotsFilled={activeMembersCount}
                       organizerName={user?.name || undefined}
-                      triggerLabel="Promo Flyer"
+                      triggerLabel={t.promoFlyerShort}
                       triggerVariant="secondary"
                       triggerClassName="app-panel-primary h-12 w-full rounded-2xl px-5 text-sm font-extrabold shadow-md sm:w-auto"
                     />
@@ -650,7 +647,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
                     )}
                   >
                     <Share2 className="h-4 w-4" />
-                    Share Invite Link
+                    {t.shareInviteLink}
                   </Button>
                 </>
               )}
@@ -661,7 +658,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
                   circle={circle}
                   spotsFilled={activeMembersCount}
                   organizerName={user?.name || undefined}
-                  triggerLabel="Promo Flyer"
+                  triggerLabel={t.promoFlyerShort}
                   triggerVariant="ghost"
                   triggerClassName="app-panel-secondary h-12 rounded-2xl px-4 text-xs font-bold"
                 />
@@ -674,7 +671,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
                   className="app-panel-primary h-12 w-full gap-2 rounded-2xl px-6 text-sm font-extrabold shadow-md sm:w-auto"
                 >
                   <Vote className="h-4 w-4" />
-                  Vote on Turn Order
+                  {t.voteOnTurnOrder}
                 </Button>
               )}
 
@@ -688,7 +685,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
                   className="app-panel-secondary h-12 rounded-2xl px-4 text-xs font-bold"
                 >
                   <Link to="/dashboard?wallet=add">
-                    Fund Wallet (₦{walletBalance.toLocaleString("en-NG")})
+                    {t.fundWallet(`₦${walletBalance.toLocaleString("en-NG")}`)}
                   </Link>
                 </Button>
               )}
@@ -752,11 +749,11 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
             <TabsList className="app-segmented grid w-full grid-cols-3 bg-muted/60 p-1">
               <TabsTrigger value="turns" className="gap-1.5 text-xs sm:text-sm">
                 <Repeat className="h-4 w-4" />
-                <span>Turns</span>
+                <span>{t.tabTurns}</span>
               </TabsTrigger>
               <TabsTrigger value="votes" className="gap-1.5 text-xs sm:text-sm">
                 <Vote className="h-4 w-4" />
-                <span>Votes &amp; Rules</span>
+                <span>{t.tabVotesRules}</span>
                 {pendingActionableVotes > 0 && (
                   <span className="rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-extrabold text-primary-foreground tabular-nums">
                     {pendingActionableVotes}
@@ -765,7 +762,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
               </TabsTrigger>
               <TabsTrigger value="history" className="gap-1.5 text-xs sm:text-sm">
                 <History className="h-4 w-4" />
-                <span>History</span>
+                <span>{t.tabHistory}</span>
               </TabsTrigger>
             </TabsList>
 

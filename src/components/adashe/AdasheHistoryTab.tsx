@@ -28,6 +28,7 @@ import {
   type AdasheGroupSummary,
 } from "@/services/supabase/adasheService";
 import { computeAdashePayoutFee } from "@/services/supabase/pricingService";
+import { useAdasheLanguage } from "@/lib/adasheI18n";
 import { cn } from "@/lib/utils";
 
 interface AdasheHistoryTabProps {
@@ -51,6 +52,7 @@ export function AdasheHistoryTab({
   currentCyclePayments,
   auditEvents,
 }: AdasheHistoryTabProps) {
+  const { t } = useAdasheLanguage(group.id);
   const [activeReceipt, setActiveReceipt] = useState<CollectiPayReceiptData | null>(null);
   const payoutBreakdown = computeAdashePayoutFee(
     Number(circle.pot_amount || 0),
@@ -244,9 +246,9 @@ export function AdasheHistoryTab({
       {/* Export Schedule PDF Banner */}
       <Card className="cp-card-native flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
         <div className="min-w-0">
-          <h2 className="text-sm font-bold text-foreground">Permanent circle record</h2>
+          <h2 className="text-sm font-bold text-foreground">{t.permanentRecordTitle}</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Every turn draw, round payment, payout, and swap is locked permanently and visible to all members.
+            {t.permanentRecordSubtitle}
           </p>
         </div>
         <Button
@@ -256,7 +258,7 @@ export function AdasheHistoryTab({
           className="h-10 shrink-0 gap-2 rounded-xl font-bold"
         >
           <Download className="h-4 w-4" />
-          Export Schedule PDF
+          {t.exportSchedulePdf}
         </Button>
       </Card>
 
@@ -265,7 +267,7 @@ export function AdasheHistoryTab({
         <Card className="cp-card-native overflow-hidden">
           <div className="border-b bg-muted/25 px-5 py-3.5">
             <h3 className="text-sm font-bold text-foreground">
-              Completed pot payouts ({paidOutCycles.length})
+              {t.completedPayoutsHeading(paidOutCycles.length)}
             </h3>
           </div>
           <ul className="divide-y divide-border">
@@ -310,7 +312,7 @@ export function AdasheHistoryTab({
         <Card className="cp-card-native overflow-hidden">
           <div className="border-b bg-muted/25 px-5 py-3.5">
             <h3 className="text-sm font-bold text-foreground">
-              Current round receipts ({currentCyclePayments.length})
+              {t.currentRoundReceiptsHeading(currentCyclePayments.length)}
             </h3>
           </div>
           <ul className="divide-y divide-border">

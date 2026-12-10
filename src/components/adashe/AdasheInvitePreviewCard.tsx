@@ -7,9 +7,6 @@ import { Label } from "@/components/ui/label";
 import { saveUserBvn } from "@/services/supabase/groupEnhancementService";
 import {
   formatAdasheDuration,
-  formatAdasheFrequency,
-  formatAdasheFrequencyAdverb,
-  formatPayoutOrderMode,
   type AdasheCircleStatus,
   type AdasheFrequency,
   type AdashePayoutOrderMode,
@@ -18,6 +15,8 @@ import {
   computeAdashePayoutFee,
   formatAdashePayoutFeeLabel,
 } from "@/services/supabase/pricingService";
+import { useAdasheLanguage } from "@/lib/adasheI18n";
+import { AdasheLanguageSwitcher } from "./AdasheLanguageSwitcher";
 
 export interface AdashePreviewSummary {
   contribution_amount: number;
@@ -43,6 +42,7 @@ export function AdasheInvitePreviewCard({
   needsBvn: boolean;
   onBvnVerified: () => Promise<void>;
 }) {
+  const { lang, setLang, t } = useAdasheLanguage();
   const [bvn, setBvn] = useState("");
   const [verifying, setVerifying] = useState(false);
 
@@ -90,29 +90,32 @@ export function AdasheInvitePreviewCard({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0b352a] px-2.5 py-1 text-[11px] font-bold text-[#dbf5b4]">
             <Repeat className="h-3 w-3" />
-            Adashe Circle · Private
+            {t.term} · {t.privateLabel}
           </span>
-          <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0f6a47] tabular-nums">
-            <Users className="h-3.5 w-3.5" />
-            {preview.active_member_count} of {memberLimit} joined
-            {spotsRemaining > 0 ? ` (${spotsRemaining} left)` : " (Full)"}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <AdasheLanguageSwitcher lang={lang} onChange={setLang} variant="surface" />
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0f6a47] tabular-nums">
+              <Users className="h-3.5 w-3.5" />
+              {preview.active_member_count}/{memberLimit}{" "}
+              {spotsRemaining > 0 ? t.spotsLeftText(spotsRemaining) : t.fullText}
+            </span>
+          </div>
         </div>
 
         <p className="mt-3 text-sm font-bold leading-snug text-[#0c3027]">
-          {memberLimit} people pay{" "}
-          <span className="text-[#0f6a47] tabular-nums">₦{amount.toLocaleString("en-NG")}</span>{" "}
-          {formatAdasheFrequencyAdverb(preview.frequency)} → 1 person gets{" "}
-          <span className="text-[#0f6a47] tabular-nums">
-            ₦{payoutBreakdown.net.toLocaleString("en-NG", { maximumFractionDigits: 2 })}
-          </span>{" "}
-          each round for {formatAdasheDuration(memberLimit, preview.frequency)}.
+          {t.summaryFormula(
+            memberLimit,
+            `₦${amount.toLocaleString("en-NG")}`,
+            t.frequencyAdverb(preview.frequency),
+            `₦${payoutBreakdown.net.toLocaleString("en-NG", { maximumFractionDigits: 2 })}`,
+            formatAdasheDuration(memberLimit, preview.frequency)
+          )}
         </p>
 
         <div className="mt-3 grid grid-cols-2 gap-2 border-t border-[#cce9da] pt-3 text-xs">
           <div>
             <span className="block text-[10.5px] font-semibold uppercase text-[#4d6e62]">
-              Pot per round
+              {t.potPerRoundLabel}
             </span>
             <strong className="text-sm font-extrabold text-[#0c3027] tabular-nums">
               ₦{pot.toLocaleString("en-NG")}
@@ -120,28 +123,28 @@ export function AdasheInvitePreviewCard({
           </div>
           <div>
             <span className="block text-[10.5px] font-semibold uppercase text-[#4d6e62]">
-              Turn order
+              {t.turnOrderTitle}
             </span>
             <strong className="text-sm font-bold text-[#0c3027]">
-              {formatPayoutOrderMode(preview.payout_order_mode)}
+              {t.payoutOrderLabel(preview.payout_order_mode)}
             </strong>
           </div>
           <div>
             <span className="block text-[10.5px] font-semibold uppercase text-[#4d6e62]">
-              Schedule &amp; grace
+              {t.scheduleAndGraceLabel}
             </span>
             <strong className="font-bold text-[#0c3027]">
-              {formatAdasheFrequency(preview.frequency)} · {preview.grace_period_hours}h grace
+              {t.frequencyLabel(preview.frequency)} · {preview.grace_period_hours}h
             </strong>
           </div>
           <div>
             <span className="block text-[10.5px] font-semibold uppercase text-[#4d6e62]">
-              Payout fee
+              {t.payoutFeeLabel}
             </span>
             <strong className="font-bold text-[#0f6a47] tabular-nums">
               {payoutBreakdown.fee > 0
                 ? `${formatAdashePayoutFeeLabel(payoutBreakdown.feePercent, payoutBreakdown.feeCap)} (₦${payoutBreakdown.fee.toLocaleString("en-NG", { maximumFractionDigits: 2 })})`
-                : "0% (Free wallet payout)"}
+                : t.freeWalletPayout}
             </strong>
           </div>
         </div>

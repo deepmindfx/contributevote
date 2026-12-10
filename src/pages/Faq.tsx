@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 
 const categoryLabels: Record<FaqCategoryId, string> = {
   "getting-started": "Getting Started",
+  adashe: "Adashe / Ajo / Esusu",
   groups: "Groups & Pools",
   voting: "Voting & Refunds",
   "transfers-fees": "Transfers & Fees",

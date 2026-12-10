@@ -1,0 +1,493 @@
+{
+  "totalDurationSec": 40,
+  "scenes": [
+    {
+      "id": "anti_japa",
+      "startSec": 0,
+      "endSec": 8
+    },
+    {
+      "id": "gather_circle",
+      "startSec": 8,
+      "endSec": 16
+    },
+    {
+      "id": "fair_draw",
+      "startSec": 16,
+      "endSec": 24
+    },
+    {
+      "id": "instant_payout",
+      "startSec": 24,
+      "endSec": 33
+    },
+    {
+      "id": "votes_receipts",
+      "startSec": 33,
+      "endSec": 40
+    }
+  ],
+  "languages": {
+    "en": {
+      "speechLang": "en-NG",
+      "badge": "40-Second Interactive Explainer",
+      "watchTitle": "How CollectiPay Adashe Works",
+      "watchSubtitle": "See how 2–20 people save together safely — in 40 simple seconds.",
+      "watchCta": "Play 40s Explainer",
+      "replayCta": "Watch Again",
+      "startCircleCta": "Start Your 1st Circle Free",
+      "endHeadline": "Simple. Fair. Zero December Stories.",
+      "endSubline": "Create your first private BVN-verified Adashe circle free in under 60 seconds.",
+      "drawTerm": "Fair Random Draw",
+      "panicQuote": "“Somewhere in Nigeria right now, someone is planning to run away with December contribution money. Remember God o 😂”",
+      "panicTag": "DECEMBER ALERT 🚨",
+      "shieldStamp": "NOT IN THIS CIRCLE",
+      "shieldSub": "BVN LOCKED · ZERO JAPA",
+      "flyerMiniHeadline": "JOIN OUR CIRCLE",
+      "flyerMiniPot": "₦100,000 POT",
+      "flyerMiniTag": "2–20 BVN MEMBERS",
+      "lockedBadge": "TURNS LOCKED FOREVER",
+      "potLabel": "ROUND 1 POT",
+      "paidAllBadge": "5/5 PAID ✓",
+      "instantCreditTag": "INSTANT WALLET PAYOUT",
+      "voteTitle": "Member Governance Vote",
+      "voteTurnout": "Participation",
+      "voteApproval": "Approval",
+      "votePassed": "APPROVED ✓",
+      "receiptTitle": "Official CollectiPay Receipt",
+      "receiptStamp": "EVERY KOBO TRACKED",
+      "howItWorksHeading": "How Adashe works in 4 simple steps",
+      "howItWorksSubheading": "No spreadsheets, no chasing people, no stories — everything runs automatically with BVN protection.",
+      "steps": [
+        {
+          "title": "Gather 2–20 Trusted People",
+          "desc": "Start a private circle, share your invite link or promo flyer, and approve BVN-verified friends."
+        },
+        {
+          "title": "Lock a Fair Turn Order",
+          "desc": "Spin a fair random draw, use join order, or vote together — locked permanently with zero bias."
+        },
+        {
+          "title": "Everyone Drops Each Round",
+          "desc": "Every member pays in 1 tap from their CollectiPay wallet with clear reminders and live tracking."
+        },
+        {
+          "title": "Winner Packs Instantly",
+          "desc": "The exact second the last person pays, the full pot lands straight in the winner's wallet with receipts."
+        }
+      ],
+      "scenes": [
+        {
+          "chapter": "1. Anti-Japa",
+          "badge": "BVN PROTECTED",
+          "headline": "No More December Japa",
+          "narration": "Tired of people running away with December contribution money? CollectiPay makes Adashe safe, simple, and drama-free!"
+        },
+        {
+          "chapter": "2. Gather",
+          "badge": "2–20 BVN MEMBERS",
+          "headline": "Gather Trusted Friends",
+          "narration": "Start a private circle for two to twenty friends. Everyone verifies their BVN before they can join."
+        },
+        {
+          "chapter": "3. Fair Draw",
+          "badge": "TURNS LOCKED FOREVER",
+          "headline": "Fair Turn Draw",
+          "narration": "Next, spin a fair random draw—or vote together—to lock who collects first, second, all the way to the last."
+        },
+        {
+          "chapter": "4. Instant Pot",
+          "badge": "INSTANT WALLET PAYOUT",
+          "headline": "Drop & Pack Instantly",
+          "narration": "Each round, everyone drops the same amount into the pot. The exact second the last person pays, the full pot lands straight in the winner's wallet!"
+        },
+        {
+          "chapter": "5. Receipts",
+          "badge": "EVERY KOBO TRACKED",
+          "headline": "Group Votes & Receipts",
+          "narration": "Need to swap a turn? Vote together transparently—with permanent receipts for every kobo. Start your first circle free on CollectiPay!"
+        }
+      ],
+      "audioDurationSec": 42.55,
+      "audioSceneTimings": [
+        {
+          "id": "anti_japa",
+          "startSec": 0,
+          "endSec": 9.14
+        },
+        {
+          "id": "gather_circle",
+          "startSec": 9.14,
+          "endSec": 15.41
+        },
+        {
+          "id": "fair_draw",
+          "startSec": 15.41,
+          "endSec": 24.08
+        },
+        {
+          "id": "instant_payout",
+          "startSec": 24.08,
+          "endSec": 32.94
+        },
+        {
+          "id": "votes_receipts",
+          "startSec": 32.94,
+          "endSec": 42.55
+        }
+      ]
+    },
+    "ha": {
+      "speechLang": "ha-NG",
+      "badge": "Bidiyon Bayani na Daƙiƙa 40",
+      "watchTitle": "Yadda Adashen CollectiPay Ke Aiki",
+      "watchSubtitle": "Kalli yadda mutane 2–20 ke zubin kuɗi cikin aminci — a cikin daƙiƙa 40 kacal.",
+      "watchCta": "Kunna Bidiyon Daƙiƙa 40",
+      "replayCta": "Sake Kalla",
+      "startCircleCta": "Buɗe Adashenku na Farko Kyauta",
+      "endHeadline": "Mai Sauƙi. Adalci. Babu Labarin Guduwa.",
+      "endSubline": "Buɗe ƙungiyar Adashe ta sirri mai BVN kyauta a ƙasa da minti ɗaya.",
+      "drawTerm": "Zaɓen Ƙuri'a ta Adalci",
+      "panicQuote": "“A wani wuri a Najeriya yanzu, wani yana shirin gudu da kuɗin adashen mutane a wannan Disambar. Ku ji tsoron Allah o 😂”",
+      "panicTag": "GARGAƊIN DISAMBA 🚨",
+      "shieldStamp": "BA A WANNAN ADASHEN BA",
+      "shieldSub": "TSARON BVN · BABU GUDUWA",
+      "flyerMiniHeadline": "GAYYATAR ADASHE",
+      "flyerMiniPot": "KWASAR ₦100,000",
+      "flyerMiniTag": "MUTUM 2–20 MASU BVN",
+      "lockedBadge": "AN KULLE LAYI HAR ABADA",
+      "potLabel": "KWASAR ZAGAYE NA 1",
+      "paidAllBadge": "5/5 SUN BIYA ✓",
+      "instantCreditTag": "BIYA ZUWA WALAT KAI TSAYE",
+      "voteTitle": "Ƙuri'ar 'Yan Adashe",
+      "voteTurnout": "Yawan Masu Ƙuri'a",
+      "voteApproval": "Amincewa",
+      "votePassed": "AN AMINCE ✓",
+      "receiptTitle": "Rasitin CollectiPay na Gaskiya",
+      "receiptStamp": "TARIHI NA DINDINDIN",
+      "howItWorksHeading": "Yadda Adashe ke aiki a matakai 4 masu sauƙi",
+      "howItWorksSubheading": "Babu takarda, babu bin bashi, babu rigima — komai yana tafiya kai tsaye tare da tsaron BVN.",
+      "steps": [
+        {
+          "title": "Tara Amintattun Mutane 2–20",
+          "desc": "Buɗe ƙungiyar adashe ta sirri, tura hanyar gayyata ko fostar talla, sannan a tabbatar da BVN ɗin kowa."
+        },
+        {
+          "title": "Kulle Layi Bisa Zaɓen Ƙuri'a",
+          "desc": "Yi zaɓen ƙuri'a ta adalci, tsarin shiga, ko ƙuri'ar mambobi — an kulle layi har abada."
+        },
+        {
+          "title": "Kowa Ya Zuba a Kowane Zagaye",
+          "desc": "Kowane ɗan adashe yana zuba adadin kuɗi iri ɗaya daga walat ɗinsa da danna ɗaya."
+        },
+        {
+          "title": "Mai Kwasa Ya Karɓa Kai Tsaye",
+          "desc": "Da zarar mutum na ƙarshe ya biya, jimlar kuɗin za ta shiga walat ɗin mai kwasa kai tsaye da rasiti."
+        }
+      ],
+      "scenes": [
+        {
+          "chapter": "1. Tsaron BVN",
+          "badge": "TSARON BVN",
+          "headline": "An Daina Gudu da Kuɗi",
+          "narration": "Kun gaji da labarin wani ya gudu da kuɗin adashen Disamba? CollectiPay ya mayar da Adashe mai tsaro, sauƙi, kuma babu rigima!"
+        },
+        {
+          "chapter": "2. Taruwa",
+          "badge": "MUTUM 2–20 MASU BVN",
+          "headline": "Tara Amintattun Mutane",
+          "narration": "Buɗe ƙungiyar adashe ta sirri ga amintattun mutane biyu zuwa ashirin. Kowa sai ya tabbatar da BVN ɗinsa kafin ya shiga."
+        },
+        {
+          "chapter": "3. Zaɓen Ƙuri'a",
+          "badge": "AN KULLE LAYI",
+          "headline": "Zaɓen Ƙuri'a ta Adalci",
+          "narration": "Sai a yi zaɓen ƙuri'a ta adalci—ko ƙuri'ar mambobi—don kulle wanda zai fara kwasa, na biyu, har zuwa na ƙarshe."
+        },
+        {
+          "chapter": "4. Biya Kai Tsaye",
+          "badge": "BIYA ZUWA WALAT",
+          "headline": "Zubi da Kwasa Kai Tsaye",
+          "narration": "A kowane zagaye, kowa zai zuba adadin kuɗi iri ɗaya. Da zarar mutum na ƙarshe ya biya, jimlar kuɗin za ta shiga walat ɗin mai kwasa kai tsaye!"
+        },
+        {
+          "chapter": "5. Rasiti",
+          "badge": "TARIHI NA DINDINDIN",
+          "headline": "Ƙuri'a da Rasiti",
+          "narration": "Ana son musayar layi? Ku jefa ƙuri'a tare, da rasiti kan kowane kwabo. Buɗe adashenku na farko kyauta a CollectiPay!"
+        }
+      ],
+      "audioDurationSec": 49.89,
+      "audioSceneTimings": [
+        {
+          "id": "anti_japa",
+          "startSec": 0,
+          "endSec": 10.11
+        },
+        {
+          "id": "gather_circle",
+          "startSec": 10.11,
+          "endSec": 20.43
+        },
+        {
+          "id": "fair_draw",
+          "startSec": 20.43,
+          "endSec": 30.64
+        },
+        {
+          "id": "instant_payout",
+          "startSec": 30.64,
+          "endSec": 41.82
+        },
+        {
+          "id": "votes_receipts",
+          "startSec": 41.82,
+          "endSec": 49.89
+        }
+      ]
+    },
+    "yo": {
+      "speechLang": "yo-NG",
+      "badge": "Fídíò Àlàyé Ìṣẹ́jú-àáyá 40",
+      "watchTitle": "Bí Àjọ àti Ẹ̀sùsù CollectiPay Ṣe Ń Ṣiṣẹ́",
+      "watchSubtitle": "Wo bí ènìyàn 2–20 ṣe ń d'Àjọ ní ìfọ̀kànbalẹ̀ — láàárín ìṣẹ́jú-àáyá 40 péré.",
+      "watchCta": "Wo Àlàyé 40s",
+      "replayCta": "Tún Wo",
+      "startCircleCta": "Bẹ̀rẹ̀ Àjọ Àkọ́kọ́ Yín Lọ́fẹ̀ẹ́",
+      "endHeadline": "Rọrùn. Òdodo. Kò Sí Sísálọ Oṣù Kejìlá.",
+      "endSubline": "Ṣètò ẹgbẹ́ Àjọ ìkọ̀kọ́ yín àkọ́kọ́ tó jẹ́rìí sí BVN lọ́fẹ̀ẹ́ ní ìṣẹ́jú kan.",
+      "drawTerm": "Ìfa-kẹ̀kẹ́ Òdodo",
+      "panicQuote": "“Ní ibì kan ní Nàìjíríà báyìí, ẹnì kan ń gbèrò láti sálọ pẹ̀lú owó àjọ àwọn ènìyàn ní Oṣù Kejìlá yìí. Rántí Ọlọ́run o 😂”",
+      "panicTag": "ÌKÌLỌ̀ OṢÙ KEJÌLÁ 🚨",
+      "shieldStamp": "KÌ Í ṢE NÍ ÀJỌ YÌÍ",
+      "shieldSub": "ÀÀBÒ BVN · KÒ SÍ SÍSÁLỌ",
+      "flyerMiniHeadline": "DARAPỌ̀ MỌ́ ÀJỌ WA",
+      "flyerMiniPot": "ÀPAPỌ̀ ₦100,000",
+      "flyerMiniTag": "ÈNÌYÀN 2–20 · BVN",
+      "lockedBadge": "ÌPELE TÓ DÚRÓ TÍTÍ LÁÉ",
+      "potLabel": "OWÓ ÀJỌ ÌPELE 1",
+      "paidAllBadge": "5/5 TI SAN ✓",
+      "instantCreditTag": "OWÓ SÍ ÀPÒ LẸ́SẸ̀KẸSẸ̀",
+      "voteTitle": "Ìbò Àwọn Ọmọ Ẹgbẹ́",
+      "voteTurnout": "Ìkópa",
+      "voteApproval": "Ìfọwọ́sí",
+      "votePassed": "TI FỌWỌ́SÍ ✓",
+      "receiptTitle": "Ìwé-Ẹ̀rí CollectiPay Gidi",
+      "receiptStamp": "ÀKỌSÍLẸ̀ TÍTÍ LÁÉ",
+      "howItWorksHeading": "Bí Àjọ àti Ẹ̀sùsù ṣe ń ṣiṣẹ́ ní ìgbésẹ̀ 4",
+      "howItWorksSubheading": "Kò sí ìwé àkọsílẹ̀, kò sí lílé Alájọ kiri — ìsanwó aládàáṣe pẹ̀lú ààbò BVN.",
+      "steps": [
+        {
+          "title": "Kó Àwọn Ọ̀rẹ́ 2–20 Jọ",
+          "desc": "Ṣètò ẹgbẹ́ àjọ ìkọ̀kọ̀, pín ìjápọ̀ ìpè tàbí ìwé ìpolówó, a sì máa jẹ́rìí sí BVN gbogbo ènìyàn."
+        },
+        {
+          "title": "Ìfa-kẹ̀kẹ́ Òdodo Tó Dúró",
+          "desc": "Ṣe ìfa-kẹ̀kẹ́ òdodo, bí ẹ ṣe kọ́kọ́ darapọ̀, tàbí dìbò pọ̀ láti tò ìpele títí láé."
+        },
+        {
+          "title": "Ìdáwó Ní Ìpele Kọ̀ọ̀kan",
+          "desc": "Ní ìpele kọ̀ọ̀kan, gbogbo ènìyàn yóò san iye kan náà láti àpò owó CollectiPay wọn."
+        },
+        {
+          "title": "Ìkó-owó Kíákíá Sí Àpò",
+          "desc": "Ní ìṣẹ́jú-àáyá tí ẹni tó kẹ́yìn bá sanwó, gbogbo owó náà yóò wọ àpò ẹni tó kàn lẹ́sẹ̀kẹsẹ̀."
+        }
+      ],
+      "scenes": [
+        {
+          "chapter": "1. Ààbò BVN",
+          "badge": "ÀÀBÒ BVN",
+          "headline": "Kò Sí Sísálọ Mọ́",
+          "narration": "Ṣé ó ti sú yín láti máa gbọ́ ìtàn ẹni tó sálọ pẹ̀lú owó àjọ Oṣù Kejìlá? CollectiPay mú kí Àjọ àti Ẹ̀sùsù rọrùn, ó sì dájú!"
+        },
+        {
+          "chapter": "2. Ìkójọpọ̀",
+          "badge": "ÈNÌYÀN 2–20 · BVN",
+          "headline": "Kó Àwọn Ọ̀rẹ́ Jọ",
+          "narration": "Ṣètò ẹgbẹ́ àjọ ìkọ̀kọ̀ fún ènìyàn méjì sí ogún tí ẹ gbẹ́kẹ̀lé. A máa jẹ́rìí sí BVN gbogbo ènìyàn kí wọ́n tó darapọ̀."
+        },
+        {
+          "chapter": "3. Ìfa-kẹ̀kẹ́",
+          "badge": "ÌPELE TÓ DÚRÓ",
+          "headline": "Ìfa-kẹ̀kẹ́ Òdodo",
+          "narration": "Lẹ́yìn náà, ẹ ṣe ìfa-kẹ̀kẹ́ òdodo—tàbí kí ẹ dìbò pọ̀—láti tò ẹni tó máa kọ́kọ́ kó owó, èkejì, títí dé ẹni tó kẹ́yìn."
+        },
+        {
+          "chapter": "4. Ìkó-owó Kíá",
+          "badge": "OWÓ SÍ ÀPÒ LẸ́SẸ̀KẸSẸ̀",
+          "headline": "Ìdáwó àti Ìkó-owó Kíákíá",
+          "narration": "Ní ìpele kọ̀ọ̀kan, gbogbo ènìyàn yóò san iye kan náà. Ní ìṣẹ́jú-àáyá tí ẹni tó kẹ́yìn bá sanwó, gbogbo owó náà yóò wọ àpò ẹni tó kàn lẹ́sẹ̀kẹsẹ̀!"
+        },
+        {
+          "chapter": "5. Ìwé-ẹ̀rí",
+          "badge": "ÀKỌSÍLẸ̀ TÍTÍ LÁÉ",
+          "headline": "Ìbò Ẹgbẹ́ àti Ìwé-ẹ̀rí",
+          "narration": "Ẹ fẹ́ pààrọ̀ ìpele? Ẹ dìbò pọ̀ ní gbangba, pẹ̀lú ìwé-ẹ̀rí fún gbogbo kọ́bọ̀. Bẹ̀rẹ̀ àjọ àkọ́kọ́ yín lọ́fẹ̀ẹ́ lórí CollectiPay!"
+        }
+      ]
+    },
+    "ig": {
+      "speechLang": "ig-NG",
+      "badge": "Vidio Nkọwa Sekọnd 40",
+      "watchTitle": "Ka Ịsụsụ CollectiPay Si Arụ Ọrụ",
+      "watchSubtitle": "Lee ka mmadụ 2–20 si echekwa ego n'udo — n'ime sekọnd 40 dị mfe.",
+      "watchCta": "Kpọọ Nkọwa 40s",
+      "replayCta": "Lee Ọzọ",
+      "startCircleCta": "Malite Ịsụsụ Mbụ Unu N'efu",
+      "endHeadline": "Dị Mfe. Eziokwu. Enweghị Akụkọ Disemba.",
+      "endSubline": "Mepụta otu ịsụsụ nzuzo gị nwere nyocha BVN n'efu n'erughị otu nkeji.",
+      "drawTerm": "Ịtụ Nza Eziokwu",
+      "panicQuote": "“N'otu ebe na Naịjirịa ugbu a, mmadụ na-akwado iwere ego ịsụsụ ndị mmadụ gbaa ọsọ na Disemba a. Cheta Chukwu o 😂”",
+      "panicTag": "ỊDỌ AKA NÁ NTỊ DISEMBA 🚨",
+      "shieldStamp": "Ọ BỤGHỊ N'ỊSỤSỤ A",
+      "shieldSub": "NCHEKWA BVN · ENWEGHỊ ỊGBA ỌSỌ",
+      "flyerMiniHeadline": "BATA N'ỊSỤSỤ ANYỊ",
+      "flyerMiniPot": "EGO ₦100,000",
+      "flyerMiniTag": "MMADỤ 2–20 · BVN",
+      "lockedBadge": "A KPỌCHIRI USORO EBEBI",
+      "potLabel": "EGO AGBA 1",
+      "paidAllBadge": "5/5 AKWỤỌLA ✓",
+      "instantCreditTag": "EGO N'AKPA OZUGBO",
+      "voteTitle": "Ntụli Aka Ndị Otu",
+      "voteTurnout": "Ndị Sonyere",
+      "voteApproval": "Nkwado",
+      "votePassed": "A KWADORO ✓",
+      "receiptTitle": "Risiti CollectiPay Ziri Ezi",
+      "receiptStamp": "NDEKỌ KỌBỌ Ọ BỤLA",
+      "howItWorksHeading": "Ka Ịsụsụ si arụ ọrụ n'ụzọ 4 dị mfe",
+      "howItWorksSubheading": "Enweghị akwụkwọ mgbagwoju anya, enweghị ịchụgharị mmadụ — ihe niile na-arụ ọrụ ozugbo na nchekwa BVN.",
+      "steps": [
+        {
+          "title": "Kpọkọta Mmadụ 2–20 A Tụkwasịrị Obi",
+          "desc": "Mepụta otu ịsụsụ nzuzo, kesaa njikọ mbata ma ọ bụ mgbasa ozi; a ga-enyocha BVN onye ọ bụla."
+        },
+        {
+          "title": "Kpọchie Usoro Agba Eziokwu",
+          "desc": "Tụọnụ nza eziokwu, jiri usoro mbata, ma ọ bụ tụọ ntụli aka ọnụ — a kpọchiri ya ebebi."
+        },
+        {
+          "title": "Kwụọ Ụtụ N'agba Ọ Bụla",
+          "desc": "N'agba ọ bụla, onye ọ bụla na-akwụ otu ego site n'akpa ego CollectiPay ya."
+        },
+        {
+          "title": "Nata Ego Ozugbo N'akpa",
+          "desc": "Ozugbo onye ikpeazụ kwụchara, ego niile ahụ ga-abanye n'akpa onye agba ahụ ozugbo na risiti."
+        }
+      ],
+      "scenes": [
+        {
+          "chapter": "1. Nchekwa",
+          "badge": "NCHEKWA BVN",
+          "headline": "Ịgba Ọsọ Ego Agwụla",
+          "narration": "Ike ọ gwụla unu ịnụ na mmadụ buuru ego ịsụsụ Disemba gbaa ọsọ? CollectiPay na-eme ka Ịsụsụ dị mfe, dịkwa nchebe!"
+        },
+        {
+          "chapter": "2. Nchịkọta",
+          "badge": "MMADỤ 2–20 · BVN",
+          "headline": "Kpọkọta Ndị Ị Tụkwasịrị Obi",
+          "narration": "Mepụta otu ịsụsụ nzuzo maka mmadụ abụọ ruo iri abụọ. A ga-enyocha BVN onye ọ bụla tupu ọ bata."
+        },
+        {
+          "chapter": "3. Ịtụ Nza",
+          "badge": "A KPỌCHIRI USORO",
+          "headline": "Ịtụ Nza Eziokwu",
+          "narration": "Ọzọ, tụọnụ nza eziokwu—ma ọ bụ tụọ ntụli aka ọnụ—iji kpọchie onye ga-ebu ụzọ buru ego, nke abụọ, ruo onye ikpeazụ."
+        },
+        {
+          "chapter": "4. Nnweta Ego",
+          "badge": "EGO N'AKPA OZUGBO",
+          "headline": "Kwụọ Ụtụ, Nata Ego Ozugbo",
+          "narration": "N'agba ọ bụla, onye ọ bụla na-akwụ otu ego. Ozugbo onye ikpeazụ kwụchara, ego niile ahụ ga-abanye n'akpa onye agba ahụ ozugbo!"
+        },
+        {
+          "chapter": "5. Risiti",
+          "badge": "NDEKỌ KỌBỌ Ọ BỤLA",
+          "headline": "Ntụli Aka na Risiti",
+          "narration": "Unu chọrọ ịgbanwe agba? Tụọnụ ntụli aka n'ihu ọha, nwee risiti maka kọbọ ọ bụla. Malite ịsụsụ mbụ unu n'efu na CollectiPay!"
+        }
+      ]
+    },
+    "pcm": {
+      "speechLang": "en-NG",
+      "badge": "40-Second Sharp Explainer",
+      "watchTitle": "How CollectiPay Ajo / Adashe Dey Work",
+      "watchSubtitle": "See how 2–20 people dey save together clean — inside 40 sharp seconds.",
+      "watchCta": "Play 40s Explainer",
+      "replayCta": "Watch Again",
+      "startCircleCta": "Start Your 1st Circle Free",
+      "endHeadline": "Clean. Fair. Zero December Stories.",
+      "endSubline": "Open your first private BVN-verified Ajo circle free under 1 minute.",
+      "drawTerm": "Fair Ballot Draw",
+      "panicQuote": "“Somewhere for Nigeria right now, somebody dey plan to carry people contribution money japa this December. Remember God o 😂”",
+      "panicTag": "DECEMBER GIST 🚨",
+      "shieldStamp": "NO BE FOR THIS CIRCLE",
+      "shieldSub": "BVN LOCKED · ZERO JAPA",
+      "flyerMiniHeadline": "JOIN OUR AJO",
+      "flyerMiniPot": "₦100,000 POT",
+      "flyerMiniTag": "2–20 BVN MEMBERS",
+      "lockedBadge": "TURNS DON LOCK FOREVER",
+      "potLabel": "ROUND 1 POT",
+      "paidAllBadge": "5/5 DON PAY ✓",
+      "instantCreditTag": "SHARP WALLET ALERT",
+      "voteTitle": "Group Member Vote",
+      "voteTurnout": "People Wey Vote",
+      "voteApproval": "Yes Votes",
+      "votePassed": "PASSED ✓",
+      "receiptTitle": "Official CollectiPay Receipt",
+      "receiptStamp": "EVERY KOBO DEY RECORD",
+      "howItWorksHeading": "How Ajo / Adashe dey work in 4 sharp steps",
+      "howItWorksSubheading": "No exercise book, no chasing anybody, no long story — everything dey run automatic with BVN lock.",
+      "steps": [
+        {
+          "title": "Gather 2–20 People You Trust",
+          "desc": "Open private circle, post your viral flyer or invite link, and everybody must verify BVN before dem enter."
+        },
+        {
+          "title": "Run Fair Ballot Draw",
+          "desc": "Spin fair ballot draw, use first-come order, or vote together — turns lock forever with no mago-mago."
+        },
+        {
+          "title": "Everybody Drop Every Round",
+          "desc": "Every round, everybody drop the same amount sharp from their CollectiPay wallet with clean reminders."
+        },
+        {
+          "title": "Winner Pack Full Pot Sharp",
+          "desc": "The exact second wey last person pay, full pot land winner wallet sharp-sharp with instant receipt."
+        }
+      ],
+      "scenes": [
+        {
+          "chapter": "1. Anti-Japa",
+          "badge": "BVN LOCKED",
+          "headline": "No More December Japa",
+          "narration": "You don tire for people wey dey carry December contribution money japa? CollectiPay make Ajo and Adashe clean, safe, and zero drama!"
+        },
+        {
+          "chapter": "2. Gather",
+          "badge": "2–20 BVN MEMBERS",
+          "headline": "Gather People You Trust",
+          "narration": "Open private circle for two to twenty people wey you trust. Everybody must verify their BVN before dem fit enter."
+        },
+        {
+          "chapter": "3. Fair Draw",
+          "badge": "TURNS DON LOCK",
+          "headline": "Fair Ballot Draw",
+          "narration": "Next, run fair ballot draw—or make everybody vote—to lock who go pack first, second, straight down to the last person."
+        },
+        {
+          "chapter": "4. Instant Pot",
+          "badge": "SHARP WALLET ALERT",
+          "headline": "Drop Small, Pack Full Pot",
+          "narration": "Every round, everybody drop the same amount. The exact second wey last person pay, full pot go land winner wallet sharp-sharp!"
+        },
+        {
+          "chapter": "5. Receipts",
+          "badge": "EVERY KOBO DEY RECORD",
+          "headline": "Group Vote & Instant Receipt",
+          "narration": "Wan switch turn? Everybody go vote openly, with instant receipt for every single kobo. Start your first circle free on CollectiPay!"
+        }
+      ]
+    }
+  }
+}

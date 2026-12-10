@@ -17,6 +17,7 @@ import { Link } from "react-router-dom";
 import { useSupabaseUser } from "@/contexts/SupabaseUserContext";
 import { CollectiPayMark } from "@/components/ui/BrandLoader";
 import { BulkPayrollSection } from "@/components/landing/BulkPayrollSection";
+import { AdasheLandingSection } from "@/components/landing/AdasheLandingSection";
 import { CommunityStoriesSection } from "@/components/landing/CommunityStoriesSection";
 import { FaqSection } from "@/components/landing/FaqSection";
 import { LandingHeader } from "@/components/landing/LandingHeader";
@@ -25,7 +26,8 @@ import "@/styles/landing.css";
 
 const HERO_ROTATING_PHRASES = [
   { text: "decide together.", tone: "emerald", tag: "VOTING", badge: "70% Quorum · 60% Yes Rule" },
-  { text: "pool with clarity.", tone: "teal", tag: "POOLS", badge: "Dedicated NGN Virtual Accounts" },
+  { text: "rotate with trust.", tone: "teal", tag: "ADASHE · ÀJỌ · ỊSỤSỤ", badge: "Automated Rotational Savings Circles" },
+  { text: "pool with clarity.", tone: "emerald", tag: "POOLS", badge: "Dedicated NGN Virtual Accounts" },
   { text: "pay teams faster.", tone: "indigo", tag: "PAYROLL", badge: "1-PIN CSV Batch Transfers" },
   { text: "lock every goal.", tone: "amber", tag: "VAULT", badge: "Fixed Target Savings Vault" },
 ] as const;
@@ -392,6 +394,9 @@ export default function Index() {
         {/* SECTION 3: PRESERVED "Pool, send, and save smarter" Scroll-Expanding Portal */}
         <SmartShowcaseSection />
 
+        {/* SECTION 3B: Cultural Adashe / Àjọ / Èsúsú / Ịsụsụ Rotational Savings Showcase */}
+        <AdasheLandingSection isAuthenticated={isAuthenticated} />
+
         {/* SECTION 4: Cashbuddy-Style Soft Pastel Bulk Payroll Showcase */}
         <BulkPayrollSection isAuthenticated={isAuthenticated} />
 
@@ -480,6 +485,9 @@ export default function Index() {
                 <ul className="cb-pricing-list">
                   <li>
                     <CheckCircle2 size={15} aria-hidden="true" /> Free wallet-to-pool contributions
+                  </li>
+                  <li>
+                    <CheckCircle2 size={15} aria-hidden="true" /> 1st Adashe circle free (₦1,000 after · 1% capped payout fee)
                   </li>
                   <li>
                     <CheckCircle2 size={15} aria-hidden="true" /> Daily &amp; Friday free transfer allowances
@@ -589,6 +597,9 @@ export default function Index() {
                 <ul>
                   <li>
                     <Link to="/discover">Contribution Pools</Link>
+                  </li>
+                  <li>
+                    <a href="#adashe-circles">Adashe / Àjọ / Ịsụsụ</a>
                   </li>
                   <li>
                     <a href="#smart-experience">Democratic Voting</a>

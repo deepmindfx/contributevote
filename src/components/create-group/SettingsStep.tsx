@@ -24,6 +24,8 @@ import {
   computeAdashePayoutFee,
   formatAdashePayoutFeeLabel,
 } from "@/services/supabase/pricingService";
+import { useAdasheLanguage } from "@/lib/adasheI18n";
+import { AdasheLanguageSwitcher } from "@/components/adashe/AdasheLanguageSwitcher";
 import { cn } from "@/lib/utils";
 import type { GroupDetails } from "./DetailsStep";
 
@@ -120,6 +122,7 @@ export default function SettingsStep({
     onSubmit();
   };
 
+  const { lang, setLang, t } = useAdasheLanguage();
   const isAdashe = formData.groupType === "adashe";
   const adasheAmount = Number(formData.contributionAmount || 0);
   const adasheMembers = Math.min(20, Math.max(2, Number(formData.memberLimit) || 5));
@@ -208,14 +211,21 @@ export default function SettingsStep({
   return (
     <form onSubmit={handleSubmit}>
       <CardHeader className="group-form-heading pb-3 pt-5">
-        <h2 className="text-xl font-bold tracking-tight">
-          {isAdashe ? "Turns & circle safety" : "Governance & privacy"}
-        </h2>
-        <CardDescription>
-          {isAdashe
-            ? "Pick how turns are decided and review your circle before creating it."
-            : "Control who can join your pool and how withdrawals are authorized."}
-        </CardDescription>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-xl font-bold tracking-tight">
+              {isAdashe ? t.turnsAndSafetyTitle : "Governance & privacy"}
+            </h2>
+            <CardDescription className="mt-1">
+              {isAdashe
+                ? t.turnsAndSafetySubtitle
+                : "Control who can join your pool and how withdrawals are authorized."}
+            </CardDescription>
+          </div>
+          {isAdashe && (
+            <AdasheLanguageSwitcher lang={lang} onChange={setLang} variant="surface" />
+          )}
+        </div>
       </CardHeader>
 
       <CardContent className="group-form-fields space-y-6 pb-6">
@@ -257,7 +267,7 @@ export default function SettingsStep({
             {/* Who Collects First? */}
             <div className="space-y-2.5">
               <p id="adashe-order-label" className="text-sm font-semibold">
-                Who collects first?
+                {t.whoCollectsFirstLabel}
               </p>
               <div
                 className="grid gap-2.5"
