@@ -274,8 +274,26 @@ export function AdasheLandingSection({ isAuthenticated }: { isAuthenticated: boo
           })}
         </ol>
 
-        {/* Explainer video */}
-        <div id="adashe-explainer-video" className="mx-auto mt-12 max-w-5xl sm:mt-16" data-scroll-reveal>
+        {/* Explainer video — soft pastel showcase frame matching the rest of the landing page */}
+        <div
+          id="adashe-explainer-video"
+          className="mx-auto mt-12 max-w-5xl rounded-[1.75rem] bg-[#e3f4ec] p-4 sm:mt-16 sm:p-7"
+        >
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3 px-1 sm:mb-5">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/85 px-3 py-1 text-xs font-semibold text-[#047857]">
+                <Play size={12} className="fill-current" aria-hidden="true" />
+                40-second walkthrough
+              </span>
+              <h3 className="mt-2.5 text-xl font-bold tracking-tight text-[#0f1729] sm:text-2xl">
+                {explainerCopy.watchTitle}
+              </h3>
+              <p className="mt-1 text-sm text-[#4e5d6a]">
+                {explainerCopy.watchSubtitle}
+              </p>
+            </div>
+          </div>
+
           <AdasheHowItWorksVideo lang={lang} onLangChange={setLang} ctaHref={ctaPath} />
         </div>
 

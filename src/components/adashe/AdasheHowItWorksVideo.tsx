@@ -833,23 +833,23 @@ export function AdasheHowItWorksVideo({
       aria-label={copy.watchTitle}
     >
       {/* Top Studio Header Bar + Language Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/10 bg-[#041712]/90 px-4 py-3 sm:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#eef2f5] bg-white px-4 py-3 sm:px-5">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#dbf5b4]/15 px-2.5 py-1 text-[11px] font-extrabold tracking-wide text-[#dbf5b4]">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e3f4ec] px-2.5 py-1 text-[11px] font-bold tracking-wide text-[#047857]">
             <span
               className={`h-2 w-2 rounded-full ${
-                isPlaying ? "animate-pulse bg-[#dbf5b4]" : "bg-emerald-400"
+                isPlaying ? "animate-pulse bg-[#059669]" : "bg-[#059669]"
               }`}
               aria-hidden="true"
             />
             {copy.badge}
           </span>
           {hasStarted && (
-            <span className="hidden items-center gap-1 rounded-full border border-white/12 bg-white/5 px-2 py-0.5 text-[10.5px] font-semibold text-[#b8dccb] sm:inline-flex">
+            <span className="hidden items-center gap-1 rounded-full bg-[#f4f6f8] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#64717d] sm:inline-flex">
               {muted
                 ? "Muted"
                 : audioMode === "elevenlabs"
-                  ? "ElevenLabs HD"
+                  ? "Studio Audio"
                   : "Voice + SFX"}
             </span>
           )}
@@ -858,11 +858,11 @@ export function AdasheHowItWorksVideo({
         <div className="flex flex-wrap items-center gap-2">
         {/* Interactive Culture / Language Switcher */}
         <div
-          className="flex flex-wrap items-center gap-1 rounded-xl border border-white/12 bg-white/[0.05] p-1"
+          className="flex flex-wrap items-center gap-1 rounded-xl border border-[#e6ebef] bg-[#f4f6f8] p-1"
           role="tablist"
           aria-label="Explainer video language"
         >
-          <span className="hidden items-center gap-1 px-1.5 text-[10.5px] font-bold text-[#9ecab6] md:inline-flex">
+          <span className="hidden items-center gap-1 px-1.5 text-[10.5px] font-bold text-[#64717d] md:inline-flex">
             <Globe size={12} aria-hidden="true" />
           </span>
           {ADASHE_LANGUAGES.map((item) => {
@@ -874,10 +874,10 @@ export function AdasheHowItWorksVideo({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setLang(item.code)}
-                className={`rounded-lg px-2 py-1 text-[11px] font-bold transition-all ${
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all ${
                   active
-                    ? "bg-[#dbf5b4] text-[#07261e] shadow-xs"
-                    : "text-[#cbe9da] hover:bg-white/10"
+                    ? "bg-[#071913] text-white shadow-xs"
+                    : "text-[#3d4a56] hover:bg-white"
                 }`}
               >
                 <span className="sm:hidden">{item.shortBadge}</span>
@@ -891,7 +891,7 @@ export function AdasheHowItWorksVideo({
           onClick={toggleExpanded}
           aria-label={expanded ? "Exit full screen" : "Expand video to full screen"}
           title={expanded ? "Exit full screen" : "Expand video"}
-          className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.08] px-2.5 text-[11px] font-bold text-[#dbf5b4] transition-colors hover:bg-white/15"
+          className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-[#e3e8ec] bg-white px-2.5 text-[11px] font-bold text-[#0f1729] transition-colors hover:bg-[#f4f6f8]"
         >
           {expanded ? <Minimize2 size={14} aria-hidden="true" /> : <Maximize2 size={14} aria-hidden="true" />}
           <span className="hidden sm:inline">{expanded ? "Close" : "Expand"}</span>
@@ -914,11 +914,11 @@ export function AdasheHowItWorksVideo({
 
         {/* Stage Broadcast Watermark Bar */}
         <div className="pointer-events-none absolute inset-x-3.5 top-3 z-10 flex items-center justify-between gap-2 sm:inset-x-5 sm:top-4">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-white/14 bg-[#031510]/75 px-2.5 py-1 text-[11px] font-bold text-[#dbf5b4] backdrop-blur-md">
-            <span className="tabular-nums opacity-80">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-[#e3e8ec] bg-white/90 px-2.5 py-1 text-[11px] font-bold text-[#0f1729] shadow-xs backdrop-blur-md">
+            <span className="tabular-nums text-[#059669]">
               {sceneIndex + 1}/5
             </span>
-            <span aria-hidden="true" className="opacity-40">
+            <span aria-hidden="true" className="text-[#cbd5e1]">
               ·
             </span>
             <span className="max-w-[165px] truncate sm:max-w-none">
@@ -926,8 +926,8 @@ export function AdasheHowItWorksVideo({
             </span>
           </div>
 
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-[#031510]/70 px-2.5 py-1 text-[10.5px] font-extrabold tracking-wide text-white/90 backdrop-blur-md">
-            <ShieldCheck size={12} className="text-[#dbf5b4]" aria-hidden="true" />
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-[#e3e8ec] bg-white/90 px-2.5 py-1 text-[10.5px] font-bold tracking-wide text-[#0f1729] shadow-xs backdrop-blur-md">
+            <ShieldCheck size={12} className="text-[#059669]" aria-hidden="true" />
             <span>{currentSceneCopy.badge || "CollectiPay"}</span>
           </div>
         </div>
@@ -937,7 +937,7 @@ export function AdasheHowItWorksVideo({
            ================================================================ */}
         <div key={`${sceneIndex}-${sceneNonce}`} className="cp-exp-scene">
           {/* Scene Headline */}
-          <h3 className="cp-exp-headline mb-3 text-center text-base font-extrabold tracking-tight text-white sm:mb-4 sm:text-xl lg:text-2xl">
+          <h3 className="cp-exp-headline mb-3 text-center text-base font-extrabold tracking-tight text-[#0f1729] sm:mb-4 sm:text-xl lg:text-2xl">
             {currentSceneCopy.headline}
           </h3>
 
@@ -946,58 +946,58 @@ export function AdasheHowItWorksVideo({
             <div className="relative flex w-full max-w-lg flex-col items-center justify-center">
               {/* Viral Panic Card */}
               <div
-                className={`cp-exp-panic-card w-full rounded-2xl border border-rose-400/40 bg-gradient-to-br from-[#3b0d1b] via-[#260912] to-[#1a070e] p-4 shadow-2xl sm:p-5 ${
+                className={`cp-exp-panic-card w-full rounded-2xl border border-[#fecdd3] bg-[#fff1f2] p-4 shadow-md sm:p-5 ${
                   scene1ShieldLocked ? "is-locked" : ""
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/25 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-rose-200">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ffe4e6] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#be123c]">
                     <ShieldAlert size={12} aria-hidden="true" />
                     {copy.panicTag}
                   </span>
                   <span
-                    className="cp-exp-runner-icon inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-2 py-0.5 text-xs"
+                    className="cp-exp-runner-icon inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-xs shadow-xs"
                     aria-hidden="true"
                   >
                     🏃‍♂️💨 🚨
                   </span>
                 </div>
 
-                <p className="mt-3 text-sm font-extrabold leading-snug text-white sm:text-base">
+                <p className="mt-3 text-sm font-extrabold leading-snug text-[#4c0519] sm:text-base">
                   {copy.panicQuote}
                 </p>
 
-                <div className="mt-3 flex flex-wrap gap-1.5 text-[10.5px] font-semibold text-rose-200/80">
-                  <span className="rounded-lg bg-white/8 px-2 py-0.5">Phone switched off</span>
-                  <span className="rounded-lg bg-white/8 px-2 py-0.5">No receipts</span>
-                  <span className="rounded-lg bg-white/8 px-2 py-0.5">December stories</span>
+                <div className="mt-3 flex flex-wrap gap-1.5 text-[10.5px] font-semibold text-[#9f1239]">
+                  <span className="rounded-lg bg-white/80 px-2 py-0.5">Phone switched off</span>
+                  <span className="rounded-lg bg-white/80 px-2 py-0.5">No receipts</span>
+                  <span className="rounded-lg bg-white/80 px-2 py-0.5">December stories</span>
                 </div>
               </div>
 
-              {/* CollectiPay Emerald BVN Security Shield SLAM */}
+              {/* CollectiPay Deep Ink BVN Security Shield SLAM */}
               {scene1ShieldLocked && (
                 <div className="cp-exp-shield-slam absolute inset-x-2 top-1/2 z-20 -translate-y-1/2 sm:inset-x-6">
-                  <div className="relative overflow-visible rounded-2xl border-2 border-[#dbf5b4] bg-gradient-to-br from-[#0a4a37] via-[#0d6247] to-[#08382a] p-3.5 text-center shadow-[0_20px_50px_rgba(4,24,18,0.85)] sm:p-4">
+                  <div className="relative overflow-visible rounded-2xl border-2 border-[#059669] bg-[#071913] p-3.5 text-center shadow-[0_22px_48px_-14px_rgba(7,25,19,0.55)] sm:p-4">
                     <div className="cp-exp-shockwave" aria-hidden="true" />
                     <Sparkles
                       size={18}
                       aria-hidden="true"
-                      className="cp-exp-spark-pop absolute -left-2.5 -top-2.5 text-[#dbf5b4]"
+                      className="cp-exp-spark-pop absolute -left-2.5 -top-2.5 text-[#059669]"
                     />
                     <Sparkles
                       size={16}
                       aria-hidden="true"
-                      className="cp-exp-spark-pop absolute -bottom-2 -right-2 text-emerald-300"
+                      className="cp-exp-spark-pop absolute -bottom-2 -right-2 text-[#10b981]"
                     />
                     <div className="flex items-center justify-center gap-2.5">
-                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#dbf5b4] text-[#07261e] shadow-md">
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#059669] text-white shadow-md">
                         <ShieldCheck size={22} strokeWidth={2.5} aria-hidden="true" />
                       </span>
                       <div className="text-left">
                         <p className="text-sm font-black uppercase tracking-wider text-white sm:text-base">
                           {copy.shieldStamp}
                         </p>
-                        <p className="text-[10.5px] font-extrabold tracking-wide text-[#dbf5b4] sm:text-xs">
+                        <p className="text-[10.5px] font-bold tracking-wide text-[#86efac] sm:text-xs">
                           {copy.shieldSub}
                         </p>
                       </div>
@@ -1016,12 +1016,12 @@ export function AdasheHowItWorksVideo({
                 <div className="cp-exp-orbit-track" aria-hidden="true" />
 
                 {/* Center Circle Hub */}
-                <div className="absolute left-1/2 top-1/2 flex h-24 w-24 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border border-[#dbf5b4]/45 bg-[#062920]/95 shadow-[0_0_28px_rgba(45,174,117,0.38)]">
-                  <Users size={16} className="text-[#dbf5b4]" aria-hidden="true" />
-                  <span className="mt-0.5 text-lg font-black text-white tabular-nums">
+                <div className="absolute left-1/2 top-1/2 flex h-24 w-24 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-2 border-[#059669]/25 bg-white shadow-[0_12px_28px_-10px_rgba(15,23,41,0.16)]">
+                  <Users size={16} className="text-[#059669]" aria-hidden="true" />
+                  <span className="mt-0.5 text-lg font-black text-[#0f1729] tabular-nums">
                     {scene2JoinedCount}/5
                   </span>
-                  <span className="text-[9.5px] font-bold uppercase tracking-wider text-[#b7e2cd]">
+                  <span className="text-[9.5px] font-bold uppercase tracking-wider text-[#64717d]">
                     2–20 Slots
                   </span>
                 </div>
@@ -1042,20 +1042,20 @@ export function AdasheHowItWorksVideo({
                     >
                       <div className="relative flex flex-col items-center">
                         <div
-                          className={`grid h-11 w-11 place-items-center rounded-full border-2 text-xs font-extrabold shadow-lg ${
+                          className={`grid h-11 w-11 place-items-center rounded-full border-2 text-xs font-extrabold shadow-md ${
                             joined
-                              ? "border-[#dbf5b4] bg-gradient-to-br from-[#10b981] to-[#065f46] text-white"
-                              : "border-white/20 bg-white/10 text-white/50"
+                              ? "border-white bg-[#059669] text-white"
+                              : "border-[#dce3e8] bg-white text-[#94a3b8]"
                           }`}
                         >
                           {member.initials}
                         </div>
                         {joined && (
-                          <span className="absolute -right-1 -top-1 grid h-5 w-5 place-items-center rounded-full bg-[#dbf5b4] text-[#07261e] shadow-sm">
+                          <span className="absolute -right-1 -top-1 grid h-5 w-5 place-items-center rounded-full bg-[#071913] text-[#86efac] shadow-xs">
                             <BadgeCheck size={13} strokeWidth={2.7} aria-hidden="true" />
                           </span>
                         )}
-                        <span className="mt-1 rounded-md bg-[#031611]/85 px-1.5 py-0.5 text-[9.5px] font-bold text-[#d9f3e6]">
+                        <span className="mt-1 rounded-md border border-[#e6ebef] bg-white px-1.5 py-0.5 text-[9.5px] font-bold text-[#0f1729] shadow-2xs">
                           {member.name}
                         </span>
                       </div>
@@ -1064,19 +1064,19 @@ export function AdasheHowItWorksVideo({
                 })}
               </div>
 
-              {/* Floating Mini Promo Flyer Preview Card */}
-              <div className="cp-exp-flyer-float w-44 shrink-0 rounded-2xl border border-[#dbf5b4]/45 bg-gradient-to-b from-[#0b4736] via-[#073126] to-[#041d16] p-3 text-left shadow-2xl sm:w-48">
+              {/* Floating Mini Promo Flyer Preview Card (Sleek #071913 accent card like landing widget) */}
+              <div className="cp-exp-flyer-float w-44 shrink-0 rounded-2xl bg-[#071913] p-3.5 text-left text-white shadow-[0_20px_44px_-16px_rgba(7,25,19,0.45)] sm:w-48">
                 <div className="flex items-center justify-between">
-                  <span className="rounded-full bg-[#dbf5b4] px-2 py-0.5 text-[8.5px] font-black uppercase tracking-wider text-[#07261e]">
+                  <span className="rounded-full bg-[#e3f4ec] px-2 py-0.5 text-[8.5px] font-black uppercase tracking-wider text-[#047857]">
                     {copy.flyerMiniHeadline}
                   </span>
-                  <Sparkles size={12} className="text-[#dbf5b4]" aria-hidden="true" />
+                  <Sparkles size={12} className="text-[#86efac]" aria-hidden="true" />
                 </div>
 
                 <p className="mt-2.5 text-lg font-black tracking-tight text-white tabular-nums">
                   {copy.flyerMiniPot}
                 </p>
-                <p className="text-[10px] font-semibold text-[#c5ead8]">
+                <p className="text-[10px] font-semibold text-[#94b8a8]">
                   5 × ₦20,000 · Monthly
                 </p>
 
@@ -1086,16 +1086,16 @@ export function AdasheHowItWorksVideo({
                     <span
                       key={m.id}
                       className={`h-2 w-2 rounded-full transition-colors ${
-                        idx < scene2JoinedCount ? "bg-[#dbf5b4]" : "bg-white/25"
+                        idx < scene2JoinedCount ? "bg-[#34d399]" : "bg-white/20"
                       }`}
                     />
                   ))}
-                  <span className="ml-auto text-[9px] font-bold text-[#dbf5b4]">
+                  <span className="ml-auto text-[9px] font-bold text-[#86efac]">
                     {scene2JoinedCount}/5
                   </span>
                 </div>
 
-                <div className="mt-2.5 rounded-lg border border-white/12 bg-white/[0.06] px-2 py-1 text-[9px] font-bold text-[#d8f3e4]">
+                <div className="mt-2.5 rounded-lg bg-white/10 px-2 py-1 text-[9px] font-bold text-[#d8f3e4]">
                   ✓ {copy.flyerMiniTag}
                 </div>
               </div>
@@ -1109,7 +1109,7 @@ export function AdasheHowItWorksVideo({
               <div className="relative flex flex-col items-center">
                 {/* Top Pointer */}
                 <div
-                  className="z-10 -mb-2 h-0 w-0 border-x-[8px] border-t-[13px] border-x-transparent border-t-[#dbf5b4] drop-shadow"
+                  className="z-10 -mb-2 h-0 w-0 border-x-[8px] border-t-[13px] border-x-transparent border-t-[#071913] drop-shadow"
                   aria-hidden="true"
                 />
                 <div className={`cp-exp-wheel ${scene3Locked ? "is-settled" : ""}`}>
@@ -1127,15 +1127,15 @@ export function AdasheHowItWorksVideo({
                       </span>
                     );
                   })}
-                  <div className="absolute left-1/2 top-1/2 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-2 border-[#dbf5b4] bg-[#06261d] text-center shadow-inner">
+                  <div className="absolute left-1/2 top-1/2 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-2 border-[#059669] bg-white text-center shadow-inner">
                     {scene3Locked ? (
-                      <Lock size={18} className="cp-exp-padlock-snap text-[#dbf5b4]" />
+                      <Lock size={18} className="cp-exp-padlock-snap text-[#059669]" />
                     ) : (
-                      <Shuffle size={18} className="text-[#dbf5b4]" />
+                      <Shuffle size={18} className="text-[#059669]" />
                     )}
                   </div>
                 </div>
-                <span className="mt-2 rounded-full border border-[#dbf5b4]/35 bg-[#dbf5b4]/12 px-2.5 py-0.5 text-[10.5px] font-extrabold text-[#dbf5b4]">
+                <span className="mt-2.5 rounded-full bg-[#e3f4ec] px-2.5 py-0.5 text-[10.5px] font-bold text-[#047857]">
                   {copy.drawTerm}
                 </span>
               </div>
@@ -1146,39 +1146,39 @@ export function AdasheHowItWorksVideo({
                   <div
                     key={member.id}
                     style={{ animationDelay: `${scene3Locked ? idx * 75 : 0}ms` }}
-                    className={`cp-exp-turn-row flex items-center justify-between rounded-xl border px-3 py-1.5 ${
+                    className={`cp-exp-turn-row flex items-center justify-between rounded-xl border px-3 py-1.5 shadow-2xs ${
                       scene3Locked
                         ? idx === 0
-                          ? "border-[#dbf5b4]/60 bg-[#dbf5b4]/16"
-                          : "border-white/14 bg-white/[0.07]"
-                        : "border-white/10 bg-white/[0.04] opacity-75"
+                          ? "border-[#059669]/40 bg-[#e3f4ec]"
+                          : "border-[#e3e8ec] bg-white"
+                        : "border-[#e6ebef] bg-white/75 opacity-80"
                     }`}
                   >
                     <div className="flex items-center gap-2.5">
                       <span
                         className={`grid h-6 w-6 place-items-center rounded-lg text-[11px] font-black tabular-nums ${
                           scene3Locked && idx === 0
-                            ? "bg-[#dbf5b4] text-[#07261e]"
-                            : "bg-white/14 text-white"
+                            ? "bg-[#071913] text-white"
+                            : "bg-[#f4f6f8] text-[#0f1729]"
                         }`}
                       >
                         #{idx + 1}
                       </span>
-                      <span className="text-xs font-bold text-white">
+                      <span className="text-xs font-bold text-[#0f1729]">
                         {scene3Locked ? member.fullName : "Shuffling turns..."}
                       </span>
                     </div>
                     {scene3Locked ? (
-                      <Lock size={12} className="text-[#dbf5b4]" aria-hidden="true" />
+                      <Lock size={12} className="text-[#059669]" aria-hidden="true" />
                     ) : (
-                      <Shuffle size={12} className="animate-spin text-emerald-300" aria-hidden="true" />
+                      <Shuffle size={12} className="animate-spin text-[#059669]" aria-hidden="true" />
                     )}
                   </div>
                 ))}
 
                 {scene3Locked && (
-                  <div className="cp-exp-padlock-snap mt-2 flex items-center justify-center gap-1.5 rounded-xl bg-[#dbf5b4] px-3 py-1.5 text-[10.5px] font-black tracking-wide text-[#07261e] shadow-lg">
-                    <Lock size={12} strokeWidth={2.6} aria-hidden="true" />
+                  <div className="cp-exp-padlock-snap mt-2 flex items-center justify-center gap-1.5 rounded-xl bg-[#071913] px-3 py-1.5 text-[10.5px] font-extrabold tracking-wide text-white shadow-md">
+                    <Lock size={12} strokeWidth={2.6} className="text-[#86efac]" aria-hidden="true" />
                     {copy.lockedBadge}
                   </div>
                 )}
@@ -1199,14 +1199,14 @@ export function AdasheHowItWorksVideo({
                       key={member.id}
                       className={`relative flex flex-col items-center justify-between gap-0.5 rounded-xl border px-1.5 py-1.5 text-[10px] transition-all sm:flex-row sm:gap-1 sm:px-2.5 sm:text-[10.5px] ${
                         hasPaid
-                          ? "border-emerald-400/50 bg-emerald-500/18 text-white"
-                          : "border-white/10 bg-white/[0.04] text-white/65"
+                          ? "border-[#059669]/35 bg-[#e3f4ec] text-[#0f1729]"
+                          : "border-[#e3e8ec] bg-white text-[#64717d]"
                       }`}
                     >
                       <span className="max-w-full truncate font-bold">{member.name}</span>
                       <span
                         className={`shrink-0 font-extrabold tabular-nums ${
-                          hasPaid ? "text-[#dbf5b4]" : "text-white/50"
+                          hasPaid ? "text-[#047857]" : "text-[#94a3b8]"
                         }`}
                       >
                         {hasPaid ? "✓ ₦20k" : "₦20k"}
@@ -1216,7 +1216,7 @@ export function AdasheHowItWorksVideo({
                         <span
                           aria-hidden="true"
                           style={{ ["--coin-y" as string]: `${(idx - 2) * 14}px` }}
-                          className="cp-exp-coin-fly pointer-events-none absolute -right-3 top-1/2 z-20 hidden -translate-y-1/2 rounded-full bg-[#dbf5b4] px-1.5 py-0.5 text-[9px] font-black text-[#07261e] shadow-md sm:inline-block"
+                          className="cp-exp-coin-fly pointer-events-none absolute -right-3 top-1/2 z-20 hidden -translate-y-1/2 rounded-full bg-[#071913] px-1.5 py-0.5 text-[9px] font-black text-[#86efac] shadow-md sm:inline-block"
                         >
                           ₦20k
                         </span>
@@ -1228,14 +1228,14 @@ export function AdasheHowItWorksVideo({
 
               {/* Pot + Turn #1 Winner Wallet (side-by-side on mobile, col 2 & 3 via contents on sm+) */}
               <div className="grid grid-cols-2 items-center gap-2.5 sm:contents">
-                {/* Center: Glowing Emerald Pot */}
+                {/* Center: Circle Pot Card */}
                 <div className="relative flex flex-col items-center justify-center">
                   <div
                     key={`pot-${scene4PaidCount}`}
                     className={`cp-exp-pot-core relative flex w-full max-w-[176px] flex-col items-center rounded-2xl border-2 px-2.5 py-3 text-center sm:px-3 sm:py-4 ${
                       scene4PayoutTriggered
-                        ? "is-bursting border-[#dbf5b4] bg-gradient-to-b from-[#0d5d44] to-[#063225]"
-                        : "is-pulsing border-emerald-400/45 bg-gradient-to-b from-[#0a4132] to-[#05231b]"
+                        ? "is-bursting border-[#059669] bg-[#071913] text-white"
+                        : "is-pulsing border-[#059669]/30 bg-white text-[#0f1729] shadow-sm"
                     }`}
                   >
                     {scene4PayoutTriggered && (
@@ -1243,27 +1243,35 @@ export function AdasheHowItWorksVideo({
                         <Sparkles
                           size={16}
                           aria-hidden="true"
-                          className="cp-exp-spark-pop absolute -left-2 -top-2 text-[#dbf5b4]"
+                          className="cp-exp-spark-pop absolute -left-2 -top-2 text-[#059669]"
                         />
                         <Sparkles
                           size={15}
                           aria-hidden="true"
-                          className="cp-exp-spark-pop absolute -right-2 -top-1 text-emerald-300"
+                          className="cp-exp-spark-pop absolute -right-2 -top-1 text-[#10b981]"
                         />
                       </>
                     )}
-                    <Coins size={20} className="text-[#dbf5b4]" aria-hidden="true" />
-                    <p className="mt-1 text-[9px] font-extrabold uppercase tracking-wider text-[#b6e0cc]">
+                    <Coins
+                      size={20}
+                      className={scene4PayoutTriggered ? "text-[#86efac]" : "text-[#059669]"}
+                      aria-hidden="true"
+                    />
+                    <p
+                      className={`mt-1 text-[9px] font-extrabold uppercase tracking-wider ${
+                        scene4PayoutTriggered ? "text-[#9ecab6]" : "text-[#64717d]"
+                      }`}
+                    >
                       {copy.potLabel}
                     </p>
-                    <p className="mt-0.5 text-base font-black text-white tabular-nums sm:text-xl">
+                    <p className="mt-0.5 text-base font-black tabular-nums sm:text-xl">
                       ₦{scene4PotAmount.toLocaleString("en-NG")}
                     </p>
                     <span
                       className={`mt-1.5 rounded-full px-2 py-0.5 text-[9.5px] font-extrabold tabular-nums ${
                         scene4PaidCount === 5
-                          ? "bg-[#dbf5b4] text-[#07261e]"
-                          : "bg-white/12 text-[#d7f2e4]"
+                          ? "bg-[#059669] text-white"
+                          : "bg-[#f4f6f8] text-[#3d4a56]"
                       }`}
                     >
                       {scene4PaidCount === 5 ? copy.paidAllBadge : `${scene4PaidCount}/5`}
@@ -1274,7 +1282,7 @@ export function AdasheHowItWorksVideo({
                   {scene4PayoutTriggered && (
                     <div
                       aria-hidden="true"
-                      className="cp-exp-payout-beam mt-2 flex items-center gap-1 rounded-full bg-[#dbf5b4]/20 px-2.5 py-0.5 text-[9.5px] font-black text-[#dbf5b4]"
+                      className="cp-exp-payout-beam mt-2 flex items-center gap-1 rounded-full bg-[#e3f4ec] px-2.5 py-0.5 text-[9.5px] font-extrabold text-[#047857]"
                     >
                       <span>AUTO PAYOUT</span>
                       <ArrowRight size={11} />
@@ -1284,31 +1292,35 @@ export function AdasheHowItWorksVideo({
 
                 {/* Right: Turn #1's CollectiPay Wallet */}
                 <div
-                  className={`rounded-2xl border p-2.5 transition-all sm:p-3.5 ${
+                  className={`rounded-2xl border bg-white p-2.5 transition-all sm:p-3.5 ${
                     scene4PayoutTriggered
-                      ? "cp-exp-wallet-win border-[#dbf5b4] bg-gradient-to-br from-[#0e5740] via-[#093e2e] to-[#06271d] shadow-[0_0_32px_rgba(219,245,180,0.28)]"
-                      : "border-white/12 bg-white/[0.05] opacity-75"
+                      ? "cp-exp-wallet-win border-[#059669] shadow-[0_14px_34px_-14px_rgba(5,150,105,0.32)]"
+                      : "border-[#e3e8ec] opacity-80"
                   }`}
                 >
                   <div className="flex items-center gap-1.5">
-                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#dbf5b4] text-[#07261e]">
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#e3f4ec] text-[#059669]">
                       <Wallet size={14} aria-hidden="true" />
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate text-[9.5px] font-extrabold uppercase tracking-wide text-[#dbf5b4] sm:text-[10px]">
+                      <p className="truncate text-[9.5px] font-extrabold uppercase tracking-wide text-[#047857] sm:text-[10px]">
                         Turn #1 Winner
                       </p>
-                      <p className="truncate text-xs font-bold text-white">Hauwa Bello</p>
+                      <p className="truncate text-xs font-bold text-[#0f1729]">Hauwa Bello</p>
                     </div>
                   </div>
 
-                  <div className="mt-2 rounded-xl bg-[#041b14]/80 px-2 py-1.5 sm:mt-2.5 sm:px-2.5 sm:py-2">
-                    <p className="text-[9px] font-semibold uppercase tracking-wider text-[#a7d7c1]">
+                  <div
+                    className={`mt-2 rounded-xl px-2 py-1.5 sm:mt-2.5 sm:px-2.5 sm:py-2 ${
+                      scene4PayoutTriggered ? "bg-[#e3f4ec]" : "bg-[#f4f6f8]"
+                    }`}
+                  >
+                    <p className="text-[9px] font-semibold uppercase tracking-wider text-[#64717d]">
                       Wallet Balance
                     </p>
                     <p
                       className={`mt-0.5 text-sm font-black tabular-nums sm:text-lg ${
-                        scene4PayoutTriggered ? "text-[#dbf5b4]" : "text-white/70"
+                        scene4PayoutTriggered ? "text-[#047857]" : "text-[#64717d]"
                       }`}
                     >
                       {scene4PayoutTriggered ? "+₦99,000" : "Waiting 5/5..."}
@@ -1316,7 +1328,7 @@ export function AdasheHowItWorksVideo({
                   </div>
 
                   {scene4PayoutTriggered && (
-                    <p className="mt-1.5 inline-flex items-center gap-1 text-[9px] font-extrabold text-[#dbf5b4] sm:mt-2 sm:text-[9.5px]">
+                    <p className="mt-1.5 inline-flex items-center gap-1 text-[9px] font-extrabold text-[#059669] sm:mt-2 sm:text-[9.5px]">
                       <CheckCircle2 size={11} className="shrink-0" aria-hidden="true" />
                       <span className="truncate">{copy.instantCreditTag}</span>
                     </p>
@@ -1330,14 +1342,14 @@ export function AdasheHowItWorksVideo({
           {sceneIndex === 4 && (
             <div className="grid w-full max-w-2xl gap-3 sm:grid-cols-2 sm:gap-4">
               {/* Left Card: Democratic Governance Vote (70% / 60%) */}
-              <div className="rounded-2xl border border-white/14 bg-white/[0.07] p-3.5 backdrop-blur-md sm:p-4">
+              <div className="rounded-2xl border border-[#e3e8ec] bg-white p-3.5 shadow-sm sm:p-4">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-white">
-                    <Vote size={14} className="text-[#dbf5b4]" aria-hidden="true" />
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0f1729]">
+                    <Vote size={14} className="text-[#7c3aed]" aria-hidden="true" />
                     {copy.voteTitle}
                   </span>
                   {scene5StampVisible && (
-                    <span className="rounded-full bg-[#dbf5b4] px-2 py-0.5 text-[9.5px] font-black text-[#07261e]">
+                    <span className="rounded-full bg-[#e3f4ec] px-2 py-0.5 text-[9.5px] font-black text-[#047857]">
                       {copy.votePassed}
                     </span>
                   )}
@@ -1345,76 +1357,76 @@ export function AdasheHowItWorksVideo({
 
                 {/* Participation Bar (70% quorum) */}
                 <div className="mt-3">
-                  <div className="flex items-center justify-between text-[10.5px] font-semibold text-[#c9ead9]">
+                  <div className="flex items-center justify-between text-[10.5px] font-semibold text-[#64717d]">
                     <span>{copy.voteTurnout} (70% min)</span>
-                    <span className="font-extrabold text-white tabular-nums">
+                    <span className="font-extrabold text-[#0f1729] tabular-nums">
                       {scene5BarsLoaded ? "80%" : "20%"}
                     </span>
                   </div>
-                  <div className="relative mt-1 h-2.5 overflow-hidden rounded-full bg-white/12">
+                  <div className="relative mt-1 h-2.5 overflow-hidden rounded-full bg-[#eef2f5]">
                     <div
-                      className="cp-exp-bar-fill h-full rounded-full bg-emerald-400"
+                      className="cp-exp-bar-fill h-full rounded-full bg-[#059669]"
                       style={{ width: scene5BarsLoaded ? "80%" : "18%" }}
                     />
                     <span
                       aria-hidden="true"
-                      className="absolute inset-y-0 left-[70%] w-0.5 bg-white/75"
+                      className="absolute inset-y-0 left-[70%] w-0.5 bg-[#0f1729]/45"
                     />
                   </div>
                 </div>
 
                 {/* Approval Bar (60% yes) */}
                 <div className="mt-2.5">
-                  <div className="flex items-center justify-between text-[10.5px] font-semibold text-[#c9ead9]">
+                  <div className="flex items-center justify-between text-[10.5px] font-semibold text-[#64717d]">
                     <span>{copy.voteApproval} (60% min)</span>
-                    <span className="font-extrabold text-[#dbf5b4] tabular-nums">
+                    <span className="font-extrabold text-[#047857] tabular-nums">
                       {scene5BarsLoaded ? "85%" : "25%"}
                     </span>
                   </div>
-                  <div className="relative mt-1 h-2.5 overflow-hidden rounded-full bg-white/12">
+                  <div className="relative mt-1 h-2.5 overflow-hidden rounded-full bg-[#eef2f5]">
                     <div
-                      className="cp-exp-bar-fill h-full rounded-full bg-[#dbf5b4]"
+                      className="cp-exp-bar-fill h-full rounded-full bg-[#071913]"
                       style={{ width: scene5BarsLoaded ? "85%" : "22%" }}
                     />
                     <span
                       aria-hidden="true"
-                      className="absolute inset-y-0 left-[60%] w-0.5 bg-white/75"
+                      className="absolute inset-y-0 left-[60%] w-0.5 bg-[#0f1729]/45"
                     />
                   </div>
                 </div>
               </div>
 
               {/* Right Card: Immutable Official Receipt + Stamp */}
-              <div className="relative overflow-hidden rounded-2xl border border-[#dbf5b4]/35 bg-[#06241c]/90 p-3.5 sm:p-4">
+              <div className="relative overflow-hidden rounded-2xl border border-[#e3e8ec] bg-white p-3.5 shadow-sm sm:p-4">
                 <div className="flex items-center gap-2">
-                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#dbf5b4]/18 text-[#dbf5b4]">
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#e3f4ec] text-[#059669]">
                     <FileCheck2 size={16} aria-hidden="true" />
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate text-xs font-extrabold text-white">
+                    <p className="truncate text-xs font-extrabold text-[#0f1729]">
                       {copy.receiptTitle}
                     </p>
-                    <p className="text-[10px] text-[#a7d7c1] tabular-nums">
+                    <p className="text-[10px] text-[#64717d] tabular-nums">
                       REF #CP-ADS-10492 · Round 1
                     </p>
                   </div>
                 </div>
 
                 <div className="mt-3 space-y-1.5 text-[11px]">
-                  <div className="flex items-center justify-between text-[#cdebdc]">
+                  <div className="flex items-center justify-between text-[#64717d]">
                     <span>Pot Payout</span>
-                    <strong className="font-extrabold text-white tabular-nums">₦99,000.00</strong>
+                    <strong className="font-extrabold text-[#0f1729] tabular-nums">₦99,000.00</strong>
                   </div>
-                  <div className="flex items-center justify-between text-[#cdebdc]">
+                  <div className="flex items-center justify-between text-[#64717d]">
                     <span>Audit Ledger</span>
-                    <strong className="inline-flex items-center gap-1 font-bold text-[#dbf5b4]">
+                    <strong className="inline-flex items-center gap-1 font-bold text-[#047857]">
                       <Check size={11} /> Locked &amp; Public to Circle
                     </strong>
                   </div>
                 </div>
 
                 {scene5StampVisible && (
-                  <div className="cp-exp-receipt-stamp mt-3 inline-flex items-center gap-1.5 rounded-lg border-2 border-[#dbf5b4] bg-[#dbf5b4]/15 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-[#dbf5b4]">
+                  <div className="cp-exp-receipt-stamp mt-3 inline-flex items-center gap-1.5 rounded-lg border-2 border-[#059669] bg-[#e3f4ec] px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-[#047857]">
                     <ShieldCheck size={12} aria-hidden="true" />
                     {copy.receiptStamp}
                   </div>
@@ -1432,7 +1444,7 @@ export function AdasheHowItWorksVideo({
             <p
               key={`${lang}-${sceneIndex}`}
               aria-live="polite"
-              className="cp-exp-subtitle-pill max-w-2xl rounded-2xl border border-white/14 bg-[#03140f]/88 px-3.5 py-2 text-center text-xs font-semibold leading-snug text-white shadow-xl backdrop-blur-md sm:px-5 sm:py-2.5 sm:text-sm"
+              className="cp-exp-subtitle-pill max-w-2xl rounded-2xl bg-[#071913]/92 px-3.5 py-2 text-center text-xs font-semibold leading-snug text-white shadow-lg backdrop-blur-md sm:px-5 sm:py-2.5 sm:text-sm"
             >
               {currentSceneCopy.narration}
             </p>
@@ -1443,25 +1455,25 @@ export function AdasheHowItWorksVideo({
             INITIAL INVITING POSTER OVERLAY (Before 1st Play)
            ================================================================ */}
         {!hasStarted && (
-          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#041913]/68 p-5 text-center backdrop-blur-[3px]">
+          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-white/80 p-5 text-center backdrop-blur-[4px]">
             <button
               type="button"
               onClick={handlePlayPause}
               aria-label={copy.watchCta}
               className="group flex flex-col items-center gap-3 focus-visible:outline-none"
             >
-              <span className="grid h-16 w-16 place-items-center rounded-full border-2 border-[#dbf5b4] bg-[#dbf5b4] text-[#07261e] shadow-[0_0_40px_rgba(219,245,180,0.48)] transition-transform duration-200 group-hover:scale-105 group-active:scale-95 sm:h-20 sm:w-20">
+              <span className="grid h-16 w-16 place-items-center rounded-full bg-[#071913] text-white shadow-[0_18px_38px_-10px_rgba(7,25,19,0.42)] ring-4 ring-[#059669]/20 transition-transform duration-200 group-hover:scale-105 group-hover:bg-[#059669] group-active:scale-95 sm:h-20 sm:w-20">
                 <Play size={30} className="ml-1 fill-current" aria-hidden="true" />
               </span>
               <div className="max-w-md space-y-1">
-                <p className="text-lg font-extrabold tracking-tight text-white sm:text-2xl">
+                <p className="text-lg font-extrabold tracking-tight text-[#0f1729] sm:text-2xl">
                   {copy.watchTitle}
                 </p>
-                <p className="text-xs leading-relaxed text-[#cce9da] sm:text-sm">
+                <p className="text-xs leading-relaxed text-[#64717d] sm:text-sm">
                   {copy.watchSubtitle}
                 </p>
               </div>
-              <span className="inline-flex items-center gap-2 rounded-full bg-white/14 px-4 py-1.5 text-xs font-extrabold text-[#dbf5b4] backdrop-blur-md transition-colors group-hover:bg-white/22">
+              <span className="inline-flex items-center gap-2 rounded-full bg-[#e3f4ec] px-4 py-1.5 text-xs font-bold text-[#047857] transition-colors group-hover:bg-[#d1efe1]">
                 <Volume2 size={13} aria-hidden="true" />
                 {copy.watchCta} · {formatClock(totalDurationMs, totalDurationMs)}
               </span>
@@ -1474,27 +1486,27 @@ export function AdasheHowItWorksVideo({
            ================================================================ */}
         {ended && (
           <div
-            className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#041913]/88 p-5 text-center backdrop-blur-md"
+            className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-white/95 p-5 text-center backdrop-blur-md"
             onClick={(e) => e.stopPropagation()}
           >
-            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#dbf5b4] text-[#07261e] shadow-lg">
+            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#e3f4ec] text-[#059669]">
               <ShieldCheck size={24} strokeWidth={2.4} aria-hidden="true" />
             </span>
-            <h4 className="mt-3 text-xl font-extrabold tracking-tight text-white sm:text-2xl">
+            <h4 className="mt-3 text-xl font-extrabold tracking-tight text-[#0f1729] sm:text-2xl">
               {copy.endHeadline}
             </h4>
-            <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#cdebd9] sm:text-sm">
+            <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#64717d] sm:text-sm">
               {copy.endSubline}
             </p>
             <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-              <Link to={ctaHref} className="cb-btn cb-btn--cta-light">
+              <Link to={ctaHref} className="cb-btn cb-btn--primary">
                 <span>{copy.startCircleCta}</span>
                 <ArrowRight size={15} strokeWidth={2.4} aria-hidden="true" />
               </Link>
               <button
                 type="button"
                 onClick={handleRestart}
-                className="cb-btn cb-btn--cta-glass"
+                className="cb-btn cb-btn--ghost"
               >
                 <RotateCcw size={14} aria-hidden="true" />
                 <span>{copy.replayCta}</span>
@@ -1503,7 +1515,7 @@ export function AdasheHowItWorksVideo({
                 <button
                   type="button"
                   onClick={onOpenFlyerPreview}
-                  className="cb-btn cb-btn--cta-glass"
+                  className="cb-btn cb-btn--ghost"
                 >
                   <Sparkles size={14} aria-hidden="true" />
                   <span>Viral Flyers</span>
@@ -1517,7 +1529,7 @@ export function AdasheHowItWorksVideo({
       {/* ====================================================================
           PLAYER SCRUBBER & TRANSPORT CONTROLS
          ==================================================================== */}
-      <div className="border-t border-white/10 bg-[#041812]/95 px-4 py-3.5 sm:px-5">
+      <div className="border-t border-[#eef2f5] bg-white px-4 py-3.5 sm:px-5">
         {/* Scrubbable Progress Timeline with Scene Chapter Ticks */}
         <div
           ref={scrubberTrackRef}
@@ -1541,7 +1553,7 @@ export function AdasheHowItWorksVideo({
               key={s.id}
               aria-hidden="true"
               style={{ left: `${(s.startSec / totalDurationSec) * 100}%` }}
-              className="pointer-events-none absolute inset-y-0 w-0.5 bg-[#041812]/80"
+              className="pointer-events-none absolute inset-y-0 w-0.5 bg-white"
             />
           ))}
           <div ref={scrubKnobRef} className="cp-exp-scrubber-knob" style={{ left: "0%" }} />
@@ -1554,7 +1566,7 @@ export function AdasheHowItWorksVideo({
               type="button"
               onClick={handlePlayPause}
               aria-label={isPlaying ? "Pause explainer" : "Play explainer"}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#dbf5b4] px-3.5 text-xs font-extrabold text-[#07261e] transition-transform hover:scale-[1.02] active:scale-95"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#071913] px-3.5 text-xs font-bold text-white transition-transform hover:scale-[1.02] hover:bg-[#0d2a20] active:scale-95"
             >
               {isPlaying ? (
                 <>
@@ -1574,14 +1586,14 @@ export function AdasheHowItWorksVideo({
               onClick={handleRestart}
               aria-label="Restart explainer"
               title="Restart"
-              className="grid h-9 w-9 place-items-center rounded-xl border border-white/12 bg-white/[0.06] text-[#d5f0e2] transition-colors hover:bg-white/14"
+              className="grid h-9 w-9 place-items-center rounded-xl border border-[#e3e8ec] bg-[#f8fafb] text-[#3d4a56] transition-colors hover:bg-[#eef2f5]"
             >
               <RotateCcw size={14} aria-hidden="true" />
             </button>
 
-            <span className="ml-1 text-xs font-bold text-[#bfe0cf] tabular-nums">
+            <span className="ml-1 text-xs font-bold text-[#0f1729] tabular-nums">
               {formatClock(displayMs, totalDurationMs)}{" "}
-              <span className="opacity-50">/ {formatClock(totalDurationMs, totalDurationMs)}</span>
+              <span className="text-[#94a3b8]">/ {formatClock(totalDurationMs, totalDurationMs)}</span>
             </span>
           </div>
 
@@ -1593,8 +1605,8 @@ export function AdasheHowItWorksVideo({
               aria-label={muted ? "Unmute narration" : "Mute narration"}
               className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
                 muted
-                  ? "border-white/12 bg-white/[0.05] text-white/60 hover:bg-white/12"
-                  : "border-[#dbf5b4]/30 bg-[#dbf5b4]/12 text-[#dbf5b4] hover:bg-[#dbf5b4]/20"
+                  ? "border-[#e3e8ec] bg-[#f8fafb] text-[#64717d] hover:bg-[#eef2f5]"
+                  : "border-[#059669]/25 bg-[#e3f4ec] text-[#047857] hover:bg-[#d4efe1]"
               }`}
             >
               {muted ? (
@@ -1626,8 +1638,8 @@ export function AdasheHowItWorksVideo({
               aria-label="Toggle subtitles"
               className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors ${
                 showSubtitles
-                  ? "border-emerald-400/40 bg-emerald-500/18 text-[#dbf5b4]"
-                  : "border-white/12 bg-white/[0.05] text-white/60 hover:bg-white/12"
+                  ? "border-[#059669]/25 bg-[#e3f4ec] text-[#047857]"
+                  : "border-[#e3e8ec] bg-[#f8fafb] text-[#64717d] hover:bg-[#eef2f5]"
               }`}
             >
               <Subtitles size={14} aria-hidden="true" />
@@ -1654,10 +1666,10 @@ export function AdasheHowItWorksVideo({
                 onClick={() => seekToMs(scene.startSec * 1000, true)}
                 className={`group flex items-center justify-between gap-1.5 rounded-xl border px-2.5 py-2 text-left text-[11px] font-bold transition-all ${
                   active
-                    ? "border-[#dbf5b4]/60 bg-[#dbf5b4]/16 text-white shadow-xs"
+                    ? "border-[#071913] bg-[#071913] text-white shadow-xs"
                     : completed
-                      ? "border-emerald-400/25 bg-emerald-500/10 text-[#cbead9] hover:bg-emerald-500/18"
-                      : "border-white/10 bg-white/[0.04] text-[#b8dccb] hover:bg-white/10"
+                      ? "border-[#059669]/25 bg-[#e3f4ec] text-[#047857] hover:bg-[#d5efe2]"
+                      : "border-[#e6ebef] bg-[#f8fafb] text-[#3d4a56] hover:bg-[#eef2f5]"
                 }`}
               >
                 <span className="truncate">{copy.scenes[idx].chapter}</span>
