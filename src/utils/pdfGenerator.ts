@@ -695,7 +695,8 @@ export class PDFGenerator {
       const amt = Number(member.totalContributed || 0);
       const sharePct = shareBase > 0 ? `${Math.round((amt / shareBase) * 100)}%` : '0%';
       const displayName = member.anonymous ? 'Anonymous' : pdfSafe(member.name, 'Contributor');
-      const countLabel = `${Math.max(1, Number(member.contributionCount || 1))}`;
+      const rawCount = Number(member.contributionCount ?? 0);
+      const countLabel = `${Number.isFinite(rawCount) ? Math.max(0, rawCount) : 0}`;
       return [
         String(index + 1),
         displayName,

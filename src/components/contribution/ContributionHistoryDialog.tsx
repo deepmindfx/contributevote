@@ -6,7 +6,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
-import { Clock, Download, Receipt, CalendarRange } from 'lucide-react';
+import { Clock, Download, Receipt, CalendarRange, UserPlus } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { PDFGenerator } from '@/utils/pdfGenerator';
@@ -26,6 +26,9 @@ interface ContributionHistoryDialogProps {
   contributorName: string;
   groupId: string;
   groupName?: string;
+  joinMethod?: string | null;
+  joinedAt?: string | null;
+  totalContributed?: number;
 }
 
 export function ContributionHistoryDialog({
@@ -35,9 +38,13 @@ export function ContributionHistoryDialog({
   contributorName,
   groupId,
   groupName = 'Group',
+  joinMethod,
+  joinedAt,
+  totalContributed,
 }: ContributionHistoryDialogProps) {
   const [contributions, setContributions] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [selectedReceipt, setSelectedReceipt] = useState<CollectiPayReceiptData | null>(null);
@@ -49,6 +56,7 @@ export function ContributionHistoryDialog({
     if (!open || !contributorId) return;
     let active = true;
     setLoading(true);
+    setLoadError(false);
     setContributions([]);
     setGroupStats(undefined);
     setSelectedReceipt(null);
@@ -59,6 +67,7 @@ export function ContributionHistoryDialog({
     ]).then(([history, group]) => {
       if (!active) return;
       if (history.error) {
+        setLoadError(true);
         toast.error('Couldn’t load contribution history.');
       } else {
         setContributions(history.data ?? []);
@@ -67,7 +76,10 @@ export function ContributionHistoryDialog({
         setGroupStats({ raised: Number(group.data.current_amount ?? 0), target: Number(group.data.target_amount) });
       }
     }).catch(() => {
-      if (active) toast.error('Couldn’t load contribution history.');
+      if (active) {
+        setLoadError(true);
+        toast.error('Couldn’t load contribution history.');
+      }
     }).finally(() => {
       if (active) setLoading(false);
     });
@@ -155,6 +167,25 @@ export function ContributionHistoryDialog({
     }
   };
 
+  const isJoinedWithoutContributing =
+    !loadError &&
+    contributions.length === 0 &&
+    typeof totalContributed === 'number' &&
+    totalContributed <= 0;
+
+  const joinedOnText = (() => {
+    const viaText = joinMethod === 'link' ? ' via invite link' : '';
+    if (!joinedAt) return viaText;
+    const date = new Date(joinedAt);
+    if (Number.isNaN(date.getTime())) return viaText;
+    const formattedDate = date.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+    return `${viaText} on ${formattedDate}`;
+  })();
+
   const groupedContributions = contributions.reduce<Record<string, HistoryEntry[]>>((acc, contribution) => {
     const date = new Date(contribution.created_at);
     const key = date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
@@ -212,16 +243,41 @@ export function ContributionHistoryDialog({
                 <div className="flex justify-center py-8">
                   <BrandLoader variant="inline" message="Loading contributions…" />
                 </div>
-              ) : contributions.length === 0 ? (
+              ) : loadError ? (
                 <div className="py-10 text-center">
                   <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-muted/60">
-                    <CalendarRange className="h-7 w-7 text-muted-foreground/60" />
+                    <CalendarRange className="h-7 w-7 text-muted-foreground/60" aria-hidden="true" />
                   </div>
-                  <h3 className="font-semibold text-foreground">No history found</h3>
+                  <h3 className="font-semibold text-foreground">Couldn’t load history</h3>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    This contributor has not made any verified contributions yet.
+                    Please close and try again in a moment.
                   </p>
                 </div>
+              ) : contributions.length === 0 ? (
+                isJoinedWithoutContributing ? (
+                  <div className="py-8 text-center">
+                    <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-border/60 bg-muted/60">
+                      <UserPlus className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
+                    </div>
+                    <h3 className="text-base font-semibold text-foreground">No contributions yet</h3>
+                    <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">
+                      {contributorName} joined this group{joinedOnText} without contributing yet. If they
+                      transferred directly from a bank app, check{' '}
+                      <span className="font-medium text-foreground">Outside bank transfers</span> to link
+                      their payment to this profile.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="py-10 text-center">
+                    <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-muted/60">
+                      <CalendarRange className="h-7 w-7 text-muted-foreground/60" aria-hidden="true" />
+                    </div>
+                    <h3 className="font-semibold text-foreground">No history found</h3>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      This contributor has not made any verified contributions yet.
+                    </p>
+                  </div>
+                )
               ) : (
                 Object.entries(groupedContributions).map(([dateGroup, items]) => (
                   <div key={dateGroup} className="relative">
