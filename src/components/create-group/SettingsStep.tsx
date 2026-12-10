@@ -6,6 +6,7 @@ import {
   Globe,
   ListOrdered,
   Lock,
+  Repeat,
   ShieldCheck,
   Shuffle,
   Vote,
@@ -610,7 +611,7 @@ export default function SettingsStep({
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#dbf5b4] text-[#0c3027]">
-                <CategoryIcon category={formData.category} size={20} />
+                {isAdashe ? <Repeat className="h-5 w-5" aria-hidden="true" /> : <CategoryIcon category={formData.category} size={20} />}
               </span>
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#b6dcc9]">

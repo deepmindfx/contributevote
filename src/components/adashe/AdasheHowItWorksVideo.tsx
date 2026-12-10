@@ -8,6 +8,8 @@ import {
   FileCheck2,
   Globe,
   Lock,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   RotateCcw,
@@ -180,6 +182,51 @@ export function AdasheHowItWorksVideo({
   const lastSpokenSceneRef = useRef<number>(-1);
   const pendingMetadataCleanupRef = useRef<(() => void) | null>(null);
   const unmountedRef = useRef(false);
+
+  // Expand / fullscreen (native Fullscreen API with fixed-overlay fallback for iOS Safari)
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  const [expanded, setExpanded] = useState(false);
+
+  const toggleExpanded = useCallback(() => {
+    const el = shellRef.current;
+    if (!el) return;
+    if (expanded) {
+      if (document.fullscreenElement) {
+        void document.exitFullscreen().catch(() => undefined);
+      }
+      setExpanded(false);
+      return;
+    }
+    setExpanded(true);
+    if (typeof el.requestFullscreen === "function") {
+      void el.requestFullscreen().catch(() => undefined);
+    }
+  }, [expanded]);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      if (!document.fullscreenElement) setExpanded(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setExpanded(false);
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFsChange);
+      window.removeEventListener("keydown", onKey);
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [expanded]);
 
   // Live state refs to avoid stale closures in async probe & loadedmetadata callbacks
   const isPlayingRef = useRef(false);
@@ -780,7 +827,8 @@ export function AdasheHowItWorksVideo({
 
   return (
     <div
-      className={`cp-exp-shell ${className}`}
+      ref={shellRef}
+      className={`cp-exp-shell ${expanded ? "is-expanded" : ""} ${className}`}
       role="region"
       aria-label={copy.watchTitle}
     >
@@ -807,6 +855,7 @@ export function AdasheHowItWorksVideo({
           )}
         </div>
 
+        <div className="flex flex-wrap items-center gap-2">
         {/* Interactive Culture / Language Switcher */}
         <div
           className="flex flex-wrap items-center gap-1 rounded-xl border border-white/12 bg-white/[0.05] p-1"
@@ -836,6 +885,17 @@ export function AdasheHowItWorksVideo({
               </button>
             );
           })}
+        </div>
+        <button
+          type="button"
+          onClick={toggleExpanded}
+          aria-label={expanded ? "Exit full screen" : "Expand video to full screen"}
+          title={expanded ? "Exit full screen" : "Expand video"}
+          className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.08] px-2.5 text-[11px] font-bold text-[#dbf5b4] transition-colors hover:bg-white/15"
+        >
+          {expanded ? <Minimize2 size={14} aria-hidden="true" /> : <Maximize2 size={14} aria-hidden="true" />}
+          <span className="hidden sm:inline">{expanded ? "Close" : "Expand"}</span>
+        </button>
         </div>
       </div>
 

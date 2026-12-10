@@ -969,7 +969,8 @@ export default function DetailsStep({
             </>
           )}
 
-          {/* Custom Native Category Picker */}
+          {/* Custom Native Category Picker (standard pools only — Adashe circles don't use categories) */}
+          {!isAdashe && (
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <Label className="text-sm font-semibold">Category</Label>
@@ -1020,6 +1021,7 @@ export default function DetailsStep({
               })}
             </div>
           </div>
+          )}
 
           {/* Smart AI Title & Description Banner */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/20 bg-gradient-to-r from-primary/8 via-accent/35 to-primary/5 px-4 py-3">
@@ -1032,7 +1034,7 @@ export default function DetailsStep({
                   Need help writing your title or description?
                 </p>
                 <p className="text-[11px] text-muted-foreground">
-                  AI can craft or polish both from your category{coverPreviewUrl ? ", cover photo," : ""} or a short note.
+                  AI can craft or polish both from {isAdashe ? "your circle details" : "your category"}{coverPreviewUrl ? ", cover photo," : ""} or a short note.
                 </p>
               </div>
             </div>
@@ -1258,10 +1260,10 @@ export default function DetailsStep({
         <CardFooter className="group-form-actions flex items-center justify-between gap-3">
           <div className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
             <span className="grid h-7 w-7 place-items-center rounded-lg bg-accent text-primary">
-              <CategoryIcon category={formData.category} size={14} />
+              {isAdashe ? <Repeat className="h-3.5 w-3.5" aria-hidden="true" /> : <CategoryIcon category={formData.category} size={14} />}
             </span>
             <span>
-              <strong className="text-foreground">{getCategoryLabel(formData.category)}</strong> ·{" "}
+              <strong className="text-foreground">{isAdashe ? "Adashe circle" : getCategoryLabel(formData.category)}</strong> ·{" "}
               <span className="capitalize">
                 {isAdashe ? t.frequencyLabel(formData.adasheFrequency) : formData.frequency}
               </span>
