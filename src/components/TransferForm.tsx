@@ -295,7 +295,11 @@ export default function TransferForm() {
   };
 
   const handlePickBeneficiary = (item: TransferBeneficiary) => {
-    const pickedBank: BankOption = { code: item.bankCode, name: item.bankName };
+    const pickedBank: BankOption = {
+      code: item.bankCode,
+      name: item.bankName,
+      ...(item.bankLogo ? { logo: item.bankLogo } : {}),
+    };
     const nextKey = `${pickedBank.code}/${item.accountNumber}`;
     setBank(pickedBank);
     setAccount(item.accountNumber);
@@ -727,7 +731,12 @@ export default function TransferForm() {
               <div>
                 <dt>Bank</dt>
                 <dd className="inline-flex items-center gap-2 font-semibold">
-                  <BankMonogram bankName={review.bank.name} size="sm" />
+                  <BankMonogram
+                    bankName={review.bank.name}
+                    bankCode={review.bank.code}
+                    logoUrl={review.bank.logo}
+                    size="sm"
+                  />
                   <span>{review.bank.name}</span>
                 </dd>
               </div>
@@ -924,7 +933,7 @@ export default function TransferForm() {
           {/* Selected Recipient Header Card */}
           <Card className="cp-card-native flex items-center justify-between gap-3 p-3.5 sm:p-4">
             <div className="flex min-w-0 items-center gap-3">
-              <BankMonogram bankName={bank.name} />
+              <BankMonogram bankName={bank.name} bankCode={bank.code} logoUrl={bank.logo} />
               <div className="min-w-0">
                 <p className="truncate text-sm font-bold text-foreground">{displayRecipientName}</p>
                 {activeBeneficiary?.nickname && (

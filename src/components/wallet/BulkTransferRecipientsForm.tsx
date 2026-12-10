@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { AlertTriangle, ArrowRight, LoaderCircle, Pencil, Plus, X } from "lucide-react";
 import { BankPicker } from "@/components/wallet/BankPicker";
+import { BankMonogram } from "@/components/wallet/BeneficiariesPanel";
 import { bulkMoney } from "@/components/wallet/BulkTransferDetails";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -113,7 +114,13 @@ export function BulkTransferRecipientsForm({ settings, active, busy, error, onEd
         )}
         {!!recipients.length && <ul aria-label="Batch recipients" className="divide-y rounded-xl border px-3">
           {recipients.map((recipient, index) => (
-            <li key={recipient.id} className="flex flex-wrap items-center gap-2 py-2">
+            <li key={recipient.id} className="flex flex-wrap items-center gap-2.5 py-2">
+              <BankMonogram
+                bankName={recipient.bank.name}
+                bankCode={recipient.bank.code}
+                logoUrl={recipient.bank.logo}
+                size="sm"
+              />
               <div className="min-w-24 flex-1">
                 <p className="break-words text-sm font-medium">{recipient.bank.name}</p>
                 <p className="text-xs tabular-nums text-muted-foreground">{recipient.account}</p>

@@ -102,7 +102,7 @@ export function BankPicker({
         >
           <span className="flex min-w-0 items-center gap-2.5">
             {bank ? (
-              <BankMonogram bankName={bank.name} size="sm" />
+              <BankMonogram bankName={bank.name} bankCode={bank.code} logoUrl={bank.logo} size="sm" />
             ) : (
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent text-primary">
                 <Building2 size={16} aria-hidden="true" />
@@ -177,13 +177,19 @@ export function BankPicker({
                     setOpen(false);
                   }}
                   className={cn(
-                    "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                    "inline-flex max-w-full items-center gap-1.5 rounded-full border py-1 pl-1.5 pr-2.5 text-xs font-medium transition-colors",
                     choice.code === bank?.code
                       ? "border-primary bg-primary text-primary-foreground"
                       : "border-border bg-muted/40 text-foreground hover:border-primary/40 hover:bg-accent"
                   )}
                 >
-                  {choice.name}
+                  <BankMonogram
+                    bankName={choice.name}
+                    bankCode={choice.code}
+                    logoUrl={choice.logo}
+                    size="xs"
+                  />
+                  <span className="truncate">{choice.name}</span>
                 </button>
               ))}
             </div>
@@ -210,7 +216,7 @@ export function BankPicker({
                   }}
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
-                    <BankMonogram bankName={choice.name} size="sm" />
+                    <BankMonogram bankName={choice.name} bankCode={choice.code} logoUrl={choice.logo} size="sm" />
                     <span className="truncate font-medium">{choice.name}</span>
                   </span>
                   {choice.code === bank?.code && (

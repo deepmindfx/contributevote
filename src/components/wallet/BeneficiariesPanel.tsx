@@ -32,6 +32,7 @@ import {
   getBankBadgeStyle,
   type TransferBeneficiary,
 } from "@/services/supabase/beneficiaryService";
+import { resolveBankLogo } from "@/lib/bankLogos";
 import { cn } from "@/lib/utils";
 
 interface BeneficiariesPanelProps {
@@ -43,7 +44,79 @@ interface BeneficiariesPanelProps {
   onHideRecent: (beneficiary: TransferBeneficiary) => Promise<void>;
 }
 
-export function BankMonogram({ bankName, size = "md" }: { bankName?: string | null; size?: "sm" | "md" }) {
+export interface BankMonogramProps {
+  bankName?: string | null;
+  bankCode?: string | null;
+  logoUrl?: string | null;
+  size?: "xs" | "sm" | "md";
+  className?: string;
+}
+
+export function BankMonogram({
+  bankName,
+  bankCode,
+  logoUrl,
+  size = "md",
+  className,
+}: BankMonogramProps) {
+  const primaryLogo = resolveBankLogo({
+    code: bankCode,
+    name: bankName,
+    apiLogoUrl: logoUrl,
+  });
+  const localFallbackLogo = logoUrl
+    ? resolveBankLogo({ code: bankCode, name: bankName })
+    : null;
+  const logoKey = `${primaryLogo ?? ""}|${localFallbackLogo ?? ""}`;
+  const [failedState, setFailedState] = useState<{ key: string; urls: string[] }>({
+    key: "",
+    urls: [],
+  });
+  const failedUrls = failedState.key === logoKey ? failedState.urls : [];
+  const activeLogo =
+    primaryLogo && !failedUrls.includes(primaryLogo)
+      ? primaryLogo
+      : localFallbackLogo &&
+          localFallbackLogo !== primaryLogo &&
+          !failedUrls.includes(localFallbackLogo)
+        ? localFallbackLogo
+        : null;
+
+  if (activeLogo) {
+    return (
+      <span
+        aria-hidden="true"
+        className={cn(
+          "grid shrink-0 place-items-center overflow-hidden border border-border/60 bg-white shadow-sm",
+          size === "xs"
+            ? "h-5 w-5 rounded-full p-0.5"
+            : size === "sm"
+              ? "h-8 w-8 rounded-lg p-1"
+              : "h-10 w-10 rounded-xl p-1",
+          className
+        )}
+      >
+        <img
+          src={activeLogo}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="h-full w-full object-contain"
+          onError={() => {
+            setFailedState((prev) =>
+              prev.key === logoKey
+                ? {
+                    key: logoKey,
+                    urls: prev.urls.includes(activeLogo) ? prev.urls : [...prev.urls, activeLogo],
+                  }
+                : { key: logoKey, urls: [activeLogo] }
+            );
+          }}
+        />
+      </span>
+    );
+  }
+
   const badge = getBankBadgeStyle(bankName);
   return (
     <span
@@ -51,7 +124,12 @@ export function BankMonogram({ bankName, size = "md" }: { bankName?: string | nu
       style={{ backgroundColor: badge.bg, color: badge.text }}
       className={cn(
         "grid shrink-0 place-items-center font-extrabold tracking-tight shadow-sm",
-        size === "sm" ? "h-8 w-8 rounded-lg text-[11px]" : "h-10 w-10 rounded-xl text-xs"
+        size === "xs"
+          ? "h-5 w-5 rounded-full text-[9px]"
+          : size === "sm"
+            ? "h-8 w-8 rounded-lg text-[11px]"
+            : "h-10 w-10 rounded-xl text-xs",
+        className
       )}
     >
       {badge.initials}
@@ -127,7 +205,12 @@ export function BeneficiariesPanel({
           }}
           className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-1.5 py-1 text-left transition-colors hover:bg-accent/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <BankMonogram bankName={item.bankName} size={compact ? "sm" : "md"} />
+          <BankMonogram
+            bankName={item.bankName}
+            bankCode={item.bankCode}
+            logoUrl={item.bankLogo}
+            size={compact ? "sm" : "md"}
+          />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="truncate text-sm font-bold text-foreground">

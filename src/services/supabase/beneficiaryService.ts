@@ -4,6 +4,7 @@ import { getTransferRecipient, metaText } from "@/utils/transactionDisplay";
 export interface BankOption {
   code: string;
   name: string;
+  logo?: string;
 }
 
 export interface SavedBeneficiaryPreference {
@@ -22,6 +23,7 @@ export interface TransferBeneficiary {
   accountNumber: string;
   bankCode: string;
   bankName: string;
+  bankLogo?: string;
   accountName: string;
   nickname?: string;
   favorite: boolean;
@@ -182,6 +184,11 @@ export async function fetchTransferBeneficiaries(
   const savedByKey = new Map(saved.map((item) => [item.key, item]));
   const bankNameByCode = new Map((banks || []).map((b) => [b.code.toLowerCase(), b.name]));
   const bankCodeByName = new Map((banks || []).map((b) => [b.name.toLowerCase(), b.code]));
+  const bankLogoByCode = new Map(
+    (banks || [])
+      .filter((b): b is BankOption & { logo: string } => Boolean(b.logo))
+      .map((b) => [b.code.toLowerCase(), b.logo])
+  );
 
   const { data: rows, error } = await supabase
     .from("transactions")
@@ -244,6 +251,7 @@ export async function fetchTransferBeneficiaries(
         accountNumber,
         bankCode: resolvedBankCode,
         bankName: pref?.bankName && pref.bankName !== resolvedBankCode ? pref.bankName : resolvedBankName,
+        bankLogo: bankLogoByCode.get(resolvedBankCode.toLowerCase()),
         accountName: pref?.accountName || accountName,
         nickname: pref?.nickname,
         favorite: Boolean(pref?.favorite),
@@ -265,6 +273,7 @@ export async function fetchTransferBeneficiaries(
       accountNumber: pref.accountNumber,
       bankCode: pref.bankCode,
       bankName: resolvedBankName,
+      bankLogo: bankLogoByCode.get(pref.bankCode.toLowerCase()),
       accountName: pref.accountName,
       nickname: pref.nickname,
       favorite: Boolean(pref.favorite),
