@@ -226,7 +226,7 @@
 }
 
 /* ============================================================================
- * SCENE 4: EVERYONE DROPS -> WINNER PACKS INSTANTLY (Coins -> Pot -> Wallet)
+ * SCENE 4: EVERYONE CONTRIBUTES -> INSTANT TURN PAYOUT (Coins -> Pot -> Wallet)
  * ========================================================================== */
 .cp-exp-coin-fly {
   animation: cp-exp-coin-glide 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
@@ -251,7 +251,7 @@
   animation: cp-exp-beam-shoot 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-.cp-exp-wallet-win {
+.cp-exp-wallet-payout {
   animation: cp-exp-wallet-pop 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
@@ -610,7 +610,7 @@
   .cp-exp-coin-fly,
   .cp-exp-pot-core,
   .cp-exp-payout-beam,
-  .cp-exp-wallet-win,
+  .cp-exp-wallet-payout,
   .cp-exp-receipt-stamp,
   .cp-exp-subtitle-pill,
   .cp-exp-eq span {
@@ -639,5 +639,5 @@
 .cp-exp-shell:fullscreen .cp-exp-stage {
   flex: 1 1 auto;
   aspect-ratio: auto;
-  min-height: 0;
+  min-height: 360px;
 }

@@ -176,7 +176,7 @@ export function AdasheLandingSection({ isAuthenticated }: { isAuthenticated: boo
               <h3>Pay once, get paid on your turn</h3>
               <p>
                 Everyone pays from their CollectiPay wallet with one PIN. When the last person pays,
-                the winner is credited instantly — automatically.
+                this round’s recipient is credited instantly — automatically.
               </p>
             </div>
             <div className="cb-bento-widget" aria-hidden="true">
@@ -192,9 +192,7 @@ export function AdasheLandingSection({ isAuthenticated }: { isAuthenticated: boo
                   </div>
                   <ArrowRight size={14} className="shrink-0 text-[#94a3b8]" />
                   <div className="text-right">
-                    <small>
-                      {t.winnerGets} {t.netWord}
-                    </small>
+                    <small>{t.winnerGets}</small>
                     <strong className="text-[#2563eb]">₦99,000</strong>
                   </div>
                 </div>

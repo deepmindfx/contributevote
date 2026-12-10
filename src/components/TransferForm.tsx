@@ -179,6 +179,19 @@ export default function TransferForm() {
   const amountValid =
     /^\d+(?:\.\d{1,2})?$/.test(amount) && numericAmount >= 100 && numericAmount <= 500000;
   const feeQuote = allowance && amountValid ? pricedTransferFee(numericAmount, allowance) : undefined;
+  const freeMaxAmount = Number(allowance?.free_transfer_max_amount ?? 0);
+  const freeQuotaActive = Boolean(
+    allowance &&
+      allowance.fees_enabled !== false &&
+      (allowance.free_today || allowance.daily_remaining > 0)
+  );
+  const exceededFreeCap =
+    amountValid &&
+    feeQuote !== undefined &&
+    feeQuote > 0 &&
+    freeQuotaActive &&
+    freeMaxAmount > 0 &&
+    numericAmount > freeMaxAmount;
   const total = Math.round((numericAmount + (feeQuote ?? 0)) * 100) / 100;
   const magnitudeLabel = getAmountMagnitudeLabel(numericAmount);
   const insufficientForTotal = amountValid && feeQuote !== undefined && total > balance;
@@ -1069,6 +1082,8 @@ export default function TransferForm() {
                     ? "₦100 minimum · ₦500,000 maximum"
                     : feeQuote === 0
                     ? "Free bank transfer"
+                    : exceededFreeCap
+                    ? `${money(feeQuote)} transfer fee · Free transfer applies up to ${money(freeMaxAmount)}`
                     : `${money(feeQuote)} transfer fee`}
                 </span>
                 {feeQuote !== undefined && !insufficientForTotal && (

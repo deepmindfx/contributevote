@@ -457,7 +457,7 @@ function AccountGroupForm({ owner }: { owner: string }) {
             name: normalizeGroupName(formData.name),
             description: normalizeGroupDescription(formData.description),
             target_amount: isAdasheDraft ? adasheContribution * adasheMembers : Number(formData.targetAmount),
-            category: formData.category,
+            category: isAdasheDraft ? "personal" : formData.category,
             frequency: isAdasheDraft ? formData.adasheFrequency : formData.frequency,
             privacy: isAdasheDraft ? "private" : formData.privacy,
             enable_voting_rights: isAdasheDraft ? true : formData.enableVotingRights,

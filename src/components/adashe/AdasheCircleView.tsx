@@ -7,9 +7,12 @@ import {
   CheckCircle2,
   Clock,
   History,
+  ImagePlus,
   Lock,
+  PlusCircle,
   Repeat,
   Share2,
+  Trash2,
   Users,
   Vote,
   Wallet,
@@ -80,6 +83,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
   const [pinDialogOpen, setPinDialogOpen] = useState(false);
   const [paying, setPaying] = useState(false);
   const [isUploadingCover, setIsUploadingCover] = useState(false);
+  const [isRemovingCover, setIsRemovingCover] = useState(false);
   const [receiptModal, setReceiptModal] = useState<CollectiPayReceiptData | null>(null);
   const [lastReceiptData, setLastReceiptData] = useState<CollectiPayReceiptData | null>(null);
   const [celebration, setCelebration] = useState<AdasheCelebrationState | null>(null);
@@ -159,6 +163,11 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
       )
       .on(
         "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "contribution_groups", filter: `id=eq.${groupId}` },
+        () => scheduleRefetch(false)
+      )
+      .on(
+        "postgres_changes",
         { event: "*", schema: "public", table: "adashe_governance_votes" },
         (payload: any) => {
           const proposalId = payload?.new?.proposal_id ?? payload?.old?.proposal_id;
@@ -188,7 +197,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
   const handleCoverPhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file || !user?.id || !data?.group.id) return;
+    if (!file || !user?.id || !data?.group.id || isUploadingCover || isRemovingCover) return;
     setIsUploadingCover(true);
     try {
       const { coverReference, originalBytes, compressedBytes, previewDataUrl } =
@@ -205,6 +214,20 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
       toast.error(err?.message || "Couldn’t update cover photo.");
     } finally {
       setIsUploadingCover(false);
+    }
+  };
+
+  const handleRemoveCover = async () => {
+    if (!data?.group.id || isRemovingCover || isUploadingCover) return;
+    setIsRemovingCover(true);
+    try {
+      await updateGroupCoverImage(data.group.id, null);
+      toast.success("Cover photo removed.");
+      await handleRefreshAll();
+    } catch (err: any) {
+      toast.error(err?.message || "Couldn’t remove cover photo.");
+    } finally {
+      setIsRemovingCover(false);
     }
   };
 
@@ -265,6 +288,22 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
   const walletBalance = Number(user?.wallet_balance || 0);
   const requiredAmount = Number(circle.contribution_amount || 0);
   const potAmount = Number(circle.pot_amount || 0);
+  const canPayCurrentRound =
+    circle.circle_status === "active" &&
+    Boolean(currentCycle) &&
+    (my_membership?.status === "active" || my_membership?.status === "defaulted");
+  const showFundWallet =
+    canPayCurrentRound && !hasPaidCurrentRound && walletBalance < requiredAmount;
+  const showSecondaryFlyer =
+    circle.circle_status !== "forming" &&
+    circle.circle_status !== "completed" &&
+    circle.circle_status !== "cancelled" &&
+    isCreator;
+  const hasHeroActions =
+    canPayCurrentRound ||
+    (circle.circle_status === "forming" && !isPendingApproval) ||
+    (circle.circle_status === "voting_schedule" && !isPendingApproval) ||
+    showSecondaryFlyer;
   const payoutBreakdown = computeAdashePayoutFee(
     potAmount,
     Number(circle.fee_percent_snapshot ?? 0),
@@ -500,42 +539,76 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
           )}
 
           <div className="relative z-10">
-            {/* Top Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            {/* Top Utility Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <Button
                 type="button"
                 variant="ghost"
-                className="group-detail-back gap-1.5 px-0"
+                className="group-detail-back h-8 shrink-0 gap-1.5 px-0 text-xs font-semibold sm:text-sm"
                 onClick={() => navigate("/all-groups")}
               >
-                <ArrowLeft size={16} aria-hidden="true" />
+                <ArrowLeft size={15} aria-hidden="true" />
                 {t.backToGroups}
               </Button>
 
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
                 <AdasheLanguageSwitcher lang={lang} onChange={setLang} variant="hero" />
-                <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-bold text-[#dbf5b4]">
-                  <Repeat className="h-3 w-3" />
-                  {t.term} · <Lock className="h-3 w-3" /> {t.privateLabel}
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#dbf5b4] px-2.5 py-1 text-[11px] font-extrabold text-[#0c3027]">
-                  {statusBadge}
-                </span>
                 {isCreator && (
-                  <button
-                    type="button"
-                    onClick={() => coverInputRef.current?.click()}
-                    aria-label="Change circle cover photo"
-                    className="grid h-7 w-7 place-items-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
-                  >
-                    <Camera className="h-3.5 w-3.5" />
-                  </button>
+                  <div className="inline-flex items-center overflow-hidden rounded-full border border-white/20 bg-white/12 backdrop-blur-sm">
+                    <button
+                      type="button"
+                      disabled={isUploadingCover || isRemovingCover}
+                      onClick={() => coverInputRef.current?.click()}
+                      aria-label={
+                        group.cover_image_url
+                          ? "Change circle cover photo"
+                          : "Add circle cover photo"
+                      }
+                      title={
+                        group.cover_image_url
+                          ? "Change background cover photo"
+                          : "Add a background cover photo for this circle"
+                      }
+                      className="inline-flex h-7 items-center gap-1.5 px-2.5 text-[11px] font-bold text-white transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#dbf5b4] disabled:opacity-60"
+                    >
+                      {group.cover_image_url ? (
+                        <Camera className="h-3.5 w-3.5 shrink-0 opacity-90" aria-hidden="true" />
+                      ) : (
+                        <ImagePlus className="h-3.5 w-3.5 shrink-0 opacity-90" aria-hidden="true" />
+                      )}
+                      <span>{group.cover_image_url ? "Change cover" : "Add cover"}</span>
+                    </button>
+                    {group.cover_image_url && (
+                      <button
+                        type="button"
+                        disabled={isUploadingCover || isRemovingCover}
+                        onClick={() => void handleRemoveCover()}
+                        aria-label="Remove circle cover photo"
+                        title="Remove background cover photo"
+                        className="inline-flex h-7 items-center gap-1 border-l border-white/20 px-2 text-[11px] font-semibold text-white/85 transition-colors hover:bg-rose-500/30 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#dbf5b4] disabled:opacity-60"
+                      >
+                        <Trash2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>{isRemovingCover ? "Removing…" : "Remove"}</span>
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
 
+            {/* Circle Type & Live Status Pills */}
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-bold text-[#dbf5b4]">
+                <Repeat className="h-3 w-3 shrink-0" aria-hidden="true" />
+                {t.term} · <Lock className="h-3 w-3 shrink-0" aria-hidden="true" /> {t.privateLabel}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#dbf5b4] px-2.5 py-1 text-[11px] font-extrabold text-[#0c3027]">
+                {statusBadge}
+              </span>
+            </div>
+
             {/* Circle Title */}
-            <h1 id="adashe-circle-title" className="app-page-title mt-3 break-words">
+            <h1 id="adashe-circle-title" className="app-page-title mt-2.5 break-words">
               {group.name}
             </h1>
 
@@ -626,126 +699,156 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
               )}
             </div>
 
-            {/* ONE Clear Primary Action Button */}
-            <div className="mt-5 flex flex-wrap items-center gap-2.5">
-              {circle.circle_status === "active" &&
-                currentCycle &&
-                (my_membership?.status === "active" || my_membership?.status === "defaulted") && (
-                hasPaidCurrentRound ? (
-                  <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#dbf5b4] px-4 py-3 text-sm font-extrabold text-[#0c3027] sm:w-auto sm:min-w-[16rem]">
-                    <span className="inline-flex items-center gap-2">
-                      <CheckCircle2 className="h-5 w-5" />
-                      {t.youPaidRound(currentCycle.cycle_number)}
-                    </span>
-                    {myCurrentPayment && (
-                      <button
+            {/* Balanced Hero Action Bar */}
+            {hasHeroActions && (
+              <div className="mt-5 space-y-2.5">
+                {circle.circle_status === "forming" && !isPendingApproval && (
+                  isCreator ? (
+                    <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center lg:grid lg:grid-cols-2">
+                      <AdasheFlyerStudioDialog
+                        group={group}
+                        circle={circle}
+                        spotsFilled={activeMembersCount}
+                        organizerName={user?.name || undefined}
+                        triggerLabel={t.promoFlyerShort}
+                        triggerVariant="secondary"
+                        triggerClassName="app-panel-primary h-11 min-h-0 w-full min-w-0 justify-center gap-1.5 rounded-xl px-3 text-xs font-extrabold shadow-sm transition-all active:scale-[0.98] sm:w-auto sm:px-5 sm:text-sm lg:w-full lg:px-3 lg:text-xs xl:text-[13px] [&>span]:truncate"
+                      />
+                      <Button
                         type="button"
-                        onClick={() =>
-                          setReceiptModal({
-                            kind: "contribution",
-                            title: "Adashe Round Payment",
-                            amount: Number(myCurrentPayment.amount),
-                            fee: 0,
-                            status: "completed",
-                            date: myCurrentPayment.paid_at,
-                            reference: myCurrentPayment.reference_id || myCurrentPayment.transaction_id,
-                            transactionId: myCurrentPayment.transaction_id,
-                            groupName: group.name,
-                            paymentMethod: "wallet",
-                            extraRows: [
-                              { label: "Circle", value: group.name },
-                              {
-                                label: "Round",
-                                value: `Round ${currentCycle.cycle_number} of ${circle.member_limit}`,
-                              },
-                              { label: "Contribution Fee", value: "₦0.00 (Free)", highlight: true },
-                              { label: "Round Payout Fee", value: payoutFeeDisplay },
-                            ],
-                          })
-                        }
-                        className="rounded-lg bg-[#0c3027]/12 px-2.5 py-1 text-xs font-bold hover:bg-[#0c3027]/20"
+                        onClick={handleCopyInviteLink}
+                        className="app-panel-secondary h-11 min-h-0 w-full min-w-0 justify-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-all active:scale-[0.98] sm:w-auto sm:px-5 sm:text-sm lg:w-full lg:px-3 lg:text-xs xl:text-[13px]"
                       >
-                        {t.receiptLabel}
-                      </button>
+                        <Share2 className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
+                        <span className="truncate">{t.shareInviteLink}</span>
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button
+                      type="button"
+                      onClick={handleCopyInviteLink}
+                      className="app-panel-primary h-12 w-full justify-center gap-2 rounded-2xl px-6 text-sm font-extrabold shadow-md transition-all active:scale-[0.98] sm:w-auto lg:w-full"
+                    >
+                      <Share2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{t.shareInviteLink}</span>
+                    </Button>
+                  )
+                )}
+
+                {circle.circle_status === "voting_schedule" && !isPendingApproval && (
+                  <Button
+                    type="button"
+                    onClick={() => setActiveTab("votes")}
+                    className="app-panel-primary h-12 w-full justify-center gap-2 rounded-2xl px-6 text-sm font-extrabold shadow-md transition-all active:scale-[0.98] sm:w-auto lg:w-full"
+                  >
+                    <Vote className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{t.voteOnTurnOrder}</span>
+                  </Button>
+                )}
+
+                {canPayCurrentRound && currentCycle && (
+                  hasPaidCurrentRound ? (
+                    <div className="flex w-full items-center justify-between gap-2.5 rounded-2xl bg-[#dbf5b4] px-4 py-2.5 text-sm font-extrabold text-[#0c3027] shadow-sm sm:inline-flex sm:w-auto sm:min-w-[17rem] lg:flex lg:w-full">
+                      <span className="inline-flex min-w-0 items-center gap-2">
+                        <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span className="truncate">
+                          {t.youPaidRound(currentCycle.cycle_number).replace(/^✓\s*/, "")}
+                        </span>
+                      </span>
+                      {myCurrentPayment && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setReceiptModal({
+                              kind: "contribution",
+                              title: "Adashe Round Payment",
+                              amount: Number(myCurrentPayment.amount),
+                              fee: 0,
+                              status: "completed",
+                              date: myCurrentPayment.paid_at,
+                              reference: myCurrentPayment.reference_id || myCurrentPayment.transaction_id,
+                              transactionId: myCurrentPayment.transaction_id,
+                              groupName: group.name,
+                              paymentMethod: "wallet",
+                              extraRows: [
+                                { label: "Circle", value: group.name },
+                                {
+                                  label: "Round",
+                                  value: `Round ${currentCycle.cycle_number} of ${circle.member_limit}`,
+                                },
+                                { label: "Contribution Fee", value: "₦0.00 (Free)", highlight: true },
+                                { label: "Round Payout Fee", value: payoutFeeDisplay },
+                              ],
+                            })
+                          }
+                          className="shrink-0 rounded-lg bg-[#0c3027]/12 px-2.5 py-1.5 text-xs font-bold text-[#0c3027] transition-colors hover:bg-[#0c3027]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0c3027]"
+                        >
+                          {t.receiptLabel}
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <Button
+                      type="button"
+                      onClick={handleOpenPay}
+                      className="app-panel-primary h-12 w-full justify-center gap-2 rounded-2xl px-6 text-sm font-extrabold shadow-md transition-all active:scale-[0.98] sm:w-auto lg:w-full"
+                    >
+                      <Wallet className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span className="truncate">
+                        {t.payRoundButton(
+                          currentCycle.cycle_number,
+                          `₦${requiredAmount.toLocaleString("en-NG")}`
+                        )}
+                      </span>
+                    </Button>
+                  )
+                )}
+
+                {(showFundWallet || showSecondaryFlyer) && (
+                  <div
+                    className={cn(
+                      "gap-2",
+                      showFundWallet && showSecondaryFlyer
+                        ? "grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center lg:grid lg:grid-cols-2"
+                        : "flex flex-wrap items-center"
+                    )}
+                  >
+                    {showFundWallet && (
+                      <Button
+                        asChild
+                        variant="ghost"
+                        className={cn(
+                          "app-panel-secondary h-10 min-h-0 justify-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition-all active:scale-[0.98]",
+                          showSecondaryFlyer && "w-full min-w-0 sm:w-auto lg:w-full"
+                        )}
+                      >
+                        <Link to="/dashboard?wallet=add">
+                          <PlusCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span className="truncate">
+                            {t.fundWallet(`₦${walletBalance.toLocaleString("en-NG")}`)}
+                          </span>
+                        </Link>
+                      </Button>
+                    )}
+
+                    {showSecondaryFlyer && (
+                      <AdasheFlyerStudioDialog
+                        group={group}
+                        circle={circle}
+                        spotsFilled={activeMembersCount}
+                        organizerName={user?.name || undefined}
+                        triggerLabel={t.promoFlyerShort}
+                        triggerVariant="ghost"
+                        triggerClassName={cn(
+                          "app-panel-secondary h-10 min-h-0 justify-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition-all active:scale-[0.98] [&>span]:truncate",
+                          showFundWallet && "w-full min-w-0 sm:w-auto lg:w-full"
+                        )}
+                      />
                     )}
                   </div>
-                ) : (
-                  <Button
-                    type="button"
-                    onClick={handleOpenPay}
-                    className="app-panel-primary h-12 w-full gap-2 rounded-2xl px-6 text-sm font-extrabold shadow-md sm:w-auto"
-                  >
-                    <Wallet className="h-4 w-4" />
-                    {t.payRoundButton(currentCycle.cycle_number, `₦${requiredAmount.toLocaleString("en-NG")}`)}
-                  </Button>
-                )
-              )}
-
-              {circle.circle_status === "forming" && !isPendingApproval && (
-                <>
-                  {isCreator && (
-                    <AdasheFlyerStudioDialog
-                      group={group}
-                      circle={circle}
-                      spotsFilled={activeMembersCount}
-                      organizerName={user?.name || undefined}
-                      triggerLabel={t.promoFlyerShort}
-                      triggerVariant="secondary"
-                      triggerClassName="app-panel-primary h-12 w-full rounded-2xl px-5 text-sm font-extrabold shadow-md sm:w-auto"
-                    />
-                  )}
-                  <Button
-                    type="button"
-                    onClick={handleCopyInviteLink}
-                    className={cn(
-                      "h-12 w-full gap-2 rounded-2xl px-6 text-sm font-extrabold sm:w-auto",
-                      isCreator ? "app-panel-secondary" : "app-panel-primary shadow-md"
-                    )}
-                  >
-                    <Share2 className="h-4 w-4" />
-                    {t.shareInviteLink}
-                  </Button>
-                </>
-              )}
-
-              {circle.circle_status !== "forming" && isCreator && (
-                <AdasheFlyerStudioDialog
-                  group={group}
-                  circle={circle}
-                  spotsFilled={activeMembersCount}
-                  organizerName={user?.name || undefined}
-                  triggerLabel={t.promoFlyerShort}
-                  triggerVariant="ghost"
-                  triggerClassName="app-panel-secondary h-12 rounded-2xl px-4 text-xs font-bold"
-                />
-              )}
-
-              {circle.circle_status === "voting_schedule" && !isPendingApproval && (
-                <Button
-                  type="button"
-                  onClick={() => setActiveTab("votes")}
-                  className="app-panel-primary h-12 w-full gap-2 rounded-2xl px-6 text-sm font-extrabold shadow-md sm:w-auto"
-                >
-                  <Vote className="h-4 w-4" />
-                  {t.voteOnTurnOrder}
-                </Button>
-              )}
-
-              {circle.circle_status === "active" &&
-                (my_membership?.status === "active" || my_membership?.status === "defaulted") &&
-                !hasPaidCurrentRound &&
-                walletBalance < requiredAmount && (
-                <Button
-                  asChild
-                  variant="ghost"
-                  className="app-panel-secondary h-12 rounded-2xl px-4 text-xs font-bold"
-                >
-                  <Link to="/dashboard?wallet=add">
-                    {t.fundWallet(`₦${walletBalance.toLocaleString("en-NG")}`)}
-                  </Link>
-                </Button>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </div>
         </section>
 
@@ -890,7 +993,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
         title={`Pay Round ${lockedPayCycle?.cycle_number || currentCycle?.cycle_number || 1}`}
         description={
           payoutBreakdown.fee > 0
-            ? `Enter your 4-digit Transaction PIN to pay your turn for ${group.name} (₦0 contribution fee). When all ${circle.member_limit} members pay, ${lockedPayCycle?.recipient_name || currentCycle?.recipient_name || "this round’s winner"} receives ₦${payoutBreakdown.net.toLocaleString("en-NG", { maximumFractionDigits: 2 })} net (${payoutFeeDisplay} payout fee).`
+            ? `Enter your 4-digit Transaction PIN to pay your turn for ${group.name} (₦0 contribution fee). When all ${circle.member_limit} members pay, ${lockedPayCycle?.recipient_name || currentCycle?.recipient_name || "this round’s recipient"} receives ₦${payoutBreakdown.net.toLocaleString("en-NG", { maximumFractionDigits: 2 })} net (${payoutFeeDisplay} payout fee).`
             : `Enter your 4-digit Transaction PIN to pay your turn for ${group.name}. Your payment goes straight toward ${lockedPayCycle?.recipient_name || currentCycle?.recipient_name || "this round"}’s pot (0% fee).`
         }
         amount={requiredAmount}

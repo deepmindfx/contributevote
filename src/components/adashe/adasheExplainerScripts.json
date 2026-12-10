@@ -72,8 +72,8 @@
           "desc": "Every member pays in 1 tap from their CollectiPay wallet with clear reminders and live tracking."
         },
         {
-          "title": "Winner Packs Instantly",
-          "desc": "The exact second the last person pays, the full pot lands straight in the winner's wallet with receipts."
+          "title": "Instant Turn Payout",
+          "desc": "The exact second the last person pays, the full pot lands straight in the turn recipient's wallet with receipts."
         }
       ],
       "scenes": [
@@ -98,8 +98,8 @@
         {
           "chapter": "4. Instant Pot",
           "badge": "INSTANT WALLET PAYOUT",
-          "headline": "Drop & Pack Instantly",
-          "narration": "Each round, everyone drops the same amount into the pot. The exact second the last person pays, the full pot lands straight in the winner's wallet!"
+          "headline": "Instant Turn Payout",
+          "narration": "Each round, everyone drops the same amount into the pot. The exact second the last person pays, the full pot lands straight in the turn recipient's wallet!"
         },
         {
           "chapter": "5. Receipts",
@@ -452,8 +452,8 @@
           "desc": "Every round, everybody drop the same amount sharp from their CollectiPay wallet with clean reminders."
         },
         {
-          "title": "Winner Pack Full Pot Sharp",
-          "desc": "The exact second wey last person pay, full pot land winner wallet sharp-sharp with instant receipt."
+          "title": "Turn Payout Land Sharp",
+          "desc": "The exact second wey last person pay, full pot land di recipient wallet sharp-sharp with instant receipt."
         }
       ],
       "scenes": [
@@ -473,13 +473,13 @@
           "chapter": "3. Fair Draw",
           "badge": "TURNS DON LOCK",
           "headline": "Fair Ballot Draw",
-          "narration": "Next, run fair ballot draw—or make everybody vote—to lock who go pack first, second, straight down to the last person."
+          "narration": "Next, run fair ballot draw—or make everybody vote—to lock who go collect first, second, straight down to the last person."
         },
         {
           "chapter": "4. Instant Pot",
           "badge": "SHARP WALLET ALERT",
-          "headline": "Drop Small, Pack Full Pot",
-          "narration": "Every round, everybody drop the same amount. The exact second wey last person pay, full pot go land winner wallet sharp-sharp!"
+          "headline": "Turn Payout Land Sharp",
+          "narration": "Every round, everybody drop the same amount. The exact second wey last person pay, full pot go land di recipient wallet sharp-sharp!"
         },
         {
           "chapter": "5. Receipts",

@@ -1,7 +1,9 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Sparkles } from "lucide-react";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -10,9 +12,20 @@ import { Switch } from "@/components/ui/switch";
 import { BulkTransferDetails, bulkMoney, bulkStatus } from "@/components/wallet/BulkTransferDetails";
 import { getBulkTransferBatch, getBulkTransferHistory, getBulkTransferSettings, runBulkTransfer, saveBulkTransferSettings } from "@/services/supabase/bulkTransferService";
 import type { BulkTransferSettings } from "@/services/supabase/bulkTransferService";
+import { FLW_NIP_COSTS, RECOMMENDED_BULK_MARKUP_PRESET, naira } from "@/services/supabase/pricingService";
 import { useSupabaseUser } from "@/contexts/SupabaseUserContext";
+import { cn } from "@/lib/utils";
 
-const fields = [
+type BulkNumericKey =
+  | "max_recipients"
+  | "max_batch_amount"
+  | "daily_amount_limit"
+  | "small_fee"
+  | "medium_fee"
+  | "large_fee"
+  | "vat_percent";
+
+const fields: readonly (readonly [BulkNumericKey, string, string, number, number])[] = [
   ["max_recipients", "Recipients per batch", "1", 2, 50],
   ["max_batch_amount", "Maximum batch amount (₦)", "0.01", 200, 25000000],
   ["daily_amount_limit", "Daily limit per sender (₦)", "0.01", 200, 50000000],
@@ -20,40 +33,147 @@ const fields = [
   ["medium_fee", "Fee from ₦5,000.01 through ₦50,000 (₦)", "0.01", 0, 5000],
   ["large_fee", "Fee above ₦50,000 (₦)", "0.01", 0, 5000],
   ["vat_percent", "VAT on transfer fees (%)", "0.01", 0, 100],
-] as const;
+];
+
+const TIER_NIP_MAP: Partial<Record<BulkNumericKey, number>> = {
+  small_fee: FLW_NIP_COSTS.small,
+  medium_fee: FLW_NIP_COSTS.medium,
+  large_fee: FLW_NIP_COSTS.large,
+};
 
 function BulkPricing({ settings, onSaved }: { settings: BulkTransferSettings; onSaved: () => Promise<unknown> }) {
+  const queryClient = useQueryClient();
   const [enabled, setEnabled] = useState(settings.enabled);
+  const [values, setValues] = useState<Record<BulkNumericKey, string>>({
+    max_recipients: String(settings.max_recipients),
+    max_batch_amount: String(settings.max_batch_amount),
+    daily_amount_limit: String(settings.daily_amount_limit),
+    small_fee: String(settings.small_fee),
+    medium_fee: String(settings.medium_fee),
+    large_fee: String(settings.large_fee),
+    vat_percent: String(settings.vat_percent),
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [presetLoaded, setPresetLoaded] = useState(false);
+
+  const vatRate = Math.max(0, Number(values.vat_percent) || 0) / 100;
+
+  const loadSmePreset = () => {
+    setValues((prev) => ({
+      ...prev,
+      small_fee: String(RECOMMENDED_BULK_MARKUP_PRESET.small_fee),
+      medium_fee: String(RECOMMENDED_BULK_MARKUP_PRESET.medium_fee),
+      large_fee: String(RECOMMENDED_BULK_MARKUP_PRESET.large_fee),
+      vat_percent: String(RECOMMENDED_BULK_MARKUP_PRESET.vat_percent),
+    }));
+    setPresetLoaded(true);
+    setError("");
+    toast.info("Loaded SME Markup Preset (₦25 / ₦45 / ₦75 + 7.5% VAT). Review and click Save to apply.");
+  };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy) return;
-    const form = new FormData(event.currentTarget);
-    const next = { ...settings, enabled };
-    for (const [name] of fields) next[name] = Number(form.get(name));
-    if (next.daily_amount_limit < next.max_batch_amount) { setError("The daily limit must be at least the maximum batch amount."); return; }
+    const next: BulkTransferSettings = { ...settings, enabled };
+    for (const [name] of fields) next[name] = Number(values[name]);
+    if (next.daily_amount_limit < next.max_batch_amount) {
+      setError("The daily limit must be at least the maximum batch amount.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
       await saveBulkTransferSettings(next);
-      await onSaved();
+      setPresetLoaded(false);
+      await Promise.allSettled([
+        onSaved(),
+        queryClient.invalidateQueries({ queryKey: ["admin-revenue-profit-analytics"] }),
+      ]);
       toast.success("Bulk transfer settings saved");
-    } catch (err) { setError(err instanceof Error ? err.message : "Couldn’t save bulk transfer settings."); }
-    finally { setBusy(false); }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn’t save bulk transfer settings.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <Card className="space-y-4 rounded-2xl p-4 sm:p-5">
-      <div><h2 className="text-lg font-semibold">Bulk pricing and limits</h2><p className="text-sm text-muted-foreground">Fees apply per recipient. VAT applies to the fee. Bulk batches use their own pricing.</p></div>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">Bulk pricing and limits</h2>
+          <p className="text-sm text-muted-foreground">
+            Fees apply per recipient. VAT applies to the fee. Compare each tier’s live net profit against Flutterwave NIP costs (₦10.75 / ₦26.88 / ₦53.75).
+          </p>
+        </div>
+        <Button type="button" variant="outline" size="sm" onClick={loadSmePreset} disabled={busy} className="gap-1.5">
+          <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
+          Load SME Markup Preset (₦25 / ₦45 / ₦75)
+        </Button>
+      </div>
+      {presetLoaded && (
+        <div className="rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-foreground">
+          SME Markup Preset loaded (+₦16.13 / +₦21.50 / +₦26.88 net profit per recipient). Click{" "}
+          <strong>Save bulk transfer settings</strong> below to apply live.
+        </div>
+      )}
       <form onSubmit={submit} className="space-y-4">
-        <div className="flex items-center justify-between gap-3 rounded-xl border p-3"><Label htmlFor="bulk-enabled">Accept new bulk transfers</Label><Switch id="bulk-enabled" checked={enabled} onCheckedChange={setEnabled} disabled={busy} /></div>
+        <div className="flex items-center justify-between gap-3 rounded-xl border p-3">
+          <Label htmlFor="bulk-enabled">Accept new bulk transfers</Label>
+          <Switch id="bulk-enabled" checked={enabled} onCheckedChange={setEnabled} disabled={busy} />
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          {fields.map(([name, label, step, min, max]) => <div key={name} className="space-y-1.5">
-            <Label htmlFor={`bulk-${name}`}>{label}</Label>
-            <Input id={`bulk-${name}`} name={name} type="number" required defaultValue={settings[name]} min={min} max={max} step={step} disabled={busy} />
-          </div>)}
+          {fields.map(([name, label, step, min, max]) => {
+            const nipCost = TIER_NIP_MAP[name];
+            const baseFee = Number(values[name]);
+            const validFee = Number.isFinite(baseFee) && baseFee >= 0;
+            const totalCharged = validFee ? Math.round(baseFee * (1 + vatRate) * 100) / 100 : 0;
+            const netProfit = nipCost !== undefined && validFee ? Math.round((totalCharged - nipCost) * 100) / 100 : null;
+            return (
+              <div key={name} className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <Label htmlFor={`bulk-${name}`}>{label}</Label>
+                  {netProfit !== null && (
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        "text-[11px] font-medium tabular-nums",
+                        netProfit > 2
+                          ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                          : netProfit >= 0
+                            ? "border-amber-500/35 bg-amber-500/12 text-amber-800 dark:text-amber-300"
+                            : "border-red-500/35 bg-red-500/12 text-red-700 dark:text-red-300"
+                      )}
+                    >
+                      {netProfit >= 0 ? `+${naira.format(netProfit)}` : naira.format(netProfit)} / recipient
+                    </Badge>
+                  )}
+                </div>
+                <Input
+                  id={`bulk-${name}`}
+                  name={name}
+                  type="number"
+                  required
+                  value={values[name]}
+                  onChange={(event) => {
+                    const nextVal = event.target.value;
+                    setValues((prev) => ({ ...prev, [name]: nextVal }));
+                    setPresetLoaded(false);
+                  }}
+                  min={min}
+                  max={max}
+                  step={step}
+                  disabled={busy}
+                />
+                {nipCost !== undefined && validFee && (
+                  <p className="text-[11px] text-muted-foreground tabular-nums">
+                    Charged {naira.format(totalCharged)} incl. VAT − {naira.format(nipCost)} NIP cost
+                  </p>
+                )}
+              </div>
+            );
+          })}
         </div>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Save bulk transfer settings"}</Button>

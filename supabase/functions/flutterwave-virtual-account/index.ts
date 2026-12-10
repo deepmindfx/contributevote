@@ -24,21 +24,57 @@ function readOrderReference(value: unknown): string | undefined {
   return typeof value === 'string' && /^[a-z0-9_-]{3,120}$/i.test(value) ? value : undefined;
 }
 
-function sanitizeAccountLabel(raw: unknown, fallback = 'CollectiPay Group'): string {
-  if (typeof raw !== 'string') return fallback;
-  let cleaned = raw
+const ACCOUNT_NARRATION_SUFFIX = ' - CollectiPay';
+// Keep total narration <= 46 chars (<= 50 chars even when Flutterwave/partner banks append " FLW").
+const ACCOUNT_NARRATION_MAX_LENGTH = 46;
+
+function cleanAccountLabel(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw
     .replace(/[\u2018\u2019\u2032]/g, "'")
     .replace(/[\u2013\u2014]/g, "-")
     .replace(/[^A-Za-z0-9 '&.,-]/g, " ")
     .replace(/\s+/g, " ")
+    .replace(/^[\s&.,-]+|[\s&.,-]+$/g, "")
     .trim();
-  if (cleaned.length > 35) {
-    const sliced = cleaned.slice(0, 35);
+}
+
+function stripCollectiPayBrand(text: string): string {
+  let result = text;
+  let prev = '';
+  while (result !== prev) {
+    prev = result;
+    result = result
+      .replace(/^collectipay(?=$|[\s&.,-])/i, '')
+      .replace(/(?:^|[\s&.,-])collectipay$/i, '')
+      .replace(/^[\s&.,-]+|[\s&.,-]+$/g, '')
+      .trim();
+  }
+  return result;
+}
+
+function sanitizeAccountLabel(raw: unknown, fallback = 'Group', maxLength = 32): string {
+  let cleaned = cleanAccountLabel(raw);
+  if (cleaned.length > maxLength) {
+    const sliced = cleaned.slice(0, maxLength);
     const lastSpace = sliced.lastIndexOf(" ");
     // Prefer trimming at a word boundary instead of chopping the last word mid-word.
-    cleaned = (lastSpace >= 15 ? sliced.slice(0, lastSpace) : sliced).replace(/[\s&.,-]+$/, "").trim();
+    cleaned = (lastSpace >= Math.floor(maxLength / 2) ? sliced.slice(0, lastSpace) : sliced)
+      .replace(/[\s&.,-]+$/, "")
+      .trim();
   }
-  return cleaned.length >= 3 ? cleaned : fallback;
+  return cleaned.length >= 2 ? cleaned : fallback;
+}
+
+function formatAccountNarration(raw: unknown, fallback: 'Wallet' | 'Group'): string {
+  const maxLabelLength = ACCOUNT_NARRATION_MAX_LENGTH - ACCOUNT_NARRATION_SUFFIX.length;
+  const withoutBrand = stripCollectiPayBrand(cleanAccountLabel(raw));
+  const truncated = sanitizeAccountLabel(withoutBrand, '', maxLabelLength);
+  const label = stripCollectiPayBrand(truncated);
+  if (label.length < 2) {
+    return `CollectiPay ${fallback}`;
+  }
+  return `${label}${ACCOUNT_NARRATION_SUFFIX}`;
 }
 
 function readProviderAccount(data: Record<string, unknown> | undefined) {
@@ -103,7 +139,7 @@ Deno.serve(async (req: Request) => {
     const legacyReference = typeof body.tx_ref === 'string' ? body.tx_ref : '';
     const forGroup = body.purpose === 'group' || legacyReference.startsWith('GROUP_');
     const name = profile.name || 'CollectiPay';
-    let narration = `Virtual account for ${name}`;
+    let narration = formatAccountNarration(profile.name, 'Wallet');
     let txRef = `COLL_${user.id}_${crypto.randomUUID()}`;
     let groupTarget: string | undefined;
 
@@ -130,7 +166,7 @@ Deno.serve(async (req: Request) => {
       } });
       groupTarget = groupId;
       txRef = `GROUP_${groupId}_VA`;
-      narration = `Virtual account for ${sanitizeAccountLabel(group.name)}`;
+      narration = formatAccountNarration(group.name, 'Group');
     } else if (isAccountNumber(primary?.accountNumber)) {
       const requestedBvn = typeof body.bvn === 'string' ? body.bvn.replace(/\D/g, '').trim() : '';
       if (requestedBvn) {
@@ -330,7 +366,7 @@ Deno.serve(async (req: Request) => {
       p_live: config.mode === 'live' && !config.secretKey.startsWith('FLWSECK_TEST'),
       p_verification_id: verificationId ?? null,
       p_account: {
-        accountNumber: providerAccount.account_number, bankName: providerAccount.bank_name, accountName: name,
+        accountNumber: providerAccount.account_number, bankName: providerAccount.bank_name, accountName: narration,
         flwRef: providerAccount.flw_ref, orderRef: providerAccount.order_ref,
         accountReference: providerAccount.account_reference, txRef, createdAt: new Date().toISOString(),
       },

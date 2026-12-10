@@ -685,7 +685,7 @@ export default function SettingsStep({
               Duration: <strong className="text-white">{formatAdasheDuration(adasheMembers, formData.adasheFrequency)}</strong> ({adasheMembers} rounds) · Grace: <strong className="text-white">{formData.gracePeriodHours}h</strong>
               {adashePayoutBreakdown.fee > 0 && (
                 <>
-                  {" "}· Winner receives <strong className="text-[#dbf5b4] tabular-nums">₦{adashePayoutBreakdown.net.toLocaleString("en-NG", { maximumFractionDigits: 2 })}</strong> net (after ₦{adashePayoutBreakdown.fee.toLocaleString("en-NG", { maximumFractionDigits: 2 })} fee)
+                  {" "}· Turn recipient receives <strong className="text-[#dbf5b4] tabular-nums">₦{adashePayoutBreakdown.net.toLocaleString("en-NG", { maximumFractionDigits: 2 })}</strong> net (after ₦{adashePayoutBreakdown.fee.toLocaleString("en-NG", { maximumFractionDigits: 2 })} fee)
                 </>
               )}
             </p>

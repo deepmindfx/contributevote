@@ -48,6 +48,7 @@ interface AiGroupCopyDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialTarget: AiCopyTarget;
+  isAdashe?: boolean;
   category: string;
   draftName: string;
   draftDescription: string;
@@ -64,6 +65,7 @@ export function AiGroupCopyDialog({
   open,
   onOpenChange,
   initialTarget,
+  isAdashe = false,
   category,
   draftName,
   draftDescription,
@@ -186,10 +188,12 @@ export function AiGroupCopyDialog({
             </span>
             <div>
               <DialogTitle className="text-base font-bold">
-                AI Group Writing Assistant
+                {isAdashe ? "AI Circle Writing Assistant" : "AI Group Writing Assistant"}
               </DialogTitle>
               <DialogDescription className="text-xs">
-                Generate or optimize your group title and description from your category, photo, or quick notes.
+                {isAdashe
+                  ? "Generate or polish your Adashe circle title and house rules from your circle details, photo, or notes."
+                  : "Generate or optimize your group title and description from your category, photo, or quick notes."}
               </DialogDescription>
             </div>
           </div>
@@ -224,12 +228,18 @@ export function AiGroupCopyDialog({
 
           {/* Active Context Badges */}
           <div className="flex flex-wrap items-center gap-2 text-[11px]">
-            <span className="rounded-full border border-border bg-muted/40 px-2.5 py-1 font-semibold text-foreground">
-              Category: {categoryLabel}
-            </span>
+            {isAdashe ? (
+              <span className="rounded-full border border-border bg-muted/40 px-2.5 py-1 font-semibold text-foreground">
+                Adashe Circle
+              </span>
+            ) : (
+              <span className="rounded-full border border-border bg-muted/40 px-2.5 py-1 font-semibold text-foreground">
+                Category: {categoryLabel}
+              </span>
+            )}
             {formattedGoal && (
               <span className="rounded-full border border-border bg-muted/40 px-2.5 py-1 font-semibold text-foreground tabular-nums">
-                Goal: {formattedGoal}
+                {isAdashe ? "Pot per round:" : "Goal:"} {formattedGoal}
               </span>
             )}
             {coverPreviewUrl && (

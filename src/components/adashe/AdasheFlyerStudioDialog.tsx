@@ -118,6 +118,14 @@ function AdasheFlyerStudioBase({
   const [showSpotsBadge, setShowSpotsBadge] = useState<boolean>(true);
   const [showOrganizer, setShowOrganizer] = useState<boolean>(Boolean(organizerName));
   const [useCoverPhoto, setUseCoverPhoto] = useState<boolean>(Boolean(group?.cover_image_url));
+  const prevCoverRef = useRef<string | null | undefined>(group?.cover_image_url);
+  useEffect(() => {
+    const nextCover = group?.cover_image_url || null;
+    if (nextCover !== (prevCoverRef.current || null)) {
+      prevCoverRef.current = nextCover;
+      setUseCoverPhoto(Boolean(nextCover));
+    }
+  }, [group?.cover_image_url]);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [sharing, setSharing] = useState(false);
   const sharingRef = useRef(false);

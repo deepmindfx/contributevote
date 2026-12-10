@@ -839,7 +839,7 @@ export default function DetailsStep({
                           · In-app CollectiPay wallet payments only.
                         </>
                       ) : (
-                        "0% payout fee · In-app CollectiPay wallet payments go straight to each winner’s wallet the moment everyone pays."
+                        "0% payout fee · In-app CollectiPay wallet payments go straight to each round’s recipient wallet the moment everyone pays."
                       )}
                     </p>
                   </div>
@@ -1339,14 +1339,21 @@ export default function DetailsStep({
 
       {/* Interactive 40s Adashe Motion Explainer Modal */}
       <Dialog open={explainerOpen} onOpenChange={setExplainerOpen}>
-        <DialogContent className="max-h-[94dvh] w-[calc(100vw-1rem)] max-w-4xl overflow-y-auto rounded-3xl p-3 sm:p-5">
+        <DialogContent className="max-h-[94dvh] w-[calc(100vw-1rem)] max-w-4xl overflow-y-auto rounded-3xl px-3 pb-3 pt-12 sm:px-5 sm:pb-5 sm:pt-12">
           <DialogHeader className="sr-only">
             <DialogTitle>How Adashe Works on CollectiPay</DialogTitle>
             <DialogDescription>
               Watch a 40-second interactive motion explainer on how rotational savings work safely on CollectiPay.
             </DialogDescription>
           </DialogHeader>
-          {explainerOpen && <AdasheHowItWorksVideo lang={lang} onLangChange={setLang} />}
+          {explainerOpen && (
+            <AdasheHowItWorksVideo
+              lang={lang}
+              onLangChange={setLang}
+              allowExpand={false}
+              onStartCtaClick={() => setExplainerOpen(false)}
+            />
+          )}
         </DialogContent>
       </Dialog>
 
@@ -1354,7 +1361,8 @@ export default function DetailsStep({
         open={aiDialogOpen}
         onOpenChange={setAiDialogOpen}
         initialTarget={aiTarget}
-        category={formData.category}
+        isAdashe={isAdashe}
+        category={isAdashe ? "personal" : formData.category}
         draftName={formData.name}
         draftDescription={formData.description}
         targetAmount={isAdashe ? String(adashePot || "") : formData.targetAmount}

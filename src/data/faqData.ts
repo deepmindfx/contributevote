@@ -82,7 +82,7 @@ export const FAQ_ITEMS: FaqItem[] = [
     category: "adashe",
     question: "How much does it cost to create and run an Adashe circle?",
     answer:
-      "Your first Adashe circle is completely free (separate from your 3 free standard private groups). Additional Adashe circles cost a one-time ₦1,000 wallet creation fee. Members pay ₦0 extra fee when paying their round from their CollectiPay wallet. When a full round pays out to the turn winner, a small 1% payout fee (capped at ₦2,500) is snapshotted upfront at creation so every member sees the exact net payout before joining.",
+      "Your first Adashe circle is completely free (separate from your 3 free standard private groups). Additional Adashe circles cost a one-time ₦1,000 wallet creation fee. Members pay ₦0 extra fee when paying their round from their CollectiPay wallet. When a full round pays out to the turn recipient, a small 1% payout fee (capped at ₦2,500) is snapshotted upfront at creation so every member sees the exact net payout before joining.",
     keywords: ["adashe fee", "1%", "1000", "free adashe", "payout fee", "cap", "2500"],
   },
   {

@@ -563,7 +563,7 @@ export function AdasheGovernanceTab({
 
           <ul className="space-y-1.5 pt-2">
             <li>• Everyone pays every round (including their own payout round) from their in-app CollectiPay wallet so every person collects the exact same payout.</li>
-            <li>• As soon as the last person pays a round, CollectiPay sends the payout straight to that round’s winner automatically — nobody can divert it.</li>
+            <li>• As soon as the last person pays a round, CollectiPay sends the payout straight to that round’s recipient automatically — nobody can divert it.</li>
             <li>• Only future unpaid turns can be swapped, and only when both members agree.</li>
             <li>• If the group votes to cancel mid-way, only the current open round’s payments are refunded 100% back to each payer.</li>
           </ul>

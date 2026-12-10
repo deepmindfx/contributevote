@@ -8,6 +8,42 @@ interface VirtualAccountParams {
   narration?: string;
 }
 
+const ACCOUNT_NARRATION_SUFFIX = ' - CollectiPay';
+const MAX_NARRATION_LABEL_LENGTH = 32;
+
+function stripCollectiPayBrand(text: string): string {
+  let result = text;
+  let prev = '';
+  while (result !== prev) {
+    prev = result;
+    result = result
+      .replace(/^collectipay(?=$|[\s&.,-])/i, '')
+      .replace(/(?:^|[\s&.,-])collectipay$/i, '')
+      .replace(/^[\s&.,-]+|[\s&.,-]+$/g, '')
+      .trim();
+  }
+  return result;
+}
+
+function buildDefaultNarration(email: string): string {
+  let localPart = stripCollectiPayBrand(
+    (email.split('@')[0] || '')
+      .replace(/[^A-Za-z0-9 '&.,-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .replace(/^[\s&.,-]+|[\s&.,-]+$/g, '')
+      .trim()
+  );
+  if (localPart.length > MAX_NARRATION_LABEL_LENGTH) {
+    const sliced = localPart.slice(0, MAX_NARRATION_LABEL_LENGTH);
+    const lastSpace = sliced.lastIndexOf(' ');
+    localPart = (lastSpace >= Math.floor(MAX_NARRATION_LABEL_LENGTH / 2) ? sliced.slice(0, lastSpace) : sliced)
+      .replace(/[\s&.,-]+$/, '')
+      .trim();
+  }
+  localPart = stripCollectiPayBrand(localPart);
+  return localPart.length >= 2 ? `${localPart}${ACCOUNT_NARRATION_SUFFIX}` : 'CollectiPay Wallet';
+}
+
 /**
  * Create a virtual account for a customer via Supabase Edge Function
  */
@@ -17,7 +53,7 @@ export const createVirtualAccount = async (data: VirtualAccountParams) => {
       email: data.email,
       tx_ref: data.tx_ref,
       bvn: data.bvn,
-      narration: data.narration || `Virtual account for ${data.email}`,
+      narration: data.narration || buildDefaultNarration(data.email),
     });
 
     if (!result?.success || !result?.data) {

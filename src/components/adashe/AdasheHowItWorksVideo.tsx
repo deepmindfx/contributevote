@@ -130,7 +130,9 @@ export interface AdasheHowItWorksVideoProps {
   lang?: AdasheLanguageCode;
   onLangChange?: (lang: AdasheLanguageCode) => void;
   ctaHref?: string;
+  onStartCtaClick?: () => void;
   onOpenFlyerPreview?: () => void;
+  allowExpand?: boolean;
   className?: string;
 }
 
@@ -138,7 +140,9 @@ export function AdasheHowItWorksVideo({
   lang: controlledLang,
   onLangChange,
   ctaHref = "/create-group?type=adashe",
+  onStartCtaClick,
   onOpenFlyerPreview,
+  allowExpand = true,
   className = "",
 }: AdasheHowItWorksVideoProps) {
   const [internalLang, setInternalLang] = useState<AdasheLanguageCode>(controlledLang ?? "en");
@@ -208,14 +212,27 @@ export function AdasheHowItWorksVideo({
       if (!document.fullscreenElement) setExpanded(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setExpanded(false);
+      if (e.key === "Escape" && expanded) {
+        e.stopPropagation();
+        if (document.fullscreenElement === shellRef.current) {
+          void document.exitFullscreen().catch(() => undefined);
+        }
+        setExpanded(false);
+      }
     };
     document.addEventListener("fullscreenchange", onFsChange);
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("fullscreenchange", onFsChange);
-      window.removeEventListener("keydown", onKey);
-      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [expanded]);
+
+  useEffect(() => {
+    return () => {
+      if (shellRef.current && document.fullscreenElement === shellRef.current) {
+        void document.exitFullscreen().catch(() => undefined);
+      }
     };
   }, []);
 
@@ -886,6 +903,7 @@ export function AdasheHowItWorksVideo({
             );
           })}
         </div>
+        {allowExpand && (
         <button
           type="button"
           onClick={toggleExpanded}
@@ -896,6 +914,7 @@ export function AdasheHowItWorksVideo({
           {expanded ? <Minimize2 size={14} aria-hidden="true" /> : <Maximize2 size={14} aria-hidden="true" />}
           <span className="hidden sm:inline">{expanded ? "Close" : "Expand"}</span>
         </button>
+        )}
         </div>
       </div>
 
@@ -1186,7 +1205,7 @@ export function AdasheHowItWorksVideo({
             </div>
           )}
 
-          {/* SCENE 4 (24-33s): EVERYONE DROPS -> WINNER PACKS INSTANTLY */}
+          {/* SCENE 4 (24-33s): EVERYONE CONTRIBUTES -> INSTANT TURN PAYOUT */}
           {sceneIndex === 3 && (
             <div className="flex w-full max-w-2xl flex-col gap-3 sm:grid sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,1.05fr)] sm:items-center sm:gap-4">
               {/* Member Wallets Dropping ₦20k (compact 5-chip row on mobile, vertical stack on sm+) */}
@@ -1226,7 +1245,7 @@ export function AdasheHowItWorksVideo({
                 })}
               </div>
 
-              {/* Pot + Turn #1 Winner Wallet (side-by-side on mobile, col 2 & 3 via contents on sm+) */}
+              {/* Pot + Turn #1 Recipient Wallet (side-by-side on mobile, col 2 & 3 via contents on sm+) */}
               <div className="grid grid-cols-2 items-center gap-2.5 sm:contents">
                 {/* Center: Circle Pot Card */}
                 <div className="relative flex flex-col items-center justify-center">
@@ -1294,7 +1313,7 @@ export function AdasheHowItWorksVideo({
                 <div
                   className={`rounded-2xl border bg-white p-2.5 transition-all sm:p-3.5 ${
                     scene4PayoutTriggered
-                      ? "cp-exp-wallet-win border-[#059669] shadow-[0_14px_34px_-14px_rgba(5,150,105,0.32)]"
+                      ? "cp-exp-wallet-payout border-[#059669] shadow-[0_14px_34px_-14px_rgba(5,150,105,0.32)]"
                       : "border-[#e3e8ec] opacity-80"
                   }`}
                 >
@@ -1304,7 +1323,7 @@ export function AdasheHowItWorksVideo({
                     </span>
                     <div className="min-w-0">
                       <p className="truncate text-[9.5px] font-extrabold uppercase tracking-wide text-[#047857] sm:text-[10px]">
-                        Turn #1 Winner
+                        Turn #1 Recipient
                       </p>
                       <p className="truncate text-xs font-bold text-[#0f1729]">Hauwa Bello</p>
                     </div>
@@ -1499,14 +1518,28 @@ export function AdasheHowItWorksVideo({
               {copy.endSubline}
             </p>
             <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-              <Link to={ctaHref} className="cb-btn cb-btn--primary">
-                <span>{copy.startCircleCta}</span>
-                <ArrowRight size={15} strokeWidth={2.4} aria-hidden="true" />
-              </Link>
+              {onStartCtaClick ? (
+                <button
+                  type="button"
+                  onClick={onStartCtaClick}
+                  className="inline-flex h-11 items-center gap-2 rounded-full bg-[#071913] px-5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#0d2a20]"
+                >
+                  <span>{copy.startCircleCta}</span>
+                  <ArrowRight size={15} strokeWidth={2.4} aria-hidden="true" />
+                </button>
+              ) : (
+                <Link
+                  to={ctaHref}
+                  className="inline-flex h-11 items-center gap-2 rounded-full bg-[#071913] px-5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#0d2a20]"
+                >
+                  <span>{copy.startCircleCta}</span>
+                  <ArrowRight size={15} strokeWidth={2.4} aria-hidden="true" />
+                </Link>
+              )}
               <button
                 type="button"
                 onClick={handleRestart}
-                className="cb-btn cb-btn--ghost"
+                className="inline-flex h-11 items-center gap-2 rounded-full border border-[#d6dde3] bg-white px-4 text-sm font-bold text-[#0f1729] transition-colors hover:bg-[#f4f6f8]"
               >
                 <RotateCcw size={14} aria-hidden="true" />
                 <span>{copy.replayCta}</span>
@@ -1515,7 +1548,7 @@ export function AdasheHowItWorksVideo({
                 <button
                   type="button"
                   onClick={onOpenFlyerPreview}
-                  className="cb-btn cb-btn--ghost"
+                  className="inline-flex h-11 items-center gap-2 rounded-full border border-[#d6dde3] bg-white px-4 text-sm font-bold text-[#0f1729] transition-colors hover:bg-[#f4f6f8]"
                 >
                   <Sparkles size={14} aria-hidden="true" />
                   <span>Viral Flyers</span>

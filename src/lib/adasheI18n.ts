@@ -74,7 +74,7 @@ export const ADASHE_LANGUAGES: AdasheLanguageMeta[] = [
     culturalTerm: "Ajo / Adashe",
     regionTag: "Pan-Nigerian Everyday",
     shortBadge: "PCM",
-    proverb: "Everybody drop hand, one person pack full pot every round.",
+    proverb: "Everybody drop hand, one person collect full pot every round.",
   },
 ];
 
@@ -247,7 +247,7 @@ const DICTIONARY: Record<AdasheLanguageCode, AdasheStrings> = {
     potEachRoundWithFee: (feeLabel) => `Pot each round · ${feeLabel}`,
     eachPersonPays: "Each person pays",
     peopleWord: "people",
-    winnerGets: "Winner gets",
+    winnerGets: "Recipient gets",
     netWord: "net",
     yourTurnLabel: "Your Turn",
     turnOf: (p, t) => `#${p} of ${t}`,
@@ -365,8 +365,8 @@ const DICTIONARY: Record<AdasheLanguageCode, AdasheStrings> = {
     flyerCircleSize: "CIRCLE SIZE",
     flyerTurnOrder: "TURN ORDER",
     flyerFirstRoundDue: "FIRST ROUND DUE",
-    flyerWinnerCollectsNet: "EACH WINNER COLLECTS (NET PAYOUT)",
-    flyerWinnerCollectsFree: "EACH WINNER COLLECTS (0% PAYOUT FEE)",
+    flyerWinnerCollectsNet: "EACH MEMBER COLLECTS (NET PAYOUT)",
+    flyerWinnerCollectsFree: "EACH MEMBER COLLECTS (0% PAYOUT FEE)",
     flyerTrustHeading: "WHY MEMBERS TRUST THIS CIRCLE",
     flyerTrustLine1: "✓ Every member verifies their 11-digit BVN before joining",
     flyerTrustLine2: "✓ In-app wallet payments — instant automated pot payout",
@@ -414,7 +414,7 @@ const DICTIONARY: Record<AdasheLanguageCode, AdasheStrings> = {
         memeSub: "No more disappearing collectors 😂",
         shieldBadge: "AUTOMATED WALLET PAYOUT",
         punchline:
-          "When all members pay, CollectiPay credits the winner’s wallet automatically — no manual transfer needed.",
+          "When all members pay, CollectiPay credits this round’s recipient automatically — no manual transfer needed.",
         brandCta: "END PAYOUT STORIES →",
         excuses: ["My phone fell in water 📵", "Bank network is bad 📶"],
       },
@@ -1100,7 +1100,7 @@ const DICTIONARY: Record<AdasheLanguageCode, AdasheStrings> = {
     backToGroups: "My groups",
     languageLabel: "Language",
     statusForming: (j, l) => `Dey Gather · ${j} of ${l} don enter`,
-    statusVotingSchedule: "Dey Vote Who Go Pack First",
+    statusVotingSchedule: "Dey Vote Who Go Collect First",
     statusRound: (c, t) => `Round ${c} of ${t}`,
     statusPaused: "Hold Small",
     statusCompleted: "All Done ✓",
@@ -1109,19 +1109,19 @@ const DICTIONARY: Record<AdasheLanguageCode, AdasheStrings> = {
     potEachRoundWithFee: (feeLabel) => `Full pot every round · ${feeLabel}`,
     eachPersonPays: "Everybody drop",
     peopleWord: "people",
-    winnerGets: "Winner go pack",
+    winnerGets: "Recipient go collect",
     netWord: "clean",
     yourTurnLabel: "Your Turn",
     turnOf: (p, t) => `#${p} of ${t}`,
     waitingToJoin: (j, l, d) =>
       `We dey wait make everybody enter: ${j} of ${l} don join · Round 1 date na ${d}.`,
     allJoinedVote: (l) =>
-      `All ${l} people don complete! Vote who go pack first make Round 1 start sharp-sharp.`,
-    nextToCollect: "Person wey dey pack this round:",
+      `All ${l} people don complete! Vote who go collect first make Round 1 start sharp-sharp.`,
+    nextToCollect: "Person wey turn reach this round:",
     dueLabel: "Due",
     paidCountLabel: (p, t) => `${p}/${t} don pay`,
     completedBanner: (net, l) =>
-      `Everybody don pack their ${net}! All ${l} rounds don finish clean.`,
+      `Everybody don collect their ${net}! All ${l} rounds don finish clean.`,
     pausedBanner:
       "Members don vote to hold this circle small. Open Votes & Rules to continue anytime.",
     cancelledBanner: "Dem don cancel this circle.",
@@ -1138,7 +1138,7 @@ const DICTIONARY: Record<AdasheLanguageCode, AdasheStrings> = {
     tabHistory: "Record",
     everyoneInTitle: "Everybody don complete — make we start!",
     spotsFilledTitle: (f, t) => `${f} of ${t} slots don full`,
-    everyoneInSubtitle: "Everybody don enter. Set who go pack first make Round 1 start.",
+    everyoneInSubtitle: "Everybody don enter. Set who go collect first make Round 1 start.",
     inviteMoreSubtitle: (rem) =>
       `Invite ${rem} more trusted ${rem === 1 ? "person" : "people"} make Round 1 start.`,
     copyInviteLink: "Copy Invite Link",
@@ -1150,18 +1150,18 @@ const DICTIONARY: Record<AdasheLanguageCode, AdasheStrings> = {
     whoHasPaidTitle: "Who don drop money this round?",
     collectedLabel: "Total entered:",
     ofWord: "of",
-    collectsThisRound: "Dey pack this round",
+    collectsThisRound: "Dey collect this round",
     paidStatus: "Don pay",
     waitingStatus: "Dey wait",
     payNow: "Pay now",
-    turnOrderTitle: "Turn Order (Who Go Pack When)",
+    turnOrderTitle: "Turn Order (Who Go Collect When)",
     turnOrderEmpty: (l) =>
       `Once all slots full and circle start, everybody turn #1 to #${l} go lock here.`,
     turnOrderVotingHint:
       "Turn order dey for vote — open Votes & Rules to approve am!",
     fairRandomDrawBadge: "Fair Ballot Draw",
     yourTurnChip: "Your turn",
-    collectedStatus: "Don pack",
+    collectedStatus: "Don collect",
     collectingStatus: (p, t) => `Dey collect (${p}/${t})`,
     upcomingStatus: "Next",
     refundedStatus: "Money don return",
@@ -1186,14 +1186,14 @@ const DICTIONARY: Record<AdasheLanguageCode, AdasheStrings> = {
     spotsLeftText: (l) => (l === 1 ? "(1 slot remain)" : `(${l} slots remain)`),
     fullText: "(Full)",
     summaryFormula: (m, amt, adv, net, dur) =>
-      `${m} people go drop ${amt} ${adv} → 1 person go pack ${net} every round for ${dur}.`,
+      `${m} people go drop ${amt} ${adv} → 1 person go collect ${net} every round for ${dur}.`,
     potPerRoundLabel: "Pot per round",
     scheduleAndGraceLabel: "Schedule & grace",
     payoutFeeLabel: "Payout fee",
     freeWalletPayout: "0% (Free wallet payout)",
     createAdasheTitle: "Set Up Your Ajo / Adashe Circle",
     createAdasheSubtitle:
-      "Everybody drop the same money every round, one person pack the whole pot.",
+      "Everybody drop the same money every round, one person collect the whole pot.",
     howYourCircleWorks: "How your circle go work",
     amountPerPersonLabel: "How much each person go drop",
     numberOfPeopleLabel: "How many people",
@@ -1202,7 +1202,7 @@ const DICTIONARY: Record<AdasheLanguageCode, AdasheStrings> = {
     turnsAndSafetyTitle: "Turns & circle safety",
     turnsAndSafetySubtitle:
       "Pick how una go share turns and check everything before you create am.",
-    whoCollectsFirstLabel: "Who go pack first?",
+    whoCollectsFirstLabel: "Who go collect first?",
     frequencyLabel: (f) =>
       f === "weekly" ? "Every Week" : f === "biweekly" ? "Every 2 Weeks" : "Every Month",
     frequencyAdverb: (f) =>
@@ -1211,7 +1211,7 @@ const DICTIONARY: Record<AdasheLanguageCode, AdasheStrings> = {
       m === "random_draw"
         ? "Fair Ballot Draw"
         : m === "join_order"
-          ? "First-Come First-Pack"
+          ? "First-Come First-Collect"
           : "Everybody Vote Order",
     flyerStudioTitle: "Ajo / Adashe Promo Flyer Studio",
     flyerStudioDesc:
@@ -1219,19 +1219,19 @@ const DICTIONARY: Record<AdasheLanguageCode, AdasheStrings> = {
     flyerHeadlines: [
       "NA SMALL SLOT REMAIN!",
       "JOIN OUR AJO / ADASHE",
-      "DROP SMALL · PACK BIG POT",
+      "SAVE SMALL · COLLECT BIG POT",
       "TRUSTED CONTRIBUTION CIRCLE",
       "NEW AJO CIRCLE DEY START",
     ],
     flyerEachPersonPays: "EVERYBODY DROP",
     flyerCircleSize: "HOW MANY PEOPLE",
-    flyerTurnOrder: "WHO PACK FIRST",
+    flyerTurnOrder: "WHO COLLECT FIRST",
     flyerFirstRoundDue: "ROUND 1 DATE",
-    flyerWinnerCollectsNet: "EACH WINNER GO PACK (CLEAN)",
-    flyerWinnerCollectsFree: "EACH WINNER GO PACK (0% FEE)",
+    flyerWinnerCollectsNet: "EACH MEMBER GO COLLECT (CLEAN)",
+    flyerWinnerCollectsFree: "EACH MEMBER GO COLLECT (0% FEE)",
     flyerTrustHeading: "WHY PEOPLE TRUST THIS CIRCLE",
     flyerTrustLine1: "✓ Everybody must verify their 11-digit BVN before dem fit enter",
-    flyerTrustLine2: "✓ Pay from wallet — money go land winner wallet sharp-sharp once everybody drop",
+    flyerTrustLine2: "✓ Pay from wallet — money go land di recipient wallet sharp-sharp once everybody drop",
     flyerTrustLine3: "✓ Turn order locked & everybody get voice with group vote",
     flyerJoinNow: "JOIN NOW →",
     flyerSpotsLeftBadge: (left, limit) =>
@@ -1257,7 +1257,7 @@ const DICTIONARY: Record<AdasheLanguageCode, AdasheStrings> = {
         memeSub: "Remember God o 😂",
         shieldBadge: "NO BE FOR THIS CIRCLE · BVN LOCKED",
         punchline:
-          "Everybody BVN dey verified. Once last person drop, full pot go land winner wallet sharp-sharp!",
+          "Everybody BVN dey verified. Once last person drop, full pot go land di recipient wallet sharp-sharp!",
         brandCta: "START CLEAN AJO FREE →",
       },
       remember_god: {
@@ -1278,7 +1278,7 @@ const DICTIONARY: Record<AdasheLanguageCode, AdasheStrings> = {
         memeSub: "Collector wey dey off phone don cast 😂",
         shieldBadge: "AUTO-CREDIT TO WALLET",
         punchline:
-          "Once everybody drop their own, CollectiPay go credit winner wallet automatically — zero story!",
+          "Once everybody drop their own, CollectiPay go credit di recipient wallet automatically — zero story!",
         brandCta: "STOP STORIES TODAY →",
         excuses: ["My phone enter water 📵", "Bank network dey do somehow 📶"],
       },
