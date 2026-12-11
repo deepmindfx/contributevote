@@ -933,11 +933,11 @@ export function AdasheHowItWorksVideo({
 
         {/* Stage Broadcast Watermark Bar */}
         <div className="pointer-events-none absolute inset-x-3.5 top-3 z-10 flex items-center justify-between gap-2 sm:inset-x-5 sm:top-4">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-[#e3e8ec] bg-white/90 px-2.5 py-1 text-[11px] font-bold text-[#0f1729] shadow-xs backdrop-blur-md">
-            <span className="tabular-nums text-[#059669]">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-[#072b21]/75 px-2.5 py-1 text-[11px] font-bold text-white shadow-xs backdrop-blur-md">
+            <span className="tabular-nums text-[#dbf5b4]">
               {sceneIndex + 1}/5
             </span>
-            <span aria-hidden="true" className="text-[#cbd5e1]">
+            <span aria-hidden="true" className="text-white/40">
               ·
             </span>
             <span className="max-w-[165px] truncate sm:max-w-none">
@@ -945,8 +945,8 @@ export function AdasheHowItWorksVideo({
             </span>
           </div>
 
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-[#e3e8ec] bg-white/90 px-2.5 py-1 text-[10.5px] font-bold tracking-wide text-[#0f1729] shadow-xs backdrop-blur-md">
-            <ShieldCheck size={12} className="text-[#059669]" aria-hidden="true" />
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-[#072b21]/75 px-2.5 py-1 text-[10.5px] font-bold tracking-wide text-white shadow-xs backdrop-blur-md">
+            <ShieldCheck size={12} className="text-[#dbf5b4]" aria-hidden="true" />
             <span>{currentSceneCopy.badge || "CollectiPay"}</span>
           </div>
         </div>
@@ -956,7 +956,7 @@ export function AdasheHowItWorksVideo({
            ================================================================ */}
         <div key={`${sceneIndex}-${sceneNonce}`} className="cp-exp-scene">
           {/* Scene Headline */}
-          <h3 className="cp-exp-headline mb-3 text-center text-base font-extrabold tracking-tight text-[#0f1729] sm:mb-4 sm:text-xl lg:text-2xl">
+          <h3 className="cp-exp-headline mb-3 text-center text-base font-extrabold tracking-tight text-white drop-shadow-xs sm:mb-4 sm:text-xl lg:text-2xl">
             {currentSceneCopy.headline}
           </h3>
 
@@ -1128,7 +1128,7 @@ export function AdasheHowItWorksVideo({
               <div className="relative flex flex-col items-center">
                 {/* Top Pointer */}
                 <div
-                  className="z-10 -mb-2 h-0 w-0 border-x-[8px] border-t-[13px] border-x-transparent border-t-[#071913] drop-shadow"
+                  className="z-10 -mb-2 h-0 w-0 border-x-[8px] border-t-[13px] border-x-transparent border-t-[#dbf5b4] drop-shadow"
                   aria-hidden="true"
                 />
                 <div className={`cp-exp-wheel ${scene3Locked ? "is-settled" : ""}`}>
@@ -1154,7 +1154,7 @@ export function AdasheHowItWorksVideo({
                     )}
                   </div>
                 </div>
-                <span className="mt-2.5 rounded-full bg-[#e3f4ec] px-2.5 py-0.5 text-[10.5px] font-bold text-[#047857]">
+                <span className="mt-2.5 rounded-full border border-white/20 bg-white/15 px-2.5 py-0.5 text-[10.5px] font-bold text-white backdrop-blur-xs">
                   {copy.drawTerm}
                 </span>
               </div>
@@ -1463,7 +1463,7 @@ export function AdasheHowItWorksVideo({
             <p
               key={`${lang}-${sceneIndex}`}
               aria-live="polite"
-              className="cp-exp-subtitle-pill max-w-2xl rounded-2xl bg-[#071913]/92 px-3.5 py-2 text-center text-xs font-semibold leading-snug text-white shadow-lg backdrop-blur-md sm:px-5 sm:py-2.5 sm:text-sm"
+              className="cp-exp-subtitle-pill max-w-2xl rounded-2xl border border-[#dbf5b4]/30 bg-[#06241b]/92 px-3.5 py-2 text-center text-xs font-semibold leading-snug text-white shadow-xl backdrop-blur-md sm:px-5 sm:py-2.5 sm:text-sm"
             >
               {currentSceneCopy.narration}
             </p>
@@ -1474,25 +1474,25 @@ export function AdasheHowItWorksVideo({
             INITIAL INVITING POSTER OVERLAY (Before 1st Play)
            ================================================================ */}
         {!hasStarted && (
-          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-white/80 p-5 text-center backdrop-blur-[4px]">
+          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#0b3c2f]/80 p-5 text-center backdrop-blur-[3px]">
             <button
               type="button"
               onClick={handlePlayPause}
               aria-label={copy.watchCta}
               className="group flex flex-col items-center gap-3 focus-visible:outline-none"
             >
-              <span className="grid h-16 w-16 place-items-center rounded-full bg-[#071913] text-white shadow-[0_18px_38px_-10px_rgba(7,25,19,0.42)] ring-4 ring-[#059669]/20 transition-transform duration-200 group-hover:scale-105 group-hover:bg-[#059669] group-active:scale-95 sm:h-20 sm:w-20">
+              <span className="grid h-16 w-16 place-items-center rounded-full bg-white text-[#0b3c2f] shadow-[0_18px_38px_-10px_rgba(4,24,18,0.55)] ring-4 ring-[#dbf5b4]/45 transition-transform duration-200 group-hover:scale-105 group-hover:bg-[#dbf5b4] group-active:scale-95 sm:h-20 sm:w-20">
                 <Play size={30} className="ml-1 fill-current" aria-hidden="true" />
               </span>
               <div className="max-w-md space-y-1">
-                <p className="text-lg font-extrabold tracking-tight text-[#0f1729] sm:text-2xl">
+                <p className="text-lg font-extrabold tracking-tight text-white sm:text-2xl">
                   {copy.watchTitle}
                 </p>
-                <p className="text-xs leading-relaxed text-[#64717d] sm:text-sm">
+                <p className="text-xs leading-relaxed text-[#d7f3e5] sm:text-sm">
                   {copy.watchSubtitle}
                 </p>
               </div>
-              <span className="inline-flex items-center gap-2 rounded-full bg-[#e3f4ec] px-4 py-1.5 text-xs font-bold text-[#047857] transition-colors group-hover:bg-[#d1efe1]">
+              <span className="inline-flex items-center gap-2 rounded-full bg-[#dbf5b4] px-4 py-1.5 text-xs font-extrabold text-[#072920] shadow-xs transition-colors group-hover:bg-white">
                 <Volume2 size={13} aria-hidden="true" />
                 {copy.watchCta} · {formatClock(totalDurationMs, totalDurationMs)}
               </span>
@@ -1505,16 +1505,16 @@ export function AdasheHowItWorksVideo({
            ================================================================ */}
         {ended && (
           <div
-            className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-white/95 p-5 text-center backdrop-blur-md"
+            className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#0b3c2f]/94 p-5 text-center backdrop-blur-md"
             onClick={(e) => e.stopPropagation()}
           >
-            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#e3f4ec] text-[#059669]">
+            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#dbf5b4] text-[#072920] shadow-md">
               <ShieldCheck size={24} strokeWidth={2.4} aria-hidden="true" />
             </span>
-            <h4 className="mt-3 text-xl font-extrabold tracking-tight text-[#0f1729] sm:text-2xl">
+            <h4 className="mt-3 text-xl font-extrabold tracking-tight text-white sm:text-2xl">
               {copy.endHeadline}
             </h4>
-            <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#64717d] sm:text-sm">
+            <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#d7f3e5] sm:text-sm">
               {copy.endSubline}
             </p>
             <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
@@ -1522,7 +1522,7 @@ export function AdasheHowItWorksVideo({
                 <button
                   type="button"
                   onClick={onStartCtaClick}
-                  className="inline-flex h-11 items-center gap-2 rounded-full bg-[#071913] px-5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#0d2a20]"
+                  className="inline-flex h-11 items-center gap-2 rounded-full bg-[#dbf5b4] px-5 text-sm font-extrabold text-[#072920] shadow-sm transition-colors hover:bg-white"
                 >
                   <span>{copy.startCircleCta}</span>
                   <ArrowRight size={15} strokeWidth={2.4} aria-hidden="true" />
@@ -1530,7 +1530,7 @@ export function AdasheHowItWorksVideo({
               ) : (
                 <Link
                   to={ctaHref}
-                  className="inline-flex h-11 items-center gap-2 rounded-full bg-[#071913] px-5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#0d2a20]"
+                  className="inline-flex h-11 items-center gap-2 rounded-full bg-[#dbf5b4] px-5 text-sm font-extrabold text-[#072920] shadow-sm transition-colors hover:bg-white"
                 >
                   <span>{copy.startCircleCta}</span>
                   <ArrowRight size={15} strokeWidth={2.4} aria-hidden="true" />
@@ -1539,7 +1539,7 @@ export function AdasheHowItWorksVideo({
               <button
                 type="button"
                 onClick={handleRestart}
-                className="inline-flex h-11 items-center gap-2 rounded-full border border-[#d6dde3] bg-white px-4 text-sm font-bold text-[#0f1729] transition-colors hover:bg-[#f4f6f8]"
+                className="inline-flex h-11 items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 text-sm font-bold text-white transition-colors hover:bg-white/20"
               >
                 <RotateCcw size={14} aria-hidden="true" />
                 <span>{copy.replayCta}</span>
@@ -1548,7 +1548,7 @@ export function AdasheHowItWorksVideo({
                 <button
                   type="button"
                   onClick={onOpenFlyerPreview}
-                  className="inline-flex h-11 items-center gap-2 rounded-full border border-[#d6dde3] bg-white px-4 text-sm font-bold text-[#0f1729] transition-colors hover:bg-[#f4f6f8]"
+                  className="inline-flex h-11 items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 text-sm font-bold text-white transition-colors hover:bg-white/20"
                 >
                   <Sparkles size={14} aria-hidden="true" />
                   <span>Viral Flyers</span>

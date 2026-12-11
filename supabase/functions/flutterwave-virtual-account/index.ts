@@ -274,8 +274,9 @@ Deno.serve(async (req: Request) => {
     };
 
     const linkGroupAccount = async (groupId: string, account: Record<string, unknown>) => {
+      const accountWithBrand = { ...account, account_name: narration };
       const { data, error } = await supabaseAdmin.rpc('service_save_group_bank_account', {
-        p_user_id: user.id, p_group_id: groupId, p_account: account,
+        p_user_id: user.id, p_group_id: groupId, p_account: accountWithBrand,
       });
       if (error || !data) return json({ success: false, error: 'Couldn’t link the confirmed group bank account. Retry setup.' }, 503);
       await persistConfirmedBvnIfUnset();
