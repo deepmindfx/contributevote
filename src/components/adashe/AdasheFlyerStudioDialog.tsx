@@ -53,7 +53,7 @@ import {
   type AdasheFlyerTemplateId,
   type RenderedAdasheFlyer,
 } from "./adasheFlyerRenderer";
-import { triggerAdasheHaptic } from "./AdasheCelebrationBanner";
+import { triggerHaptic } from "@/lib/haptics";
 import { AdasheLanguageSwitcher } from "./AdasheLanguageSwitcher";
 import { useAdasheLanguage, type AdasheLanguageCode } from "@/lib/adasheI18n";
 import { cn } from "@/lib/utils";
@@ -117,6 +117,16 @@ function AdasheFlyerStudioBase({
 
   const [showSpotsBadge, setShowSpotsBadge] = useState<boolean>(true);
   const [showOrganizer, setShowOrganizer] = useState<boolean>(Boolean(organizerName));
+  const prevOrganizerRef = useRef<string | undefined>(organizerName);
+  useEffect(() => {
+    const prev = prevOrganizerRef.current;
+    if (organizerName && !prev) {
+      setShowOrganizer(true);
+    } else if (!organizerName && prev) {
+      setShowOrganizer(false);
+    }
+    prevOrganizerRef.current = organizerName;
+  }, [organizerName]);
   const [useCoverPhoto, setUseCoverPhoto] = useState<boolean>(Boolean(group?.cover_image_url));
   const prevCoverRef = useRef<string | null | undefined>(group?.cover_image_url);
   useEffect(() => {
@@ -130,7 +140,17 @@ function AdasheFlyerStudioBase({
   const [sharing, setSharing] = useState(false);
   const sharingRef = useRef(false);
   const [copiedCaption, setCopiedCaption] = useState(false);
+  const copiedCaptionTimerRef = useRef<number | null>(null);
   const lastSyncedInitialLangRef = useRef<AdasheLanguageCode | undefined>(initialLanguage);
+
+  useEffect(() => {
+    return () => {
+      if (copiedCaptionTimerRef.current !== null) {
+        window.clearTimeout(copiedCaptionTimerRef.current);
+        copiedCaptionTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Sync only if parent explicitly switched initialLanguage prop before opening (never clobber user's saved language on reopen)
   useEffect(() => {
@@ -295,7 +315,7 @@ function AdasheFlyerStudioBase({
   }, [drawPreviewToCanvas, open, rendered]);
 
   const handlePackSelect = (nextPack: AdasheFlyerPackId) => {
-    triggerAdasheHaptic(8);
+    triggerHaptic("tap");
     setPack(nextPack);
     const list = getTemplatesByPack(nextPack);
     if (!list.some((item) => item.id === template) && list[0]) {
@@ -304,7 +324,7 @@ function AdasheFlyerStudioBase({
   };
 
   const handleTemplateSelect = (nextTemplate: AdasheFlyerTemplateId) => {
-    triggerAdasheHaptic(8);
+    triggerHaptic("tap");
     setTemplate(nextTemplate);
     setPack(isViralFlyerTemplate(nextTemplate) ? "viral" : "luxe");
   };
@@ -315,7 +335,7 @@ function AdasheFlyerStudioBase({
 
   const handleSavePng = () => {
     if (!rendered) return;
-    triggerAdasheHaptic(14);
+    triggerHaptic("confirm");
     const url = URL.createObjectURL(rendered.file);
     const anchor = document.createElement("a");
     anchor.href = url;
@@ -330,7 +350,7 @@ function AdasheFlyerStudioBase({
   const handleSavePdf = () => {
     if (!rendered || exportingPdf) return;
     setExportingPdf(true);
-    triggerAdasheHaptic(14);
+    triggerHaptic("confirm");
     try {
       exportAdasheFlyerPdf(rendered);
       toast.success(`Saved PDF Flyer (${rendered.aspect.label} ${rendered.aspect.ratioText})`);
@@ -347,7 +367,7 @@ function AdasheFlyerStudioBase({
     sharingRef.current = true;
     setSharing(true);
     try {
-      triggerAdasheHaptic(14);
+      triggerHaptic("confirm");
       const files = [rendered.file];
       const shareTitle =
         mode === "brand" ? `${t.flyerBrandTitle} — CollectiPay` : `${group?.name || t.term} — Adashe Circle`;
@@ -384,9 +404,16 @@ function AdasheFlyerStudioBase({
   const handleCopyCaption = async () => {
     try {
       await navigator.clipboard.writeText(promoCaption);
+      triggerHaptic("confirm");
       setCopiedCaption(true);
       toast.success("Promo caption copied!");
-      window.setTimeout(() => setCopiedCaption(false), 2000);
+      if (copiedCaptionTimerRef.current !== null) {
+        window.clearTimeout(copiedCaptionTimerRef.current);
+      }
+      copiedCaptionTimerRef.current = window.setTimeout(() => {
+        copiedCaptionTimerRef.current = null;
+        setCopiedCaption(false);
+      }, 2000);
     } catch {
       toast.error("Couldn’t copy caption.");
     }
@@ -425,6 +452,12 @@ function AdasheFlyerStudioBase({
       </DialogTrigger>
 
       <DialogContent
+        onEscapeKeyDown={(e) => {
+          if (zoomOpen) {
+            e.preventDefault();
+            setZoomOpen(false);
+          }
+        }}
         className={cn(
           // Explicitly override DialogContent's mobile bottom-sheet & sm:max-w-lg / sm:p-6 defaults
           "fixed left-1/2 top-1/2 inset-x-auto bottom-auto mx-0 -translate-x-1/2 -translate-y-1/2",
@@ -467,7 +500,7 @@ function AdasheFlyerStudioBase({
         {/* ── 2. RESPONSIVE SPLIT WORKSPACE ──────────────────────────────── */}
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
           {/* LEFT (DESKTOP) / TOP (MOBILE): LIVE CANVAS PREVIEW STAGE */}
-          <div className="flex h-[32dvh] min-h-[188px] max-h-[268px] shrink-0 flex-col border-b bg-muted/30 px-3 py-2.5 lg:h-full lg:max-h-none lg:min-h-0 lg:border-b-0 lg:border-r lg:bg-muted/25 lg:p-6">
+          <div className="flex h-[30dvh] min-h-[120px] max-h-[30dvh] shrink-0 flex-col border-b bg-muted/30 px-3 py-2.5 sm:h-[32dvh] sm:max-h-none lg:h-full lg:max-h-none lg:min-h-0 lg:border-b-0 lg:border-r lg:bg-muted/25 lg:p-6">
             {/* Concrete-height relative box so canvas scales perfectly in all 4 ratios */}
             <div className="relative min-h-0 w-full flex-1">
               <div className="absolute inset-0 flex items-center justify-center">
@@ -703,7 +736,7 @@ function AdasheFlyerStudioBase({
                           aria-checked={selected}
                           data-selected={selected}
                           onClick={() => {
-                            triggerAdasheHaptic(8);
+                            triggerHaptic("tap");
                             setAspect(item.id);
                           }}
                           className="cp-tile-option px-2 py-2 text-center"

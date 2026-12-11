@@ -1,5 +1,6 @@
 import { CheckCircle2, PartyPopper, ReceiptText, Shuffle, Sparkles, Vote, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { triggerHaptic, type HapticKind } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 
 export type AdasheCelebrationKind =
@@ -17,14 +18,18 @@ export interface AdasheCelebrationState {
   canViewReceipt?: boolean;
 }
 
-export function triggerAdasheHaptic(pattern: number | number[] = 14) {
-  try {
-    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
-      navigator.vibrate(pattern);
-    }
-  } catch {
-    // Ignore unsupported or blocked haptic vibration calls.
+export function triggerAdasheHaptic(pattern: number | number[] | HapticKind = 14): boolean {
+  if (typeof pattern === "string") {
+    return triggerHaptic(pattern);
   }
+  if (Array.isArray(pattern)) {
+    if (pattern.length >= 5) return triggerHaptic("celebrate");
+    if ((pattern[0] ?? 0) >= 20) return triggerHaptic("error");
+    return triggerHaptic("success");
+  }
+  if (pattern <= 9) return triggerHaptic("tap");
+  if (pattern <= 11) return triggerHaptic("step");
+  return triggerHaptic("light");
 }
 
 export function AdasheCelebrationBanner({

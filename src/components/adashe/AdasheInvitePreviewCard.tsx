@@ -34,15 +34,17 @@ export interface AdashePreviewSummary {
 }
 
 export function AdasheInvitePreviewCard({
+  groupId,
   preview,
   needsBvn,
   onBvnVerified,
 }: {
+  groupId?: string | null;
   preview: AdashePreviewSummary;
   needsBvn: boolean;
   onBvnVerified: () => Promise<void>;
 }) {
-  const { lang, setLang, t } = useAdasheLanguage();
+  const { lang, setLang, t } = useAdasheLanguage(groupId);
   const [bvn, setBvn] = useState("");
   const [verifying, setVerifying] = useState(false);
   const verifyingRef = useRef(false);
@@ -92,18 +94,18 @@ export function AdasheInvitePreviewCard({
       {/* Plain-English Adashe Summary Banner */}
       <div className="rounded-2xl border border-[#bde6d2] bg-gradient-to-br from-[#e7f8ef] to-[#f4fbf7] p-4 text-[#0c3027]">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0b352a] px-2.5 py-1 text-[11px] font-bold text-[#dbf5b4]">
-            <Repeat className="h-3 w-3" />
-            {t.term} · {t.privateLabel}
-          </span>
           <div className="flex flex-wrap items-center gap-2">
-            <AdasheLanguageSwitcher lang={lang} onChange={setLang} variant="surface" />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0b352a] px-2.5 py-1 text-[11px] font-bold text-[#dbf5b4]">
+              <Repeat className="h-3 w-3" />
+              {t.term} · {t.privateLabel}
+            </span>
             <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0f6a47] tabular-nums">
               <Users className="h-3.5 w-3.5" />
               {preview.active_member_count}/{memberLimit}{" "}
               {spotsRemaining > 0 ? t.spotsLeftText(spotsRemaining) : t.fullText}
             </span>
           </div>
+          <AdasheLanguageSwitcher lang={lang} onChange={setLang} variant="surface" />
         </div>
 
         <p className="mt-3 text-sm font-bold leading-snug text-[#0c3027]">

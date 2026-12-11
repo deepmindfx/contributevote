@@ -1344,11 +1344,18 @@ export function saveAdasheLanguage(lang: AdasheLanguageCode, groupId?: string | 
     if (groupId) {
       localStorage.setItem(`${GLOBAL_LANG_KEY}:${groupId}`, lang);
     }
-    window.dispatchEvent(
-      new CustomEvent(LANG_CHANGE_EVENT, { detail: { lang, groupId: groupId ?? null } })
-    );
   } catch {
-    // Ignore storage errors
+    // Ignore storage errors so in-page language sync still works
+  }
+
+  if (typeof window !== "undefined") {
+    try {
+      window.dispatchEvent(
+        new CustomEvent(LANG_CHANGE_EVENT, { detail: { lang, groupId: groupId ?? null } })
+      );
+    } catch {
+      // Ignore event dispatch errors in restricted environments
+    }
   }
 }
 
@@ -1370,8 +1377,34 @@ export function useAdasheLanguage(groupId?: string | null) {
         setLangState(detail.lang);
       }
     };
+
+    const storageHandler = (event: StorageEvent) => {
+      const perGroupKey = groupId ? `${GLOBAL_LANG_KEY}:${groupId}` : null;
+      if (event.key === null) {
+        setLangState(readStoredAdasheLanguage(groupId));
+        return;
+      }
+      if (perGroupKey && event.key === perGroupKey) {
+        setLangState(
+          isValidAdasheLang(event.newValue) ? event.newValue : readStoredAdasheLanguage(groupId)
+        );
+        return;
+      }
+      if (event.key === GLOBAL_LANG_KEY) {
+        if (perGroupKey) {
+          setLangState(readStoredAdasheLanguage(groupId));
+        } else {
+          setLangState(isValidAdasheLang(event.newValue) ? event.newValue : "en");
+        }
+      }
+    };
+
     window.addEventListener(LANG_CHANGE_EVENT, handler);
-    return () => window.removeEventListener(LANG_CHANGE_EVENT, handler);
+    window.addEventListener("storage", storageHandler);
+    return () => {
+      window.removeEventListener(LANG_CHANGE_EVENT, handler);
+      window.removeEventListener("storage", storageHandler);
+    };
   }, [groupId]);
 
   const setLang = useCallback(

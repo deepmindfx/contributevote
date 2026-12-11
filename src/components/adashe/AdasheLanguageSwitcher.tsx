@@ -12,7 +12,7 @@ import {
   getAdasheLanguageMeta,
   type AdasheLanguageCode,
 } from "@/lib/adasheI18n";
-import { triggerAdasheHaptic } from "./AdasheCelebrationBanner";
+import { triggerHaptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 
 interface AdasheLanguageSwitcherProps {
@@ -37,7 +37,7 @@ export function AdasheLanguageSwitcher({
           type="button"
           aria-label={`Switch Adashe language (current: ${current.nativeName})`}
           className={cn(
-            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+            "cp-tactile-press inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
             variant === "hero"
               ? "border border-white/20 bg-white/12 text-white hover:bg-white/20"
               : "border border-border bg-card text-foreground shadow-xs hover:border-primary/40 hover:bg-accent/50",
@@ -45,7 +45,8 @@ export function AdasheLanguageSwitcher({
           )}
         >
           <Globe className="h-3.5 w-3.5 shrink-0 opacity-85" aria-hidden="true" />
-          <span className="max-w-[7.5rem] truncate">
+          <span className="sm:hidden">{current.shortBadge}</span>
+          <span className="hidden max-w-[7.5rem] truncate sm:inline">
             {current.nativeName} · {current.culturalTerm.split(" / ")[0]}
           </span>
           <ChevronDown className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />
@@ -63,7 +64,7 @@ export function AdasheLanguageSwitcher({
             <DropdownMenuItem
               key={item.code}
               onClick={() => {
-                triggerAdasheHaptic(10);
+                triggerHaptic("tap");
                 onChange(item.code);
               }}
               className={cn(

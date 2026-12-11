@@ -1,6 +1,7 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import {
+  AlertTriangle,
   ArrowRight,
   CalendarCheck2,
   CalendarDays,
@@ -65,6 +66,7 @@ import {
 } from "@/services/supabase/adasheService";
 import { computeAdashePayoutFee } from "@/services/supabase/pricingService";
 import { useAdasheLanguage } from "@/lib/adasheI18n";
+import { triggerHaptic } from "@/lib/haptics";
 import { AdasheLanguageSwitcher } from "@/components/adashe/AdasheLanguageSwitcher";
 import { AdasheHowItWorksVideo } from "@/components/adashe/AdasheHowItWorksVideo";
 
@@ -171,6 +173,12 @@ export function addDaysToIso(baseDate: string, days: number) {
 
 export function todayIsoDate() {
   return formatLocalIsoDate(new Date());
+}
+
+function firstOfNextMonthIso(baseIso?: string) {
+  const base = baseIso ? new Date(`${baseIso}T00:00:00`) : new Date();
+  const ref = Number.isNaN(base.getTime()) ? new Date() : base;
+  return formatLocalIsoDate(new Date(ref.getFullYear(), ref.getMonth() + 1, 1));
 }
 
 export function getDetailsError(data: GroupDetails) {
@@ -291,7 +299,7 @@ export default function DetailsStep({
 
   const isAdashe = formData.groupType === "adashe";
   const adasheAmountNum = Number(formData.adasheContributionAmount || 0);
-  const adasheMembers = Math.min(20, Math.max(2, Number(formData.memberLimit) || 5));
+  const adasheMembers = Math.min(20, Math.max(2, Math.trunc(Number(formData.memberLimit)) || 5));
   const adashePot =
     Number.isFinite(adasheAmountNum) && adasheAmountNum > 0
       ? adasheAmountNum * adasheMembers
@@ -302,6 +310,126 @@ export default function DetailsStep({
     adashePayoutFeeCap
   );
   const minToday = todayIsoDate();
+  const hasAdasheAmountInput = formData.adasheContributionAmount.trim().length > 0;
+  const adasheAmountOutOfRange =
+    hasAdasheAmountInput &&
+    (!Number.isFinite(adasheAmountNum) || adasheAmountNum < 1000 || adasheAmountNum > 500000);
+  const adashePotExceedsLimit = adashePot > 5_000_000;
+  const hasAdashePreviewWarning = adasheAmountOutOfRange || adashePotExceedsLimit;
+
+  const [memberDraft, setMemberDraft] = useState<string>(String(adasheMembers));
+  const [isMemberFocused, setIsMemberFocused] = useState(false);
+  const [tickSeq, setTickSeq] = useState(0);
+  const [isCounterTicking, setIsCounterTicking] = useState(false);
+  const [isStepperBumping, setIsStepperBumping] = useState(false);
+  const [boundaryHint, setBoundaryHint] = useState<"min" | "max" | null>(null);
+  const counterTickTimerRef = useRef<number | null>(null);
+  const bumpTimerRef = useRef<number | null>(null);
+  const boundaryTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!isMemberFocused) {
+      setMemberDraft(String(adasheMembers));
+    }
+  }, [adasheMembers, isMemberFocused]);
+
+  useEffect(() => {
+    return () => {
+      if (counterTickTimerRef.current) window.clearTimeout(counterTickTimerRef.current);
+      if (bumpTimerRef.current) window.clearTimeout(bumpTimerRef.current);
+      if (boundaryTimerRef.current) window.clearTimeout(boundaryTimerRef.current);
+    };
+  }, []);
+
+  const triggerCounterTick = () => {
+    setTickSeq((s) => s + 1);
+    setIsCounterTicking(false);
+    requestAnimationFrame(() => setIsCounterTicking(true));
+    if (counterTickTimerRef.current) window.clearTimeout(counterTickTimerRef.current);
+    counterTickTimerRef.current = window.setTimeout(() => setIsCounterTicking(false), 190);
+  };
+
+  const triggerStepperBoundary = (side: "min" | "max") => {
+    triggerHaptic("boundary");
+    setBoundaryHint(side);
+    setIsStepperBumping(false);
+    requestAnimationFrame(() => setIsStepperBumping(true));
+    if (bumpTimerRef.current) window.clearTimeout(bumpTimerRef.current);
+    bumpTimerRef.current = window.setTimeout(() => setIsStepperBumping(false), 260);
+    if (boundaryTimerRef.current) window.clearTimeout(boundaryTimerRef.current);
+    boundaryTimerRef.current = window.setTimeout(() => setBoundaryHint(null), 1500);
+  };
+
+  const commitMemberDraft = (rawValue: string, allowBoundaryFeedback = false): number => {
+    const trimmed = rawValue.trim();
+    if (!trimmed) {
+      setMemberDraft(String(adasheMembers));
+      return adasheMembers;
+    }
+    const parsed = Math.trunc(Number(trimmed));
+    if (!Number.isFinite(parsed)) {
+      setMemberDraft(String(adasheMembers));
+      return adasheMembers;
+    }
+    const clamped = Math.min(20, Math.max(2, parsed));
+    setMemberDraft(String(clamped));
+    if (clamped !== formData.memberLimit) {
+      handleChange("memberLimit", clamped);
+      triggerCounterTick();
+    }
+    if (allowBoundaryFeedback && parsed < 2) {
+      triggerStepperBoundary("min");
+    } else if (allowBoundaryFeedback && parsed > 20) {
+      triggerStepperBoundary("max");
+    }
+    return clamped;
+  };
+
+  const stepMembers = (delta: -1 | 1) => {
+    const trimmed = memberDraft.trim();
+    const parsedDraft = trimmed ? Math.trunc(Number(trimmed)) : adasheMembers;
+    const base = Number.isFinite(parsedDraft)
+      ? Math.min(20, Math.max(2, parsedDraft))
+      : adasheMembers;
+    const next = base + delta;
+    if (next < 2) {
+      setMemberDraft("2");
+      if (formData.memberLimit !== 2) handleChange("memberLimit", 2);
+      triggerStepperBoundary("min");
+      return;
+    }
+    if (next > 20) {
+      setMemberDraft("20");
+      if (formData.memberLimit !== 20) handleChange("memberLimit", 20);
+      triggerStepperBoundary("max");
+      return;
+    }
+    setError(null);
+    setBoundaryHint(null);
+    setMemberDraft(String(next));
+    handleChange("memberLimit", next);
+    triggerHaptic("step");
+    triggerCounterTick();
+  };
+
+  const selectMemberPreset = (count: number) => {
+    const clamped = Math.min(20, Math.max(2, Math.trunc(count)));
+    setError(null);
+    setBoundaryHint(null);
+    setMemberDraft(String(clamped));
+    handleChange("memberLimit", clamped);
+    triggerHaptic("tap");
+    triggerCounterTick();
+  };
+
+  const quickStartDates = useMemo(
+    () => [
+      { label: "In 3 days", value: addDaysToIso(minToday, 3) },
+      { label: "In 1 week", value: addDaysToIso(minToday, 7) },
+      { label: "1st of next month", value: firstOfNextMonthIso(minToday) },
+    ],
+    [minToday]
+  );
 
   const numericGoal = Number(formData.targetAmount);
   const formattedGoal =
@@ -311,12 +439,16 @@ export default function DetailsStep({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const nextError = getDetailsError(formData);
+    const effectiveData = isAdashe
+      ? { ...formData, memberLimit: commitMemberDraft(memberDraft, false) }
+      : formData;
+    const nextError = getDetailsError(effectiveData);
     setError(nextError);
     if (!nextError) {
       onContinue();
       return;
     }
+    triggerHaptic("error");
     if (
       (nextError.field === "group-end" ||
         nextError.field === "group-amount" ||
@@ -328,6 +460,89 @@ export default function DetailsStep({
     const field = event.currentTarget.elements.namedItem(nextError.field);
     if (field instanceof HTMLElement) field.focus();
   };
+
+  const coverUploaderSection = onCoverSelect ? (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <Label className="text-sm font-semibold">
+          Cover photo <span className="font-normal text-muted-foreground">· Optional</span>
+        </Label>
+        <span className="text-[11px] font-medium text-primary">
+          {isAdashe ? "Shown on your circle card" : "Shown on Discover & Group Card"}
+        </span>
+      </div>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        disabled={isCompressingCover}
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0] || null;
+          if (file) onCoverSelect(file);
+          e.target.value = "";
+        }}
+      />
+      {coverPreviewUrl ? (
+        <div className="group relative overflow-hidden rounded-2xl border bg-muted">
+          <img
+            src={coverPreviewUrl}
+            alt="Selected group cover preview"
+            className="aspect-[16/9] w-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-black/15" />
+          <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
+            <span className="rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-sm">
+              Cover ready · 16:9 card preview
+            </span>
+            <div className="flex gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => fileInputRef.current?.click()}
+                className="h-8 gap-1 rounded-lg bg-white/90 px-2.5 text-xs font-bold text-[#0b2e24] hover:bg-white"
+              >
+                <Camera className="h-3.5 w-3.5" />
+                Change
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                onClick={() => onCoverSelect(null)}
+                className="h-8 gap-1 rounded-lg px-2.5 text-xs font-bold"
+                aria-label="Remove cover photo"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          disabled={isCompressingCover}
+          onClick={() => fileInputRef.current?.click()}
+          className="flex w-full items-center gap-3.5 rounded-2xl border-2 border-dashed border-primary/25 bg-accent/25 px-4 py-4 text-left transition-all hover:border-primary/50 hover:bg-accent/45 disabled:cursor-wait disabled:opacity-70"
+        >
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-primary/12 text-primary">
+            <ImagePlus className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <span className="block text-sm font-bold text-foreground">
+              {isCompressingCover ? "Optimizing cover photo…" : "Add a group cover picture"}
+            </span>
+            <span className="mt-0.5 block text-xs text-muted-foreground">
+              {isCompressingCover
+                ? "Compressing in HD without losing clarity…"
+                : "Upload any photo up to 25 MB (JPG, PNG, or WebP) — automatically optimized in HD."}
+            </span>
+          </div>
+        </button>
+      )}
+    </div>
+  ) : null;
 
   const fieldError = (id: string) => ({
     "aria-invalid": error?.field === id,
@@ -391,9 +606,10 @@ export default function DetailsStep({
                     data-selected={selected}
                     onClick={() => {
                       setError(null);
+                      triggerHaptic("select");
                       handleChange("groupType", option.value);
                     }}
-                    className="cp-tile-option flex items-start gap-3 p-3.5 text-left"
+                    className="cp-tile-option cp-tactile-press flex items-start gap-3 p-3.5 text-left"
                   >
                     <span
                       className={cn(
@@ -429,89 +645,8 @@ export default function DetailsStep({
             </div>
           </div>
 
-          {/* Group Cover Photo Uploader */}
-          {onCoverSelect && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <Label className="text-sm font-semibold">
-                  Cover photo <span className="font-normal text-muted-foreground">· Optional</span>
-                </Label>
-                <span className="text-[11px] font-medium text-primary">
-                  {isAdashe ? "Shown on your circle card" : "Shown on Discover & Group Card"}
-                </span>
-              </div>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                disabled={isCompressingCover}
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0] || null;
-                  if (file) onCoverSelect(file);
-                  e.target.value = "";
-                }}
-              />
-              {coverPreviewUrl ? (
-                <div className="group relative overflow-hidden rounded-2xl border bg-muted">
-                  <img
-                    src={coverPreviewUrl}
-                    alt="Selected group cover preview"
-                    className="aspect-[16/9] w-full object-cover"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-black/15" />
-                  <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
-                    <span className="rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-sm">
-                      Cover ready · 16:9 card preview
-                    </span>
-                    <div className="flex gap-1.5">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => fileInputRef.current?.click()}
-                        className="h-8 gap-1 rounded-lg bg-white/90 px-2.5 text-xs font-bold text-[#0b2e24] hover:bg-white"
-                      >
-                        <Camera className="h-3.5 w-3.5" />
-                        Change
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="destructive"
-                        onClick={() => onCoverSelect(null)}
-                        className="h-8 gap-1 rounded-lg px-2.5 text-xs font-bold"
-                        aria-label="Remove cover photo"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  disabled={isCompressingCover}
-                  onClick={() => fileInputRef.current?.click()}
-                  className="flex w-full items-center gap-3.5 rounded-2xl border-2 border-dashed border-primary/25 bg-accent/25 px-4 py-4 text-left transition-all hover:border-primary/50 hover:bg-accent/45 disabled:cursor-wait disabled:opacity-70"
-                >
-                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-primary/12 text-primary">
-                    <ImagePlus className="h-5 w-5" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <span className="block text-sm font-bold text-foreground">
-                      {isCompressingCover ? "Optimizing cover photo…" : "Add a group cover picture"}
-                    </span>
-                    <span className="mt-0.5 block text-xs text-muted-foreground">
-                      {isCompressingCover
-                        ? "Compressing in HD without losing clarity…"
-                        : "Upload any photo up to 25 MB (JPG, PNG, or WebP) — automatically optimized in HD."}
-                    </span>
-                  </div>
-                </button>
-              )}
-            </div>
-          )}
+          {/* Group Cover Photo Uploader (above fold for standard pools; tucked inside Customize for Adashe) */}
+          {!isAdashe && coverUploaderSection}
 
           {/* Group Name */}
           <div className="space-y-2">
@@ -627,7 +762,7 @@ export default function DetailsStep({
                       applyFormattedAmountChange(
                         event.target,
                         (sanitized) => handleChange("adasheContributionAmount", sanitized),
-                        { allowDecimals: false }
+                        { allowDecimals: false, maxIntegerDigits: 6 }
                       )
                     }
                     className="h-12 rounded-xl pl-9 text-base font-semibold tabular-nums"
@@ -643,10 +778,12 @@ export default function DetailsStep({
                         type="button"
                         onClick={() => {
                           setError(null);
+                          triggerHaptic("tap");
                           handleChange("adasheContributionAmount", preset.value);
+                          setTickSeq((s) => s + 1);
                         }}
                         className={cn(
-                          "rounded-full border px-3.5 py-1.5 text-xs font-bold tabular-nums transition-all",
+                          "cp-tactile-press rounded-full border px-3.5 py-1.5 text-xs font-bold tabular-nums transition-all",
                           isSelected
                             ? "border-primary bg-primary text-primary-foreground shadow-sm"
                             : "border-border bg-muted/40 text-muted-foreground hover:border-primary/40 hover:bg-accent hover:text-foreground"
@@ -662,73 +799,134 @@ export default function DetailsStep({
                 </p>
               </div>
 
-              {/* Adashe Number of People Stepper */}
+              {/* Adashe Number of People Tactile Stepper */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <Label htmlFor="adashe-members" className="text-sm font-semibold">
                     {t.numberOfPeopleLabel}
                   </Label>
-                  <span className="text-xs font-medium text-muted-foreground">
-                    Including you · 2 to 20
+                  <span
+                    role="status"
+                    aria-live="polite"
+                    className={cn(
+                      "text-xs font-semibold transition-colors",
+                      boundaryHint ? "text-amber-600 dark:text-amber-400" : "font-medium text-muted-foreground"
+                    )}
+                  >
+                    {boundaryHint === "min"
+                      ? "Min 2 people"
+                      : boundaryHint === "max"
+                        ? "Max 20 people"
+                        : "Including you · 2 to 20"}
                   </span>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-muted/25 p-3">
-                  <div className="flex items-center gap-2.5">
+                <div className="space-y-3 rounded-2xl border bg-muted/25 p-3">
+                  <div
+                    className={cn(
+                      "flex items-center justify-center gap-4",
+                      isStepperBumping && "cp-adashe-bump"
+                    )}
+                  >
                     <Button
                       type="button"
                       variant="outline"
                       size="icon"
-                      disabled={adasheMembers <= 2}
-                      onClick={() => {
-                        setError(null);
-                        handleChange("memberLimit", Math.max(2, adasheMembers - 1));
-                      }}
+                      aria-disabled={adasheMembers <= 2}
+                      onClick={() => stepMembers(-1)}
                       aria-label="Decrease number of people"
-                      className="h-11 w-11 rounded-xl"
+                      className={cn(
+                        "cp-tactile-press h-11 w-11 shrink-0 rounded-xl",
+                        adasheMembers <= 2 && "border-border/60 bg-muted/50 text-muted-foreground opacity-55 hover:bg-muted/50"
+                      )}
                     >
                       <Minus className="h-4 w-4" />
                     </Button>
                     <div
-                      id="adashe-members"
-                      className="min-w-[5.5rem] text-center"
+                      className={cn(
+                        "flex min-w-[6.5rem] flex-col items-center justify-center text-center",
+                        isCounterTicking && "cp-adashe-tick"
+                      )}
                     >
-                      <span className="block text-2xl font-extrabold leading-none text-foreground tabular-nums">
-                        {adasheMembers}
-                      </span>
-                      <span className="mt-0.5 block text-[11px] font-medium text-muted-foreground">
-                        people
+                      <input
+                        id="adashe-members"
+                        name="adashe-members"
+                        type="text"
+                        inputMode="numeric"
+                        role="spinbutton"
+                        autoComplete="off"
+                        maxLength={2}
+                        aria-label={t.numberOfPeopleLabel}
+                        aria-valuemin={2}
+                        aria-valuemax={20}
+                        aria-valuenow={adasheMembers}
+                        value={memberDraft}
+                        onFocus={() => setIsMemberFocused(true)}
+                        onBlur={() => {
+                          setIsMemberFocused(false);
+                          commitMemberDraft(memberDraft, true);
+                        }}
+                        onChange={(event) => {
+                          const digits = event.target.value.replace(/\D/g, "").slice(0, 2);
+                          setError(null);
+                          setBoundaryHint(null);
+                          setMemberDraft(digits);
+                          if (digits) {
+                            const parsed = Math.trunc(Number(digits));
+                            if (parsed >= 2 && parsed <= 20) {
+                              handleChange("memberLimit", parsed);
+                              setTickSeq((s) => s + 1);
+                            }
+                          }
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === "ArrowUp") {
+                            event.preventDefault();
+                            stepMembers(1);
+                          } else if (event.key === "ArrowDown") {
+                            event.preventDefault();
+                            stepMembers(-1);
+                          } else if (event.key === "Home") {
+                            event.preventDefault();
+                            selectMemberPreset(2);
+                          } else if (event.key === "End") {
+                            event.preventDefault();
+                            selectMemberPreset(20);
+                          }
+                        }}
+                        className="w-16 rounded-lg bg-transparent text-center text-2xl font-extrabold leading-none text-foreground tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        {...fieldError("adashe-members")}
+                      />
+                      <span className="mt-1 block text-[11px] font-medium text-muted-foreground">
+                        {t.peopleWord}
                       </span>
                     </div>
                     <Button
                       type="button"
                       variant="outline"
                       size="icon"
-                      disabled={adasheMembers >= 20}
-                      onClick={() => {
-                        setError(null);
-                        handleChange("memberLimit", Math.min(20, adasheMembers + 1));
-                      }}
+                      aria-disabled={adasheMembers >= 20}
+                      onClick={() => stepMembers(1)}
                       aria-label="Increase number of people"
-                      className="h-11 w-11 rounded-xl"
+                      className={cn(
+                        "cp-tactile-press h-11 w-11 shrink-0 rounded-xl",
+                        adasheMembers >= 20 && "border-border/60 bg-muted/50 text-muted-foreground opacity-55 hover:bg-muted/50"
+                      )}
                     >
                       <Plus className="h-4 w-4" />
                     </Button>
                   </div>
 
-                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Quick member counts">
+                  <div className="grid grid-cols-4 gap-2" role="group" aria-label="Quick member counts">
                     {ADASHE_MEMBER_PRESETS.map((count) => {
                       const isSelected = adasheMembers === count;
                       return (
                         <button
                           key={count}
                           type="button"
-                          onClick={() => {
-                            setError(null);
-                            handleChange("memberLimit", count);
-                          }}
+                          onClick={() => selectMemberPreset(count)}
                           className={cn(
-                            "rounded-full border px-3 py-1.5 text-xs font-bold tabular-nums transition-all",
+                            "cp-tactile-press rounded-full border py-1.5 text-center text-xs font-bold tabular-nums transition-all",
                             isSelected
                               ? "border-primary bg-primary text-primary-foreground shadow-sm"
                               : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
@@ -759,8 +957,12 @@ export default function DetailsStep({
                         role="radio"
                         aria-checked={selected}
                         data-selected={selected}
-                        onClick={() => handleChange("adasheFrequency", option.value)}
-                        className="cp-tile-option flex flex-col items-center justify-center gap-0.5 px-2 py-3 text-center"
+                        onClick={() => {
+                          triggerHaptic("select");
+                          handleChange("adasheFrequency", option.value);
+                          setTickSeq((s) => s + 1);
+                        }}
+                        className="cp-tile-option cp-tactile-press flex flex-col items-center justify-center gap-0.5 px-2 py-3 text-center"
                       >
                         <span className="text-xs font-bold text-foreground sm:text-sm">
                           {t.frequencyLabel(option.value)}
@@ -789,19 +991,58 @@ export default function DetailsStep({
                   className="h-12 rounded-xl"
                   {...fieldError("adashe-start-date")}
                 />
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Quick start dates">
+                  {quickStartDates.map((chip) => {
+                    const isSelected = formData.adasheStartDate === chip.value;
+                    return (
+                      <button
+                        key={chip.label}
+                        type="button"
+                        onClick={() => {
+                          setError(null);
+                          triggerHaptic("tap");
+                          handleChange("adasheStartDate", chip.value);
+                        }}
+                        className={cn(
+                          "cp-tactile-press rounded-full border px-3 py-1.5 text-xs font-semibold transition-all",
+                          isSelected
+                            ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                            : "border-border bg-muted/40 text-muted-foreground hover:border-primary/40 hover:bg-accent hover:text-foreground"
+                        )}
+                      >
+                        {chip.label}
+                      </button>
+                    );
+                  })}
+                </div>
                 <p className="text-[11px] text-muted-foreground">
-                  Round 1 opens as soon as all {adasheMembers} people join and turns are set.
+                  Round 1 opens as soon as all {adasheMembers} {t.peopleWord} join and turns are set.
                 </p>
               </div>
 
               {/* Live Plain-English Preview Card */}
               <div
-                key={`preview-${adasheMembers}-${adasheAmountNum}-${formData.adasheFrequency}`}
-                className="cp-adashe-pop relative overflow-hidden rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/12 via-primary/8 to-card p-4 shadow-sm"
+                className={cn(
+                  "relative overflow-hidden rounded-2xl border p-4 shadow-sm transition-colors",
+                  hasAdashePreviewWarning
+                    ? "border-amber-500/45 bg-gradient-to-br from-amber-500/12 via-destructive/5 to-card"
+                    : "border-emerald-500/30 bg-gradient-to-br from-emerald-500/12 via-primary/8 to-card"
+                )}
               >
                 <div className="flex items-start gap-3">
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-                    <Users className="h-5 w-5" aria-hidden="true" />
+                  <span
+                    className={cn(
+                      "grid h-10 w-10 shrink-0 place-items-center rounded-xl shadow-sm",
+                      hasAdashePreviewWarning
+                        ? "bg-amber-500 text-white"
+                        : "bg-primary text-primary-foreground"
+                    )}
+                  >
+                    {hasAdashePreviewWarning ? (
+                      <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+                    ) : (
+                      <Users className="h-5 w-5" aria-hidden="true" />
+                    )}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -811,37 +1052,65 @@ export default function DetailsStep({
                       <button
                         type="button"
                         onClick={() => setExplainerOpen(true)}
-                        className="inline-flex items-center gap-1 rounded-full bg-primary/12 px-2.5 py-1 text-[11px] font-bold text-primary transition-colors hover:bg-primary/20"
+                        className="cp-tactile-press inline-flex items-center gap-1 rounded-full bg-primary/12 px-2.5 py-1 text-[11px] font-bold text-primary transition-colors hover:bg-primary/20"
                       >
                         <Play className="h-3 w-3 fill-current" aria-hidden="true" />
                         Watch 40s video
                       </button>
                     </div>
                     <p className="mt-1 text-sm font-bold leading-snug text-foreground">
-                      {adashePot > 0
-                        ? t.summaryFormula(
+                      {adashePot > 0 ? (
+                        <span
+                          key={`formula-${tickSeq}-${adasheMembers}-${adasheAmountNum}-${formData.adasheFrequency}`}
+                          className="cp-adashe-tick inline-block"
+                        >
+                          {t.summaryFormula(
                             adasheMembers,
                             `₦${adasheAmountNum.toLocaleString("en-NG")}`,
                             t.frequencyAdverb(formData.adasheFrequency),
                             `₦${adashePayoutPreview.net.toLocaleString("en-NG", { maximumFractionDigits: 2 })}`,
                             formatAdasheDuration(adasheMembers, formData.adasheFrequency)
-                          )
-                        : "Enter an amount per person above to see your round pot."}
-                    </p>
-                    <p className="mt-1.5 text-xs text-muted-foreground">
-                      {adashePayoutPreview.fee > 0 ? (
-                        <>
-                          Gross pot <strong className="text-foreground tabular-nums">₦{adashePot.toLocaleString("en-NG")}</strong> minus{" "}
-                          <strong className="text-foreground tabular-nums">
-                            {adashePayoutPreview.feePercent}% fee (₦{adashePayoutPreview.fee.toLocaleString("en-NG", { maximumFractionDigits: 2 })}
-                            {adashePayoutPreview.isCapped ? " capped" : ""})
-                          </strong>{" "}
-                          · In-app CollectiPay wallet payments only.
-                        </>
+                          )}
+                        </span>
                       ) : (
-                        "0% payout fee · In-app CollectiPay wallet payments go straight to each round’s recipient wallet the moment everyone pays."
+                        "Enter an amount per person above to see your round pot."
                       )}
                     </p>
+                    {hasAdashePreviewWarning ? (
+                      <p
+                        role="alert"
+                        className="mt-2 flex items-start gap-1.5 rounded-xl border border-destructive/25 bg-destructive/10 px-2.5 py-1.5 text-xs font-semibold text-destructive"
+                      >
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>
+                          {adasheAmountOutOfRange
+                            ? "Amount per person must be between ₦1,000 and ₦500,000."
+                            : `Total pot (₦${adashePot.toLocaleString("en-NG")}) exceeds the ₦5,000,000 per-round cap. Lower the amount or number of people.`}
+                        </span>
+                      </p>
+                    ) : (
+                      <p className="mt-1.5 text-xs text-muted-foreground">
+                        {adashePayoutPreview.fee > 0 ? (
+                          <>
+                            Gross pot{" "}
+                            <strong
+                              key={`pot-${tickSeq}-${adashePot}`}
+                              className="cp-adashe-tick inline-block text-foreground tabular-nums"
+                            >
+                              ₦{adashePot.toLocaleString("en-NG")}
+                            </strong>{" "}
+                            minus{" "}
+                            <strong className="text-foreground tabular-nums">
+                              {adashePayoutPreview.feePercent}% fee (₦{adashePayoutPreview.fee.toLocaleString("en-NG", { maximumFractionDigits: 2 })}
+                              {adashePayoutPreview.isCapped ? " capped" : ""})
+                            </strong>{" "}
+                            · In-app CollectiPay wallet payments only.
+                          </>
+                        ) : (
+                          "0% payout fee · In-app CollectiPay wallet payments go straight to each round’s recipient wallet the moment everyone pays."
+                        )}
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1023,32 +1292,34 @@ export default function DetailsStep({
           </div>
           )}
 
-          {/* Smart AI Title & Description Banner */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/20 bg-gradient-to-r from-primary/8 via-accent/35 to-primary/5 px-4 py-3">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-                <Sparkles className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-foreground sm:text-sm">
-                  Need help writing your title or description?
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  AI can craft or polish both from {isAdashe ? "your circle details" : "your category"}{coverPreviewUrl ? ", cover photo," : ""} or a short note.
-                </p>
+          {/* Smart AI Title & Description Banner (standard pools only — Adashe keeps inline AI title/description buttons) */}
+          {!isAdashe && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/20 bg-gradient-to-r from-primary/8 via-accent/35 to-primary/5 px-4 py-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-foreground sm:text-sm">
+                    Need help writing your title or description?
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    AI can craft or polish both from your category{coverPreviewUrl ? ", cover photo," : ""} or a short note.
+                  </p>
+                </div>
               </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => openAiAssistant("both")}
+                className="h-9 shrink-0 gap-1.5 rounded-xl border-primary/30 bg-background font-semibold text-primary hover:bg-primary/10"
+              >
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                Write with AI
+              </Button>
             </div>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => openAiAssistant("both")}
-              className="h-9 shrink-0 gap-1.5 rounded-xl border-primary/30 bg-background font-semibold text-primary hover:bg-primary/10"
-            >
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              Write with AI
-            </Button>
-          </div>
+          )}
 
           {/* Expandable Schedule, Suggested Share & Rules */}
           <details ref={advanced} className="overflow-hidden rounded-2xl border bg-muted/20">
@@ -1059,13 +1330,17 @@ export default function DetailsStep({
                 </span>
                 <span>
                   <span className="block font-semibold text-foreground">
-                    {isAdashe ? "Circle description & house rules" : "Per-member amount, timeline & rules"}
+                    {isAdashe ? "Customize circle (cover photo & house rules)" : "Per-member amount, timeline & rules"}
                   </span>
                   <span className="block text-xs text-muted-foreground">
                     {isAdashe
-                      ? formData.description.trim()
-                        ? "Custom note added"
-                        : "Optional · Add a friendly welcome note or circle rules"
+                      ? coverPreviewUrl && formData.description.trim()
+                        ? "Cover photo & note added"
+                        : coverPreviewUrl
+                          ? "Cover photo added"
+                          : formData.description.trim()
+                            ? "Custom note added"
+                            : "Optional · Add a cover photo, welcome note, or house rules"
                       : `Optional · ${
                           formData.contributionAmount
                             ? `₦${Number(formData.contributionAmount).toLocaleString()} / member`
@@ -1078,6 +1353,7 @@ export default function DetailsStep({
             </summary>
 
             <div className="space-y-4 border-t bg-card p-4">
+              {isAdashe && coverUploaderSection}
               {!isAdashe && (
                 <>
                   <div className="space-y-2">
@@ -1263,7 +1539,7 @@ export default function DetailsStep({
               {isAdashe ? <Repeat className="h-3.5 w-3.5" aria-hidden="true" /> : <CategoryIcon category={formData.category} size={14} />}
             </span>
             <span>
-              <strong className="text-foreground">{isAdashe ? "Adashe circle" : getCategoryLabel(formData.category)}</strong> ·{" "}
+              <strong className="text-foreground">{isAdashe ? t.term : getCategoryLabel(formData.category)}</strong> ·{" "}
               <span className="capitalize">
                 {isAdashe ? t.frequencyLabel(formData.adasheFrequency) : formData.frequency}
               </span>
@@ -1272,9 +1548,14 @@ export default function DetailsStep({
           <Button
             type="submit"
             disabled={isCompressingCover}
-            className="h-12 w-full gap-2 rounded-xl font-semibold sm:w-auto sm:px-6"
+            className="cp-tactile-press h-12 w-full gap-2 rounded-xl font-semibold sm:w-auto sm:px-6"
           >
-            {isCompressingCover ? "Optimizing photo…" : "Continue to settings"} <ArrowRight size={16} aria-hidden="true" />
+            {isCompressingCover
+              ? "Optimizing photo…"
+              : isAdashe
+                ? "Choose turn order"
+                : "Continue to settings"}{" "}
+            <ArrowRight size={16} aria-hidden="true" />
           </Button>
         </CardFooter>
       </form>

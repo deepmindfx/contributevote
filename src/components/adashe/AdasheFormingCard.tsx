@@ -3,10 +3,8 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
-  Copy,
   ListOrdered,
   Play,
-  Share2,
   Shuffle,
   UserCheck,
   UserMinus,
@@ -17,8 +15,17 @@ import {
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { InviteMembersDialog } from "@/components/contribution/InviteMembersDialog";
-import { AdasheFlyerStudioDialog } from "./AdasheFlyerStudioDialog";
 import {
   AdasheService,
   getAdasheMemberDisplayName,
@@ -27,6 +34,7 @@ import {
   type AdasheMember,
 } from "@/services/supabase/adasheService";
 import { useAdasheLanguage } from "@/lib/adasheI18n";
+import { triggerHaptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 
 interface AdasheFormingCardProps {
@@ -58,8 +66,6 @@ export function AdasheFormingCard({
   const { t } = useAdasheLanguage(group.id);
   const activeMembers = members.filter((m) => m.status === "active");
   const pendingMembers = members.filter((m) => m.status === "pending_approval");
-  const creatorMember = members.find((m) => m.is_creator);
-  const organizerName = creatorMember ? getAdasheMemberDisplayName(creatorMember) : undefined;
   const spotsFilled = activeMembers.length;
   const spotsTotal = circle.member_limit;
   const isFull = spotsFilled >= spotsTotal;
@@ -68,9 +74,13 @@ export function AdasheFormingCard({
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
-  const reviewingRef = useRef(false);
-  const removingRef = useRef(false);
-  const startingRef = useRef(false);
+  const [confirmRemoveTarget, setConfirmRemoveTarget] = useState<{
+    userId: string;
+    name: string;
+    isSelf: boolean;
+  } | null>(null);
+  const busyRef = useRef(false);
+  const busy = Boolean(reviewingId || removingId || starting);
   const [customOrderIds, setCustomOrderIds] = useState<string[]>(() =>
     activeMembers.map((m) => m.user_id)
   );
@@ -87,38 +97,10 @@ export function AdasheFormingCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeIdsKey]);
 
-  const joinUrl = `${window.location.origin}/join/${group.id}`;
-
-  const handleCopyInviteLink = async () => {
-    try {
-      await navigator.clipboard.writeText(joinUrl);
-      toast.success("Private invite link copied! Share it with people you trust.");
-    } catch {
-      toast.error("Couldn’t copy link. Please copy the page URL manually.");
-    }
-  };
-
-  const handleShareInviteLink = async () => {
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: `Join ${group.name} (Adashe Circle)`,
-          text: `Join our private Adashe circle "${group.name}" on CollectiPay — ₦${Number(
-            circle.contribution_amount
-          ).toLocaleString("en-NG")} per round (${spotsFilled}/${spotsTotal} joined).`,
-          url: joinUrl,
-        });
-        return;
-      } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-      }
-    }
-    await handleCopyInviteLink();
-  };
-
   const handleReview = async (memberUserId: string, approve: boolean, name: string) => {
-    if (reviewingRef.current || reviewingId) return;
-    reviewingRef.current = true;
+    if (busyRef.current || busy) return;
+    triggerHaptic(approve ? "confirm" : "tap");
+    busyRef.current = true;
     setReviewingId(memberUserId);
     try {
       const res = await AdasheService.reviewAdasheJoinRequest(group.id, memberUserId, approve);
@@ -131,41 +113,45 @@ export function AdasheFormingCard({
     } catch (err: any) {
       toast.error(err?.message || "Couldn’t update join request.");
     } finally {
-      reviewingRef.current = false;
+      busyRef.current = false;
       setReviewingId(null);
     }
   };
 
-  const handleRemoveOrLeave = async (memberUserId: string, name: string, isSelf: boolean) => {
-    if (removingRef.current || removingId) return;
-    const confirmed = window.confirm(
-      isSelf
-        ? "Leave this Adashe circle before it starts?"
-        : `Remove ${name} from this Adashe circle?`
-    );
-    if (!confirmed) return;
-
-    removingRef.current = true;
-    setRemovingId(memberUserId);
+  const executeRemoveOrLeave = async (target: {
+    userId: string;
+    name: string;
+    isSelf: boolean;
+  }) => {
+    if (busyRef.current || busy) return;
+    triggerHaptic("confirm");
+    busyRef.current = true;
+    setRemovingId(target.userId);
     try {
-      const res = await AdasheService.leaveOrRemoveAdasheMember(group.id, memberUserId);
+      const res = await AdasheService.leaveOrRemoveAdasheMember(group.id, target.userId);
       if (!res.success) {
         toast.error(res.error || "Couldn’t update circle membership.");
         return;
       }
-      toast.success(isSelf ? "You left the circle." : `${name} was removed.`);
+      setConfirmRemoveTarget(null);
+      toast.success(target.isSelf ? "You left the circle." : `${target.name} was removed.`);
       await onRefresh();
     } catch (err: any) {
       toast.error(err?.message || "Couldn’t update circle membership.");
     } finally {
-      removingRef.current = false;
+      busyRef.current = false;
       setRemovingId(null);
     }
   };
 
   const moveOrder = (index: number, direction: -1 | 1) => {
+    if (busy) return;
     const nextIdx = index + direction;
-    if (nextIdx < 0 || nextIdx >= customOrderIds.length) return;
+    if (nextIdx < 0 || nextIdx >= customOrderIds.length) {
+      triggerHaptic("boundary");
+      return;
+    }
+    triggerHaptic("step");
     setCustomOrderIds((prev) => {
       const copy = [...prev];
       const [item] = copy.splice(index, 1);
@@ -175,8 +161,9 @@ export function AdasheFormingCard({
   };
 
   const handleActivate = async () => {
-    if (startingRef.current || starting || !isFull) return;
-    startingRef.current = true;
+    if (busyRef.current || busy || !isFull) return;
+    triggerHaptic("confirm");
+    busyRef.current = true;
     setStarting(true);
     try {
       const proposedOrder =
@@ -217,7 +204,7 @@ export function AdasheFormingCard({
     } catch (err: any) {
       toast.error(err?.message || "Couldn’t start the circle.");
     } finally {
-      startingRef.current = false;
+      busyRef.current = false;
       setStarting(false);
     }
   };
@@ -259,42 +246,6 @@ export function AdasheFormingCard({
             style={{ width: `${progressPct}%` }}
           />
         </div>
-
-        {/* Invite Actions */}
-        {!isFull && isCreator && (
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <AdasheFlyerStudioDialog
-              group={group}
-              circle={circle}
-              spotsFilled={spotsFilled}
-              organizerName={organizerName}
-              triggerLabel={t.designPromoFlyer}
-              triggerVariant="default"
-              triggerClassName="h-11 flex-1 sm:flex-none"
-            />
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleCopyInviteLink}
-              className="h-11 flex-1 gap-2 rounded-xl font-semibold sm:flex-none"
-            >
-              <Copy className="h-4 w-4" />
-              {t.copyInviteLink}
-            </Button>
-            {typeof navigator !== "undefined" && typeof navigator.share === "function" && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleShareInviteLink}
-                className="h-11 gap-2 rounded-xl font-semibold"
-              >
-                <Share2 className="h-4 w-4" />
-                Share
-              </Button>
-            )}
-            <InviteMembersDialog groupId={group.id} groupName={group.name} />
-          </div>
-        )}
       </div>
 
       <div className="space-y-5 p-5">
@@ -310,7 +261,6 @@ export function AdasheFormingCard({
             <div className="space-y-2">
               {pendingMembers.map((member) => {
                 const name = getAdasheMemberDisplayName(member);
-                const anyReviewing = Boolean(reviewingId);
                 return (
                   <div
                     key={member.id}
@@ -329,9 +279,9 @@ export function AdasheFormingCard({
                       <Button
                         type="button"
                         size="sm"
-                        disabled={anyReviewing || isFull}
+                        disabled={busy || isFull}
                         onClick={() => handleReview(member.user_id, true, name)}
-                        className="h-9 gap-1.5 rounded-xl font-bold"
+                        className="cp-tactile-press h-9 gap-1.5 rounded-xl font-bold"
                       >
                         <Check className="h-4 w-4" />
                         {t.approve}
@@ -340,9 +290,9 @@ export function AdasheFormingCard({
                         type="button"
                         size="sm"
                         variant="outline"
-                        disabled={anyReviewing}
+                        disabled={busy}
                         onClick={() => handleReview(member.user_id, false, name)}
-                        className="h-9 gap-1.5 rounded-xl border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        className="cp-tactile-press h-9 gap-1.5 rounded-xl border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
                       >
                         <X className="h-4 w-4" />
                         {t.decline}
@@ -357,9 +307,14 @@ export function AdasheFormingCard({
 
         {/* Joined Members Roster */}
         <div className="space-y-2.5">
-          <h3 className="text-sm font-bold text-foreground">
-            {t.joinedMembersHeading(spotsFilled)}
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-foreground">
+              {t.joinedMembersHeading(spotsFilled)}
+            </h3>
+            {!isFull && isCreator && (
+              <InviteMembersDialog groupId={group.id} groupName={group.name} />
+            )}
+          </div>
           <div className="grid gap-2 sm:grid-cols-2">
             {activeMembers.map((member, idx) => {
               const name = getAdasheMemberDisplayName(member);
@@ -392,10 +347,13 @@ export function AdasheFormingCard({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      disabled={Boolean(removingId)}
-                      onClick={() => handleRemoveOrLeave(member.user_id, name, isSelf)}
+                      disabled={busy}
+                      onClick={() => {
+                        triggerHaptic("tap");
+                        setConfirmRemoveTarget({ userId: member.user_id, name, isSelf });
+                      }}
                       aria-label={isSelf ? "Leave circle" : `Remove ${name}`}
-                      className="h-8 w-8 shrink-0 rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                      className="cp-tactile-press h-8 w-8 shrink-0 rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                     >
                       <UserMinus className="h-4 w-4" />
                     </Button>
@@ -426,6 +384,8 @@ export function AdasheFormingCard({
                     const member = memberById.get(uid);
                     if (!member) return null;
                     const name = getAdasheMemberDisplayName(member);
+                    const atTop = idx === 0;
+                    const atBottom = idx === customOrderIds.length - 1;
                     return (
                       <div
                         key={uid}
@@ -445,10 +405,14 @@ export function AdasheFormingCard({
                             type="button"
                             size="icon"
                             variant="outline"
-                            disabled={idx === 0}
+                            disabled={busy}
+                            aria-disabled={atTop || busy}
                             onClick={() => moveOrder(idx, -1)}
                             aria-label={`Move ${name} up`}
-                            className="h-8 w-8 rounded-lg"
+                            className={cn(
+                              "cp-tactile-press h-8 w-8 rounded-lg",
+                              atTop && "opacity-40"
+                            )}
                           >
                             <ArrowUp className="h-3.5 w-3.5" />
                           </Button>
@@ -456,10 +420,14 @@ export function AdasheFormingCard({
                             type="button"
                             size="icon"
                             variant="outline"
-                            disabled={idx === customOrderIds.length - 1}
+                            disabled={busy}
+                            aria-disabled={atBottom || busy}
                             onClick={() => moveOrder(idx, 1)}
                             aria-label={`Move ${name} down`}
-                            className="h-8 w-8 rounded-lg"
+                            className={cn(
+                              "cp-tactile-press h-8 w-8 rounded-lg",
+                              atBottom && "opacity-40"
+                            )}
                           >
                             <ArrowDown className="h-3.5 w-3.5" />
                           </Button>
@@ -471,9 +439,9 @@ export function AdasheFormingCard({
 
                 <Button
                   type="button"
-                  disabled={starting}
+                  disabled={busy}
                   onClick={handleActivate}
-                  className="h-12 w-full gap-2 rounded-xl text-sm font-bold shadow-sm"
+                  className="cp-tactile-press h-12 w-full gap-2 rounded-xl text-sm font-bold shadow-sm"
                 >
                   <Vote className="h-4 w-4" />
                   {starting ? "Submitting turn order…" : "Send Turn Order for Group Vote"}
@@ -495,9 +463,9 @@ export function AdasheFormingCard({
                 </div>
                 <Button
                   type="button"
-                  disabled={starting}
+                  disabled={busy}
                   onClick={handleActivate}
-                  className="h-12 w-full gap-2 rounded-xl text-sm font-bold shadow-sm"
+                  className="cp-tactile-press h-12 w-full gap-2 rounded-xl text-sm font-bold shadow-sm"
                 >
                   {circle.payout_order_mode === "random_draw" ? (
                     <Shuffle className="h-4 w-4" />
@@ -521,6 +489,54 @@ export function AdasheFormingCard({
           </div>
         )}
       </div>
+
+      {/* Native Leave / Remove Member Confirmation */}
+      <AlertDialog
+        open={Boolean(confirmRemoveTarget)}
+        onOpenChange={(next) => {
+          if (!next && !removingId) {
+            setConfirmRemoveTarget(null);
+          }
+        }}
+      >
+        <AlertDialogContent className="w-[calc(100%-2rem)] max-w-md rounded-2xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {confirmRemoveTarget?.isSelf
+                ? "Leave this Adashe circle?"
+                : `Remove ${confirmRemoveTarget?.name || "this member"}?`}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmRemoveTarget?.isSelf
+                ? `You’ll give up your spot in “${group.name}” before Round 1 starts. No money has been collected yet, and you’d need a new invite and organizer approval to rejoin.`
+                : `${confirmRemoveTarget?.name || "This member"} will lose their spot in “${group.name}” and the spot will open for someone else. No money has been collected yet.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="gap-2 sm:gap-2">
+            <AlertDialogCancel disabled={busy} className="h-11 rounded-xl">
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={busy}
+              onClick={(e) => {
+                e.preventDefault();
+                if (confirmRemoveTarget) {
+                  void executeRemoveOrLeave(confirmRemoveTarget);
+                }
+              }}
+              className="cp-tactile-press h-11 rounded-xl bg-destructive font-bold text-destructive-foreground hover:bg-destructive/90"
+            >
+              {removingId
+                ? confirmRemoveTarget?.isSelf
+                  ? "Leaving…"
+                  : "Removing…"
+                : confirmRemoveTarget?.isSelf
+                  ? "Leave Circle"
+                  : "Remove Member"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }

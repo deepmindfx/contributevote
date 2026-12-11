@@ -33,6 +33,7 @@ import {
 } from "@/services/supabase/adasheService";
 import { computeAdashePayoutFee } from "@/services/supabase/pricingService";
 import { useAdasheLanguage } from "@/lib/adasheI18n";
+import { triggerHaptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 
 interface AdasheTurnsTabProps {
@@ -77,7 +78,13 @@ export function AdasheTurnsTab({
   const [swapTarget, setSwapTarget] = useState<AdasheCycle | null>(null);
   const [swapReason, setSwapReason] = useState("");
   const [submittingSwap, setSubmittingSwap] = useState(false);
+  const [checklistFilter, setChecklistFilter] = useState<"all" | "waiting">("all");
   const submittingSwapRef = useRef(false);
+
+  const closeSwapDialog = () => {
+    setSwapTarget(null);
+    setSwapReason("");
+  };
 
   const activeMembers = members.filter(
     (m) => m.status === "active" || m.status === "defaulted"
@@ -94,6 +101,26 @@ export function AdasheTurnsTab({
     currentCyclePayments.map((p) => [p.user_id, p])
   );
 
+  // Sort checklist: Unpaid You → This round's collector → Waiting → Paid
+  const sortedActiveMembers = [...activeMembers].sort((a, b) => {
+    const rank = (m: AdasheMember) => {
+      const hasPaid = paidUserIds.has(m.user_id);
+      const isSelf = m.user_id === currentUserId;
+      const isCollector = currentCycle?.recipient_user_id === m.user_id;
+      if (isSelf && !hasPaid) return 0;
+      if (isCollector) return 1;
+      if (!hasPaid) return 2;
+      return 3;
+    };
+    return rank(a) - rank(b);
+  });
+  const waitingCount = activeMembers.filter((m) => !paidUserIds.has(m.user_id)).length;
+  const showChecklistFilter = activeMembers.length > 6;
+  const visibleChecklistMembers =
+    showChecklistFilter && checklistFilter === "waiting"
+      ? sortedActiveMembers.filter((m) => !paidUserIds.has(m.user_id))
+      : sortedActiveMembers;
+
   // Can current user swap with a future cycle?
   // User's own future turn must also be strictly upcoming (cycle_number > current_cycle_number)
   const myPosition = myMembership?.payout_position ?? null;
@@ -105,6 +132,7 @@ export function AdasheTurnsTab({
 
   const handleRequestSwap = async () => {
     if (!swapTarget || submittingSwapRef.current || submittingSwap) return;
+    triggerHaptic("confirm");
     submittingSwapRef.current = true;
     setSubmittingSwap(true);
     try {
@@ -122,8 +150,7 @@ export function AdasheTurnsTab({
       toast.success(
         `Swap request sent to ${swapTarget.recipient_name || "member"}! It will happen as soon as they accept.`
       );
-      setSwapTarget(null);
-      setSwapReason("");
+      closeSwapDialog();
       await onRefresh();
     } catch (err: any) {
       toast.error(err?.message || "Couldn’t send swap request.");
@@ -180,10 +207,56 @@ export function AdasheTurnsTab({
               </span>
               <span>{t.dueLabel} {fmtShortDate(currentCycle.due_date)}</span>
             </div>
+
+            {showChecklistFilter && (
+              <div
+                className="mt-3 inline-flex items-center gap-1 rounded-full border border-border/80 bg-background/80 p-0.5"
+                role="group"
+                aria-label="Filter round checklist"
+              >
+                <button
+                  type="button"
+                  aria-pressed={checklistFilter === "waiting"}
+                  onClick={() => {
+                    triggerHaptic("tap");
+                    setChecklistFilter("waiting");
+                  }}
+                  className={cn(
+                    "cp-tactile-press rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors tabular-nums",
+                    checklistFilter === "waiting"
+                      ? "bg-primary text-primary-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {t.waitingStatus} ({waitingCount})
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={checklistFilter === "all"}
+                  onClick={() => {
+                    triggerHaptic("tap");
+                    setChecklistFilter("all");
+                  }}
+                  className={cn(
+                    "cp-tactile-press rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors tabular-nums",
+                    checklistFilter === "all"
+                      ? "bg-primary text-primary-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  All ({activeMembers.length})
+                </button>
+              </div>
+            )}
           </div>
 
           <ul className="divide-y divide-border">
-            {activeMembers.map((member) => {
+            {visibleChecklistMembers.length === 0 ? (
+              <li className="px-5 py-6 text-center text-xs text-muted-foreground">
+                Everyone has paid this round!
+              </li>
+            ) : (
+            visibleChecklistMembers.map((member) => {
               const name = getAdasheMemberDisplayName(member);
               const hasPaid = paidUserIds.has(member.user_id);
               const payment = paymentByUserId.get(member.user_id);
@@ -207,14 +280,14 @@ export function AdasheTurnsTab({
                       {getInitials(name)}
                     </span>
                     <div className="min-w-0">
-                      <p className="flex flex-wrap items-center gap-1.5 truncate text-sm font-bold text-foreground">
+                      <p className="flex flex-wrap items-center gap-1.5 text-sm font-bold text-foreground">
                         <span className="truncate">{name}</span>
                         {isSelf && (
                           <span className="text-xs font-normal text-muted-foreground">(You)</span>
                         )}
                         {isRecipientThisRound && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300">
-                            <Crown className="h-3 w-3" />
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                            <Crown className="h-3 w-3 shrink-0" />
                             {t.collectsThisRound}
                           </span>
                         )}
@@ -237,7 +310,7 @@ export function AdasheTurnsTab({
                       type="button"
                       size="sm"
                       onClick={onOpenPay}
-                      className="h-9 gap-1.5 rounded-xl px-3.5 text-xs font-bold"
+                      className="cp-tactile-press h-9 gap-1.5 rounded-xl px-3.5 text-xs font-bold"
                     >
                       <Wallet className="h-3.5 w-3.5" />
                       {t.payNow}
@@ -250,7 +323,8 @@ export function AdasheTurnsTab({
                   )}
                 </li>
               );
-            })}
+            })
+            )}
           </ul>
         </Card>
       )}
@@ -302,7 +376,9 @@ export function AdasheTurnsTab({
                   key={cycle.id}
                   className={cn(
                     "flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5",
-                    isCurrent && "bg-primary/[0.04]"
+                    isMine
+                      ? "bg-emerald-500/[0.06] ring-1 ring-inset ring-emerald-500/20"
+                      : isCurrent && "bg-primary/[0.04]"
                   )}
                 >
                   <div className="flex min-w-0 items-center gap-3">
@@ -379,8 +455,11 @@ export function AdasheTurnsTab({
                         type="button"
                         size="sm"
                         variant="outline"
-                        onClick={() => setSwapTarget(cycle)}
-                        className="h-8 gap-1.5 rounded-xl px-2.5 text-xs font-semibold"
+                        onClick={() => {
+                          triggerHaptic("tap");
+                          setSwapTarget(cycle);
+                        }}
+                        className="cp-tactile-press h-8 gap-1.5 rounded-xl px-2.5 text-xs font-semibold"
                       >
                         <ArrowLeftRight className="h-3.5 w-3.5" />
                         {t.swapTurnButton}
@@ -399,8 +478,7 @@ export function AdasheTurnsTab({
         open={Boolean(swapTarget)}
         onOpenChange={(open) => {
           if (!open) {
-            setSwapTarget(null);
-            setSwapReason("");
+            closeSwapDialog();
           }
         }}
       >
@@ -440,7 +518,7 @@ export function AdasheTurnsTab({
             <Button
               type="button"
               variant="outline"
-              onClick={() => setSwapTarget(null)}
+              onClick={closeSwapDialog}
               className="h-11 rounded-xl"
             >
               Cancel
@@ -449,7 +527,7 @@ export function AdasheTurnsTab({
               type="button"
               disabled={submittingSwap}
               onClick={handleRequestSwap}
-              className="h-11 rounded-xl font-bold"
+              className="cp-tactile-press h-11 rounded-xl font-bold"
             >
               {submittingSwap ? "Sending…" : "Send Swap Request"}
             </Button>

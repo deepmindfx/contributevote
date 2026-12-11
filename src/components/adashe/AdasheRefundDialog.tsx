@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, RotateCcw, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { TransactionPinDialog } from "@/components/security/TransactionPinDialog";
 import { AdasheService, type AdasheCycle } from "@/services/supabase/adasheService";
+import { triggerHaptic } from "@/lib/haptics";
 
 interface AdasheRefundDialogProps {
   open: boolean;
@@ -42,11 +43,26 @@ export function AdasheRefundDialog({
   const collected = Number(currentCycle?.collected_amount || 0);
   const roundNum = currentCycle?.cycle_number || 1;
 
+  useEffect(() => {
+    if (!open) {
+      setPinOpen(false);
+      setReason("");
+    }
+  }, [open]);
+
+  const closeDialog = () => {
+    setPinOpen(false);
+    setReason("");
+    onOpenChange(false);
+  };
+
   const handleContinue = () => {
     if (reason.trim().length < 5) {
+      triggerHaptic("error");
       toast.error("Please add a short reason so members understand why you’re proposing this.");
       return;
     }
+    triggerHaptic("confirm");
     setPinOpen(true);
   };
 
@@ -78,7 +94,14 @@ export function AdasheRefundDialog({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog
+        open={open && !pinOpen}
+        onOpenChange={(next) => {
+          if (!next && !pinOpen) {
+            closeDialog();
+          }
+        }}
+      >
         <DialogContent className="w-[calc(100%-2rem)] max-w-md rounded-2xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-destructive">
@@ -144,7 +167,7 @@ export function AdasheRefundDialog({
             <Button
               type="button"
               variant="outline"
-              onClick={() => onOpenChange(false)}
+              onClick={closeDialog}
               className="h-11 rounded-xl"
             >
               Keep Circle
@@ -154,7 +177,7 @@ export function AdasheRefundDialog({
               variant="destructive"
               onClick={handleContinue}
               disabled={reason.trim().length < 5}
-              className="h-11 rounded-xl font-bold"
+              className="cp-tactile-press h-11 rounded-xl font-bold"
             >
               Continue with PIN
             </Button>

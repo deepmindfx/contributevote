@@ -1,6 +1,6 @@
 import { GroupCoverImage } from "@/components/contribution/GroupCover";
 import { useState, useEffect, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import Header from "@/components/layout/Header";
 import BrandLoader from "@/components/ui/BrandLoader";
@@ -40,16 +40,61 @@ import {
   SpotlightBadge,
   VerifiedCrowdfunderBadge,
 } from "@/components/contribution/VerifiedCrowdfunderBadge";
+import { triggerHaptic } from "@/lib/haptics";
+import { cn } from "@/lib/utils";
 
 const ITEMS_PER_PAGE = 9;
+type GroupTypeFilter = "all" | "adashe" | "standard";
+
+function parseTypeParam(raw: string | null): GroupTypeFilter {
+  if (raw === "adashe" || raw === "standard") return raw;
+  return "all";
+}
 
 const AllGroups = () => {
   const { contributions, loading: isLoading } = useSupabaseContribution();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const typeParam = parseTypeParam(searchParams.get("type"));
   const [sortBy, setSortBy] = useState<"date" | "category" | "progress">("date");
   const [showArchived, setShowArchived] = useState(false);
   const [filterCategory, setFilterCategory] = useState<string>("all");
-  const [filterType, setFilterType] = useState<"all" | "standard" | "adashe">("all");
+  const [filterType, setFilterType] = useState<GroupTypeFilter>(typeParam);
   const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    setFilterType(typeParam);
+    if (typeParam === "adashe") {
+      setFilterCategory("all");
+    }
+  }, [typeParam]);
+
+  const selectFilterType = (next: GroupTypeFilter, withHaptic = false) => {
+    if (withHaptic) triggerHaptic("tap");
+    setFilterType(next);
+    if (next === "adashe") {
+      setFilterCategory("all");
+    }
+    setSearchParams(
+      (prev) => {
+        const updated = new URLSearchParams(prev);
+        if (next === "all") updated.delete("type");
+        else updated.set("type", next);
+        return updated;
+      },
+      { replace: true }
+    );
+  };
+
+  const typeCounts = useMemo(() => {
+    const visible = contributions.filter((g) => showArchived || !g.archived);
+    let adashe = 0;
+    let standard = 0;
+    for (const g of visible) {
+      if ((g as { group_type?: string }).group_type === "adashe") adashe++;
+      else standard++;
+    }
+    return { all: visible.length, adashe, standard };
+  }, [contributions, showArchived]);
 
   const adasheIds = useMemo(
     () => contributions.filter((g) => (g as any).group_type === "adashe").map((g) => g.id),
@@ -89,6 +134,13 @@ const AllGroups = () => {
     const activeList = sortedContributions.filter((g) => !g.archived);
     const totalPooled = activeList.reduce((sum, g) => sum + Number(g.current_amount || 0), 0);
     const totalTarget = activeList.reduce((sum, g) => sum + Number(g.target_amount || 0), 0);
+    const adasheCombinedPot = activeList.reduce((sum, g) => {
+      const circle = adasheMap[g.id];
+      const pot = circle
+        ? Number(circle.contribution_amount) * circle.member_limit
+        : Number(g.target_amount || 0);
+      return sum + (Number.isFinite(pot) ? pot : 0);
+    }, 0);
     const overallProgress =
       totalTarget > 0 ? Math.min(100, Math.round((totalPooled / totalTarget) * 100)) : 0;
 
@@ -96,9 +148,10 @@ const AllGroups = () => {
       count: activeList.length,
       totalPooled,
       totalTarget,
+      adasheCombinedPot,
       overallProgress,
     };
-  }, [sortedContributions]);
+  }, [sortedContributions, adasheMap]);
 
   const totalPages = Math.ceil(sortedContributions.length / ITEMS_PER_PAGE);
   const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
@@ -163,18 +216,32 @@ const AllGroups = () => {
             </div>
           </div>
           {!isLoading && portfolioStats.count > 0 && (
-            <div className="mt-5">
-              <p className="panel-kicker text-sm font-medium">Raised across {portfolioStats.count} listed {portfolioStats.count === 1 ? "group" : "groups"}</p>
-              <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                <p className="text-[clamp(1.9rem,6vw,2.8rem)] font-semibold leading-tight tracking-[-.055em] tabular-nums break-words">
-                  ₦{portfolioStats.totalPooled.toLocaleString()}
+            filterType === "adashe" ? (
+              <div className="mt-5">
+                <p className="panel-kicker text-sm font-medium">
+                  {portfolioStats.count} active Adashe {portfolioStats.count === 1 ? "circle" : "circles"}
                 </p>
-                <p className="panel-kicker text-sm tabular-nums">of ₦{portfolioStats.totalTarget.toLocaleString()} combined goal</p>
+                <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <p className="text-[clamp(1.9rem,6vw,2.8rem)] font-semibold leading-tight tracking-[-.055em] tabular-nums break-words">
+                    ₦{portfolioStats.adasheCombinedPot.toLocaleString("en-NG")}
+                  </p>
+                  <p className="panel-kicker text-sm">combined pot per round</p>
+                </div>
               </div>
-              <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/15" role="progressbar" aria-label="Combined funding progress" aria-valuenow={portfolioStats.overallProgress}>
-                <div className="h-full rounded-full bg-[#dcf6b8]" style={{ width: portfolioStats.overallProgress + "%" }} />
+            ) : (
+              <div className="mt-5">
+                <p className="panel-kicker text-sm font-medium">Raised across {portfolioStats.count} listed {portfolioStats.count === 1 ? "group" : "groups"}</p>
+                <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <p className="text-[clamp(1.9rem,6vw,2.8rem)] font-semibold leading-tight tracking-[-.055em] tabular-nums break-words">
+                    ₦{portfolioStats.totalPooled.toLocaleString()}
+                  </p>
+                  <p className="panel-kicker text-sm tabular-nums">of ₦{portfolioStats.totalTarget.toLocaleString()} combined goal</p>
+                </div>
+                <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/15" role="progressbar" aria-label="Combined funding progress" aria-valuenow={portfolioStats.overallProgress}>
+                  <div className="h-full rounded-full bg-[#dcf6b8]" style={{ width: portfolioStats.overallProgress + "%" }} />
+                </div>
               </div>
-            </div>
+            )
           )}
         </section>
 
@@ -210,7 +277,7 @@ const AllGroups = () => {
                 <div className="space-y-4">
                   <div className="space-y-1.5">
                     <label htmlFor="group-type-filter" className="text-sm font-medium">Type</label>
-                    <Select value={filterType} onValueChange={(v) => setFilterType(v as typeof filterType)}>
+                    <Select value={filterType} onValueChange={(v) => selectFilterType(v as GroupTypeFilter)}>
                       <SelectTrigger id="group-type-filter"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="all">All groups</SelectItem>
@@ -255,6 +322,53 @@ const AllGroups = () => {
                 <DialogClose asChild><Button className="w-full">Show groups</Button></DialogClose>
               </DialogContent>
             </Dialog>
+          </div>
+
+          {/* 1-Tap Group Type Segmented Filter Bar */}
+          <div
+            className="grid grid-cols-3 gap-1 rounded-2xl border bg-muted/45 p-1"
+            role="tablist"
+            aria-label="Filter groups by type"
+          >
+            {(
+              [
+                { value: "all" as const, label: "All", count: typeCounts.all },
+                { value: "adashe" as const, label: "Adashe", count: typeCounts.adashe },
+                { value: "standard" as const, label: "Goal Pools", count: typeCounts.standard },
+              ] as const
+            ).map((tab) => {
+              const active = filterType === tab.value;
+              return (
+                <button
+                  key={tab.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => selectFilterType(tab.value, true)}
+                  className={cn(
+                    "cp-tactile-press inline-flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-all sm:text-sm",
+                    active
+                      ? "bg-card text-primary shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {tab.value === "adashe" && <Repeat className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                  <span className="truncate">{tab.label}</span>
+                  {!isLoading && (
+                    <span
+                      className={cn(
+                        "rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums",
+                        active
+                          ? "bg-primary/12 text-primary"
+                          : "bg-muted text-muted-foreground"
+                      )}
+                    >
+                      {tab.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
 
         {/* Content */}
@@ -366,11 +480,15 @@ const AllGroups = () => {
                               className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-accent text-primary"
                               aria-hidden="true"
                             >
-                              <CategoryIcon category={contribution.category} size={20} />
+                              {isAdashe ? (
+                                <Repeat className="h-5 w-5" />
+                              ) : (
+                                <CategoryIcon category={contribution.category} size={20} />
+                              )}
                             </span>
                             <div className="min-w-0">
                               <span className="inline-block text-[11px] font-semibold uppercase tracking-wide text-primary">
-                                {getCategoryLabel(contribution.category)}
+                                {isAdashe ? "ADASHE CIRCLE" : getCategoryLabel(contribution.category)}
                               </span>
                               <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                                 {isPublic ? (

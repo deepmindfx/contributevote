@@ -1,11 +1,23 @@
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const steps = ["Goal", "Settings"];
+const STANDARD_STEPS = ["Goal", "Settings"];
+const ADASHE_STEPS = ["Setup", "Turns & Rules"];
 
-export default function StepIndicator({ currentStep }: { currentStep: number }) {
+export default function StepIndicator({
+  currentStep,
+  isAdashe = false,
+}: {
+  currentStep: number;
+  isAdashe?: boolean;
+}) {
+  const steps = isAdashe ? ADASHE_STEPS : STANDARD_STEPS;
+
   return (
-    <ol className="grid grid-cols-2 gap-2" aria-label="Group setup progress">
+    <ol
+      className="grid grid-cols-2 gap-2"
+      aria-label={isAdashe ? "Adashe circle setup progress" : "Group setup progress"}
+    >
       {steps.map((label, index) => {
         const completed = index + 1 < currentStep;
         const active = index + 1 === currentStep;

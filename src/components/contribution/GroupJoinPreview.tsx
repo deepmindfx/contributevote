@@ -31,6 +31,7 @@ export function GroupJoinPreview({
   headerAction,
   topContent,
   hideStandardRules = false,
+  isAdasheInvite,
   fallbackAction,
   onRetry,
   children,
@@ -42,11 +43,15 @@ export function GroupJoinPreview({
   headerAction?: ReactNode;
   topContent?: ReactNode;
   hideStandardRules?: boolean;
+  isAdasheInvite?: boolean;
   fallbackAction?: ReactNode;
   onRetry?: () => void;
   children?: ReactNode;
 }) {
   const { isAuthenticated } = useSupabaseUser();
+  const isAdashe = isAdasheInvite ?? group?.group_type === "adashe";
+  const backTo = isAdashe ? (isAuthenticated ? "/all-groups" : "/") : "/discover";
+  const backLabel = isAdashe ? (isAuthenticated ? "My Groups" : "Home") : "Back to Public Pools";
   const title = group?.name || (loading ? "Group preview" : "Group unavailable");
   const startPath = isAuthenticated ? "/create-group" : "/auth?mode=signup";
 
@@ -72,11 +77,11 @@ export function GroupJoinPreview({
           <div className="mx-auto max-w-2xl px-4 sm:px-6 relative z-10">
             <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
               <Link
-                to="/discover"
+                to={backTo}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-[#0f1729] shadow-sm transition-colors hover:bg-[#edf3f0]"
               >
                 <ArrowLeft size={15} aria-hidden="true" />
-                Back to Public Pools
+                {backLabel}
               </Link>
               {headerAction}
             </div>

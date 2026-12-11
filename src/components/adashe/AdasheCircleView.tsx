@@ -50,10 +50,10 @@ import {
   formatAdashePayoutFeeLabel,
 } from "@/services/supabase/pricingService";
 import { useAdasheLanguage } from "@/lib/adasheI18n";
+import { triggerHaptic } from "@/lib/haptics";
 import { AdasheLanguageSwitcher } from "./AdasheLanguageSwitcher";
 import {
   AdasheCelebrationBanner,
-  triggerAdasheHaptic,
   type AdasheCelebrationState,
 } from "./AdasheCelebrationBanner";
 import { AdasheFormingCard } from "./AdasheFormingCard";
@@ -103,6 +103,14 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
   const attemptIdRef = useRef<string | null>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
   const proposalIdsRef = useRef<Set<string>>(new Set());
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const queryKey = ["adashe-circle", groupId, user?.id] as const;
 
@@ -125,6 +133,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
       if (refreshWallet) needsUserRefresh = true;
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
+        if (!mountedRef.current) return;
         const shouldRefreshWallet = needsUserRefresh;
         needsUserRefresh = false;
         void queryClient.invalidateQueries({ queryKey });
@@ -204,6 +213,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
         await uploadGroupCoverImageWithMeta(user.id, file);
       await updateGroupCoverImage(data.group.id, coverReference);
       primeGroupCoverCache(user.id, coverReference, previewDataUrl);
+      if (!mountedRef.current) return;
       toast.success(
         originalBytes > compressedBytes
           ? `Cover updated (${formatByteSize(originalBytes)} → ${formatByteSize(compressedBytes)} HD)`
@@ -211,9 +221,13 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
       );
       await handleRefreshAll();
     } catch (err: any) {
-      toast.error(err?.message || "Couldn’t update cover photo.");
+      if (mountedRef.current) {
+        toast.error(err?.message || "Couldn’t update cover photo.");
+      }
     } finally {
-      setIsUploadingCover(false);
+      if (mountedRef.current) {
+        setIsUploadingCover(false);
+      }
     }
   };
 
@@ -222,12 +236,17 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
     setIsRemovingCover(true);
     try {
       await updateGroupCoverImage(data.group.id, null);
+      if (!mountedRef.current) return;
       toast.success("Cover photo removed.");
       await handleRefreshAll();
     } catch (err: any) {
-      toast.error(err?.message || "Couldn’t remove cover photo.");
+      if (mountedRef.current) {
+        toast.error(err?.message || "Couldn’t remove cover photo.");
+      }
     } finally {
-      setIsRemovingCover(false);
+      if (mountedRef.current) {
+        setIsRemovingCover(false);
+      }
     }
   };
 
@@ -294,6 +313,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
     (my_membership?.status === "active" || my_membership?.status === "defaulted");
   const showFundWallet =
     canPayCurrentRound && !hasPaidCurrentRound && walletBalance < requiredAmount;
+  const walletShortfall = Math.max(0, requiredAmount - walletBalance);
   const showSecondaryFlyer =
     circle.circle_status !== "forming" &&
     circle.circle_status !== "completed" &&
@@ -315,16 +335,14 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
       : "₦0.00 (0%)";
   const heroProgressPct = isPendingApproval
     ? null
-    : circle.circle_status === "forming"
-      ? Math.min(100, Math.round((activeMembersCount / Math.max(1, circle.member_limit)) * 100))
-      : circle.circle_status === "active" && currentCycle
-        ? Math.min(
-            100,
-            Math.round((currentCycle.paid_count / Math.max(1, circle.member_limit)) * 100)
-          )
-        : circle.circle_status === "completed"
-          ? 100
-          : null;
+    : circle.circle_status === "active" && currentCycle
+      ? Math.min(
+          100,
+          Math.round((currentCycle.paid_count / Math.max(1, circle.member_limit)) * 100)
+        )
+      : circle.circle_status === "completed"
+        ? 100
+        : null;
   const pendingActionableVotes = proposals.filter((p) => {
     if (p.status !== "pending") return false;
     if (p.my_vote !== null && p.my_vote !== undefined) return false;
@@ -361,11 +379,13 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
   const handleOpenPay = () => {
     if (!currentCycle || circle.circle_status !== "active") return;
     if (walletBalance < requiredAmount) {
+      triggerHaptic("error");
       toast.error(
         `You need ₦${requiredAmount.toLocaleString("en-NG")} in your wallet (current balance: ₦${walletBalance.toLocaleString("en-NG")}).`
       );
       return;
     }
+    triggerHaptic("confirm");
     const snapshot = {
       id: currentCycle.id,
       cycle_number: currentCycle.cycle_number,
@@ -399,16 +419,18 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
         throw new Error(res.error || "Couldn’t complete your round payment.");
       }
 
-      setPinDialogOpen(false);
       lockedPayCycleRef.current = null;
-      setLockedPayCycle(null);
       attemptIdRef.current = null;
+      if (!mountedRef.current) return;
+
+      setPinDialogOpen(false);
+      setLockedPayCycle(null);
 
       const netPaidOut = Number(res.payout?.net_amount ?? payoutBreakdown.net);
       const payoutFeeCharged = Number(res.payout?.fee ?? payoutBreakdown.fee);
 
       if (res.payout_triggered) {
-        triggerAdasheHaptic([18, 45, 24, 45, 32]);
+        triggerHaptic("celebrate");
         const recipientLabel = targetCycle.recipient_name || "the round recipient";
         toast.success(
           `Round ${targetCycle.cycle_number} complete! ₦${netPaidOut.toLocaleString(
@@ -428,7 +450,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
           canViewReceipt: true,
         });
       } else {
-        triggerAdasheHaptic([14, 30, 18]);
+        triggerHaptic("success");
         const nextPaidCount = res.paid_count || targetCycle.paid_count + 1;
         const remainingCount = Math.max(0, circle.member_limit - nextPaidCount);
         toast.success(
@@ -479,12 +501,27 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
       await handleRefreshAll();
     } finally {
       payingRef.current = false;
-      setPaying(false);
+      if (mountedRef.current) {
+        setPaying(false);
+      }
     }
   };
 
-  const handleCopyInviteLink = async () => {
+  const handleShareInviteLink = async () => {
+    triggerHaptic("confirm");
     const url = `${window.location.origin}/join/${group.id}`;
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title: `Join ${group.name} (${t.term})`,
+          text: `Join our private ${t.term} circle "${group.name}" on CollectiPay — ₦${requiredAmount.toLocaleString("en-NG")} per round (${activeMembersCount}/${circle.member_limit} joined).`,
+          url,
+        });
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+      }
+    }
     try {
       await navigator.clipboard.writeText(url);
       toast.success("Private invite link copied!");
@@ -540,7 +577,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
 
           <div className="relative z-10">
             {/* Top Utility Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
               <Button
                 type="button"
                 variant="ghost"
@@ -551,7 +588,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
                 {t.backToGroups}
               </Button>
 
-              <div className="flex flex-wrap items-center justify-end gap-1.5">
+              <div className="flex shrink-0 items-center justify-end gap-1.5">
                 <AdasheLanguageSwitcher lang={lang} onChange={setLang} variant="hero" />
                 {isCreator && (
                   <div className="inline-flex items-center overflow-hidden rounded-full border border-white/20 bg-white/12 backdrop-blur-sm">
@@ -569,26 +606,31 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
                           ? "Change background cover photo"
                           : "Add a background cover photo for this circle"
                       }
-                      className="inline-flex h-7 items-center gap-1.5 px-2.5 text-[11px] font-bold text-white transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#dbf5b4] disabled:opacity-60"
+                      className="cp-tactile-press inline-flex h-7 items-center gap-1.5 px-2 text-[11px] font-bold text-white transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#dbf5b4] disabled:opacity-60 sm:px-2.5"
                     >
                       {group.cover_image_url ? (
                         <Camera className="h-3.5 w-3.5 shrink-0 opacity-90" aria-hidden="true" />
                       ) : (
                         <ImagePlus className="h-3.5 w-3.5 shrink-0 opacity-90" aria-hidden="true" />
                       )}
-                      <span>{group.cover_image_url ? "Change cover" : "Add cover"}</span>
+                      <span className="hidden sm:inline">
+                        {group.cover_image_url ? "Change cover" : "Add cover"}
+                      </span>
                     </button>
                     {group.cover_image_url && (
                       <button
                         type="button"
                         disabled={isUploadingCover || isRemovingCover}
+                        aria-busy={isRemovingCover}
                         onClick={() => void handleRemoveCover()}
                         aria-label="Remove circle cover photo"
                         title="Remove background cover photo"
-                        className="inline-flex h-7 items-center gap-1 border-l border-white/20 px-2 text-[11px] font-semibold text-white/85 transition-colors hover:bg-rose-500/30 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#dbf5b4] disabled:opacity-60"
+                        className="cp-tactile-press inline-flex h-7 items-center gap-1 border-l border-white/20 px-2 text-[11px] font-semibold text-white/85 transition-colors hover:bg-rose-500/30 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#dbf5b4] disabled:opacity-60"
                       >
                         <Trash2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        <span>{isRemovingCover ? "Removing…" : "Remove"}</span>
+                        <span className="hidden sm:inline">
+                          {isRemovingCover ? "Removing…" : "Remove"}
+                        </span>
                       </button>
                     )}
                   </div>
@@ -712,12 +754,12 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
                         organizerName={user?.name || undefined}
                         triggerLabel={t.promoFlyerShort}
                         triggerVariant="secondary"
-                        triggerClassName="app-panel-primary h-11 min-h-0 w-full min-w-0 justify-center gap-1.5 rounded-xl px-3 text-xs font-extrabold shadow-sm transition-all active:scale-[0.98] sm:w-auto sm:px-5 sm:text-sm lg:w-full lg:px-3 lg:text-xs xl:text-[13px] [&>span]:truncate"
+                        triggerClassName="app-panel-primary cp-tactile-press h-11 min-h-0 w-full min-w-0 justify-center gap-1.5 rounded-xl px-3 text-xs font-extrabold shadow-sm sm:w-auto sm:px-5 sm:text-sm lg:w-full lg:px-3 lg:text-xs xl:text-[13px] [&>span]:truncate"
                       />
                       <Button
                         type="button"
-                        onClick={handleCopyInviteLink}
-                        className="app-panel-secondary h-11 min-h-0 w-full min-w-0 justify-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-all active:scale-[0.98] sm:w-auto sm:px-5 sm:text-sm lg:w-full lg:px-3 lg:text-xs xl:text-[13px]"
+                        onClick={() => void handleShareInviteLink()}
+                        className="app-panel-secondary cp-tactile-press h-11 min-h-0 w-full min-w-0 justify-center gap-1.5 rounded-xl px-3 text-xs font-bold sm:w-auto sm:px-5 sm:text-sm lg:w-full lg:px-3 lg:text-xs xl:text-[13px]"
                       >
                         <Share2 className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
                         <span className="truncate">{t.shareInviteLink}</span>
@@ -726,8 +768,8 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
                   ) : (
                     <Button
                       type="button"
-                      onClick={handleCopyInviteLink}
-                      className="app-panel-primary h-12 w-full justify-center gap-2 rounded-2xl px-6 text-sm font-extrabold shadow-md transition-all active:scale-[0.98] sm:w-auto lg:w-full"
+                      onClick={() => void handleShareInviteLink()}
+                      className="app-panel-primary cp-tactile-press h-12 w-full justify-center gap-2 rounded-2xl px-6 text-sm font-extrabold shadow-md sm:w-auto lg:w-full"
                     >
                       <Share2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                       <span className="truncate">{t.shareInviteLink}</span>
@@ -738,8 +780,11 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
                 {circle.circle_status === "voting_schedule" && !isPendingApproval && (
                   <Button
                     type="button"
-                    onClick={() => setActiveTab("votes")}
-                    className="app-panel-primary h-12 w-full justify-center gap-2 rounded-2xl px-6 text-sm font-extrabold shadow-md transition-all active:scale-[0.98] sm:w-auto lg:w-full"
+                    onClick={() => {
+                      triggerHaptic("tap");
+                      setActiveTab("votes");
+                    }}
+                    className="app-panel-primary cp-tactile-press h-12 w-full justify-center gap-2 rounded-2xl px-6 text-sm font-extrabold shadow-md sm:w-auto lg:w-full"
                   >
                     <Vote className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span className="truncate">{t.voteOnTurnOrder}</span>
@@ -758,7 +803,8 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
                       {myCurrentPayment && (
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            triggerHaptic("tap");
                             setReceiptModal({
                               kind: "contribution",
                               title: "Adashe Round Payment",
@@ -779,19 +825,51 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
                                 { label: "Contribution Fee", value: "₦0.00 (Free)", highlight: true },
                                 { label: "Round Payout Fee", value: payoutFeeDisplay },
                               ],
-                            })
-                          }
-                          className="shrink-0 rounded-lg bg-[#0c3027]/12 px-2.5 py-1.5 text-xs font-bold text-[#0c3027] transition-colors hover:bg-[#0c3027]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0c3027]"
+                            });
+                          }}
+                          className="cp-tactile-press shrink-0 rounded-lg bg-[#0c3027]/12 px-2.5 py-1.5 text-xs font-bold text-[#0c3027] transition-colors hover:bg-[#0c3027]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0c3027]"
                         >
                           {t.receiptLabel}
                         </button>
                       )}
                     </div>
+                  ) : showFundWallet ? (
+                    <div className="space-y-1.5">
+                      <Button
+                        asChild
+                        className="app-panel-primary cp-tactile-press h-12 w-full justify-center gap-2 rounded-2xl px-5 text-sm font-extrabold shadow-md sm:w-auto lg:w-full"
+                      >
+                        <Link
+                          to="/dashboard?wallet=add"
+                          onClick={() => triggerHaptic("confirm")}
+                        >
+                          <PlusCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span className="truncate">
+                            Fund Wallet to Pay (Need ₦{walletShortfall.toLocaleString("en-NG")} more)
+                          </span>
+                        </Link>
+                      </Button>
+                      <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-[#c7e7d8] tabular-nums">
+                        <span>
+                          Wallet balance:{" "}
+                          <strong className="text-white">
+                            ₦{walletBalance.toLocaleString("en-NG")}
+                          </strong>
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          Round {currentCycle.cycle_number} needs{" "}
+                          <strong className="text-[#dbf5b4]">
+                            ₦{requiredAmount.toLocaleString("en-NG")}
+                          </strong>
+                        </span>
+                      </p>
+                    </div>
                   ) : (
                     <Button
                       type="button"
                       onClick={handleOpenPay}
-                      className="app-panel-primary h-12 w-full justify-center gap-2 rounded-2xl px-6 text-sm font-extrabold shadow-md transition-all active:scale-[0.98] sm:w-auto lg:w-full"
+                      className="app-panel-primary cp-tactile-press h-12 w-full justify-center gap-2 rounded-2xl px-6 text-sm font-extrabold shadow-md sm:w-auto lg:w-full"
                     >
                       <Wallet className="h-4 w-4 shrink-0" aria-hidden="true" />
                       <span className="truncate">
@@ -804,47 +882,17 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
                   )
                 )}
 
-                {(showFundWallet || showSecondaryFlyer) && (
-                  <div
-                    className={cn(
-                      "gap-2",
-                      showFundWallet && showSecondaryFlyer
-                        ? "grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center lg:grid lg:grid-cols-2"
-                        : "flex flex-wrap items-center"
-                    )}
-                  >
-                    {showFundWallet && (
-                      <Button
-                        asChild
-                        variant="ghost"
-                        className={cn(
-                          "app-panel-secondary h-10 min-h-0 justify-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition-all active:scale-[0.98]",
-                          showSecondaryFlyer && "w-full min-w-0 sm:w-auto lg:w-full"
-                        )}
-                      >
-                        <Link to="/dashboard?wallet=add">
-                          <PlusCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          <span className="truncate">
-                            {t.fundWallet(`₦${walletBalance.toLocaleString("en-NG")}`)}
-                          </span>
-                        </Link>
-                      </Button>
-                    )}
-
-                    {showSecondaryFlyer && (
-                      <AdasheFlyerStudioDialog
-                        group={group}
-                        circle={circle}
-                        spotsFilled={activeMembersCount}
-                        organizerName={user?.name || undefined}
-                        triggerLabel={t.promoFlyerShort}
-                        triggerVariant="ghost"
-                        triggerClassName={cn(
-                          "app-panel-secondary h-10 min-h-0 justify-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition-all active:scale-[0.98] [&>span]:truncate",
-                          showFundWallet && "w-full min-w-0 sm:w-auto lg:w-full"
-                        )}
-                      />
-                    )}
+                {showSecondaryFlyer && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <AdasheFlyerStudioDialog
+                      group={group}
+                      circle={circle}
+                      spotsFilled={activeMembersCount}
+                      organizerName={user?.name || undefined}
+                      triggerLabel={t.promoFlyerShort}
+                      triggerVariant="ghost"
+                      triggerClassName="app-panel-secondary cp-tactile-press h-10 min-h-0 justify-center gap-1.5 rounded-xl px-3.5 text-xs font-bold [&>span]:truncate"
+                    />
                   </div>
                 )}
               </div>
@@ -875,7 +923,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
               isCreator={isCreator}
               onRefresh={handleRefreshAll}
               onStarted={(info) => {
-                triggerAdasheHaptic([16, 40, 22]);
+                triggerHaptic("celebrate");
                 setCelebration({
                   id: Date.now(),
                   kind: "turns_drawn",
@@ -904,25 +952,28 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
           {!isPendingApproval && (
           <Tabs
             value={activeTab}
-            onValueChange={(v) => setActiveTab(v as "turns" | "votes" | "history")}
+            onValueChange={(v) => {
+              triggerHaptic("tap");
+              setActiveTab(v as "turns" | "votes" | "history");
+            }}
           >
             <TabsList className="app-segmented grid w-full grid-cols-3 bg-muted/60 p-1">
-              <TabsTrigger value="turns" className="gap-1.5 text-xs sm:text-sm">
-                <Repeat className="h-4 w-4" />
-                <span>{t.tabTurns}</span>
+              <TabsTrigger value="turns" className="min-w-0 gap-1.5 px-1.5 text-xs sm:px-3 sm:text-sm">
+                <Repeat className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">{t.tabTurns}</span>
               </TabsTrigger>
-              <TabsTrigger value="votes" className="gap-1.5 text-xs sm:text-sm">
-                <Vote className="h-4 w-4" />
-                <span>{t.tabVotesRules}</span>
+              <TabsTrigger value="votes" className="min-w-0 gap-1.5 px-1.5 text-xs sm:px-3 sm:text-sm">
+                <Vote className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">{t.tabVotesRules}</span>
                 {pendingActionableVotes > 0 && (
-                  <span className="rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-extrabold text-primary-foreground tabular-nums">
+                  <span className="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-extrabold text-primary-foreground tabular-nums">
                     {pendingActionableVotes}
                   </span>
                 )}
               </TabsTrigger>
-              <TabsTrigger value="history" className="gap-1.5 text-xs sm:text-sm">
-                <History className="h-4 w-4" />
-                <span>{t.tabHistory}</span>
+              <TabsTrigger value="history" className="min-w-0 gap-1.5 px-1.5 text-xs sm:px-3 sm:text-sm">
+                <History className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">{t.tabHistory}</span>
               </TabsTrigger>
             </TabsList>
 
@@ -953,7 +1004,7 @@ export function AdasheCircleView({ groupId }: AdasheCircleViewProps) {
                 currentUserId={user?.id || ""}
                 onRefresh={handleRefreshAll}
                 onVoteRecorded={(info) => {
-                  triggerAdasheHaptic(14);
+                  triggerHaptic("success");
                   setCelebration({
                     id: Date.now(),
                     kind: "vote_recorded",

@@ -26,7 +26,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ADASHE_LANGUAGES, type AdasheLanguageCode } from "@/lib/adasheI18n";
-import { triggerAdasheHaptic } from "./AdasheCelebrationBanner";
+import { triggerHaptic } from "@/lib/haptics";
 import {
   ExplainerSoundEngine,
   getExplainerAudioUrl,
@@ -150,7 +150,7 @@ export function AdasheHowItWorksVideo({
 
   const setLang = useCallback(
     (next: AdasheLanguageCode) => {
-      triggerAdasheHaptic(8);
+      triggerHaptic("tap");
       if (controlledLang === undefined) {
         setInternalLang(next);
       }
@@ -646,7 +646,7 @@ export function AdasheHowItWorksVideo({
   }, [clearPendingMetadataListener]);
 
   const handleToggleMute = useCallback(() => {
-    triggerAdasheHaptic(8);
+    triggerHaptic("tap");
     const nextMuted = !mutedRef.current;
     mutedRef.current = nextMuted;
     setMuted(nextMuted);
@@ -685,7 +685,7 @@ export function AdasheHowItWorksVideo({
   ]);
 
   const handlePlayPause = useCallback(() => {
-    triggerAdasheHaptic(10);
+    triggerHaptic("tap");
     if (ended || elapsedMsRef.current >= totalDurationMs - 50) {
       // Restart from 0
       unlockAudioOnGesture();
@@ -702,6 +702,13 @@ export function AdasheHowItWorksVideo({
       setSceneNonce((n) => n + 1);
       setIsPlaying(true);
       stopSceneFallbackSpeech();
+      if (audioElRef.current && audioElRef.current.readyState >= 1) {
+        try {
+          audioElRef.current.currentTime = 0;
+        } catch {
+          // Ignore seek error while metadata is loading
+        }
+      }
       if (audioModeRef.current === "elevenlabs" && !mutedRef.current) {
         startHtmlAudioAt(0);
       } else if (audioModeRef.current === "fallback" && !mutedRef.current) {
@@ -745,7 +752,7 @@ export function AdasheHowItWorksVideo({
   ]);
 
   const handleRestart = useCallback(() => {
-    triggerAdasheHaptic(10);
+    triggerHaptic("tap");
     unlockAudioOnGesture();
     elapsedMsRef.current = 0;
     firedBeatsRef.current.clear();
@@ -760,6 +767,13 @@ export function AdasheHowItWorksVideo({
     setSceneNonce((n) => n + 1);
     setIsPlaying(true);
     stopSceneFallbackSpeech();
+    if (audioElRef.current && audioElRef.current.readyState >= 1) {
+      try {
+        audioElRef.current.currentTime = 0;
+      } catch {
+        // Ignore seek error while metadata is loading
+      }
+    }
     if (audioModeRef.current === "elevenlabs" && !mutedRef.current) {
       startHtmlAudioAt(0);
     } else if (audioModeRef.current === "fallback" && !mutedRef.current) {
@@ -791,10 +805,19 @@ export function AdasheHowItWorksVideo({
         setIsPlaying(true);
         if (audioModeRef.current === "elevenlabs" && !mutedRef.current) {
           startHtmlAudioAt(clamped / 1000);
-        } else if (audioModeRef.current === "fallback" && !mutedRef.current) {
-          lastSpokenSceneRef.current = targetScene;
-          ensureSoundEngine().playCue("scene_whoosh");
-          speakSceneFallback(copy.scenes[targetScene].narration, copy.speechLang);
+        } else {
+          if (audioElRef.current && audioElRef.current.readyState >= 1) {
+            try {
+              audioElRef.current.currentTime = clamped / 1000;
+            } catch {
+              // Ignore seek error while audio metadata is loading
+            }
+          }
+          if (audioModeRef.current === "fallback" && !mutedRef.current) {
+            lastSpokenSceneRef.current = targetScene;
+            ensureSoundEngine().playCue("scene_whoosh");
+            speakSceneFallback(copy.scenes[targetScene].narration, copy.speechLang);
+          }
         }
       } else if (audioElRef.current && audioElRef.current.readyState >= 1) {
         try {
@@ -821,6 +844,7 @@ export function AdasheHowItWorksVideo({
     (e: React.MouseEvent<HTMLDivElement>) => {
       if (!scrubberTrackRef.current) return;
       const rect = scrubberTrackRef.current.getBoundingClientRect();
+      if (rect.width <= 0) return;
       const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
       seekToMs(ratio * totalDurationMs, true);
     },
@@ -1664,7 +1688,7 @@ export function AdasheHowItWorksVideo({
             <button
               type="button"
               onClick={() => {
-                triggerAdasheHaptic(8);
+                triggerHaptic("tap");
                 setShowSubtitles((s) => !s);
               }}
               aria-pressed={showSubtitles}
@@ -1697,7 +1721,7 @@ export function AdasheHowItWorksVideo({
                 role="tab"
                 aria-selected={active}
                 onClick={() => seekToMs(scene.startSec * 1000, true)}
-                className={`group flex items-center justify-between gap-1.5 rounded-xl border px-2.5 py-2 text-left text-[11px] font-bold transition-all ${
+                className={`group last:col-span-2 sm:last:col-span-1 flex items-center justify-between gap-1.5 rounded-xl border px-2.5 py-2 text-left text-[11px] font-bold transition-all ${
                   active
                     ? "border-[#071913] bg-[#071913] text-white shadow-xs"
                     : completed

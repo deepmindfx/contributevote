@@ -2,6 +2,7 @@ import type { FormEvent } from "react";
 import {
   ArrowLeft,
   Check,
+  ChevronDown,
   Clock,
   Globe,
   ListOrdered,
@@ -25,6 +26,7 @@ import {
 } from "@/services/supabase/pricingService";
 import { useAdasheLanguage } from "@/lib/adasheI18n";
 import { AdasheLanguageSwitcher } from "@/components/adashe/AdasheLanguageSwitcher";
+import { triggerHaptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import type { GroupDetails } from "./DetailsStep";
 
@@ -124,7 +126,7 @@ export default function SettingsStep({
   const { lang, setLang, t } = useAdasheLanguage();
   const isAdashe = formData.groupType === "adashe";
   const adasheAmount = Number(formData.adasheContributionAmount || 0);
-  const adasheMembers = Math.min(20, Math.max(2, Number(formData.memberLimit) || 5));
+  const adasheMembers = Math.min(20, Math.max(2, Math.trunc(Number(formData.memberLimit)) || 5));
   const adashePot = adasheAmount * adasheMembers;
   const targetNum = isAdashe ? adashePot : Number(formData.targetAmount || 0);
   const isPublic = !isAdashe && formData.privacy === "public";
@@ -230,40 +232,25 @@ export default function SettingsStep({
       <CardContent className="group-form-fields space-y-6 pb-6">
         {isAdashe ? (
           <>
-            {/* Locked Private Circle Banner */}
-            <div className="space-y-2">
-              <p className="text-sm font-semibold">Circle privacy</p>
-              <div className="flex items-start gap-3 rounded-2xl border border-primary/25 bg-primary/5 p-4">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground">
-                  <Lock className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <strong className="text-sm font-bold text-foreground">
-                      Private Circle (Invite &amp; Approval Only)
-                    </strong>
-                    <span
-                      className={cn(
-                        "inline-flex rounded-full px-2.5 py-0.5 text-[10.5px] font-bold tabular-nums",
-                        typeof adasheFreeRemaining === "number" && adasheFreeRemaining === 0
-                          ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
-                          : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                      )}
-                    >
-                      {adasheFeeBadge}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                    Adashe circles stay private, invite-only, and in-app wallet-only so only trusted BVN-verified members can join and pay cleanly.{" "}
-                    {adasheFreeLimit === 1
-                      ? `Your first Adashe circle is free; additional circles cost ₦${adashePaidFee.toLocaleString("en-NG")}.`
-                      : `Your first ${adasheFreeLimit} Adashe circles are free; additional circles cost ₦${adashePaidFee.toLocaleString("en-NG")}.`}
-                  </p>
-                </div>
-              </div>
+            {/* Compact 1-Line Private Circle Status Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3.5 py-2.5 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+                <Lock className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                <span>{t.privateLabel} invite-only · Wallet-only</span>
+              </span>
+              <span
+                className={cn(
+                  "inline-flex rounded-full px-2.5 py-0.5 text-[10.5px] font-bold tabular-nums",
+                  typeof adasheFreeRemaining === "number" && adasheFreeRemaining === 0
+                    ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                    : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                )}
+              >
+                {adasheFeeBadge}
+              </span>
             </div>
 
-            {/* Who Collects First? */}
+            {/* Who Collects First? (Primary Launch Choice) */}
             <div className="space-y-2.5">
               <p id="adashe-order-label" className="text-sm font-semibold">
                 {t.whoCollectsFirstLabel}
@@ -283,8 +270,11 @@ export default function SettingsStep({
                       role="radio"
                       aria-checked={selected}
                       data-selected={selected}
-                      onClick={() => onPayoutOrderChange(item.value)}
-                      className="cp-tile-option flex items-start gap-3 p-3.5 text-left"
+                      onClick={() => {
+                        triggerHaptic("select");
+                        onPayoutOrderChange(item.value);
+                      }}
+                      className="cp-tile-option cp-tactile-press flex items-start gap-3 p-3.5 text-left"
                     >
                       <span
                         className={cn(
@@ -300,7 +290,7 @@ export default function SettingsStep({
                         <span className="flex items-center justify-between gap-2">
                           <span className="flex flex-wrap items-center gap-2">
                             <strong className="text-sm font-bold text-foreground">
-                              {item.title}
+                              {t.payoutOrderLabel(item.value)}
                             </strong>
                             {item.badge && (
                               <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
@@ -324,75 +314,103 @@ export default function SettingsStep({
               </div>
             </div>
 
-            {/* Extra Time / Grace Period Pills */}
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <p className="flex items-center gap-1.5 text-sm font-semibold">
-                  <Clock className="h-4 w-4 text-primary" aria-hidden="true" />
-                  Grace period after due date
-                </p>
-                <span className="text-xs font-medium text-muted-foreground">
-                  Before marking late
+            {/* Smart Safety Defaults (Collapsed by Default) */}
+            <details className="overflow-hidden rounded-2xl border bg-muted/20">
+              <summary className="app-disclosure px-4">
+                <span className="flex min-w-0 items-center gap-3">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent text-primary">
+                    <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-foreground">
+                      Safety defaults · {formData.gracePeriodHours}h grace · {formData.votingThreshold}% vote
+                    </span>
+                    <span className="block text-xs text-muted-foreground">
+                      {t.gracePeriodLabel} &amp; {t.circleRulesTitle} — Customize
+                    </span>
+                  </span>
                 </span>
-              </div>
-              <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Grace period">
-                {GRACE_PERIOD_OPTIONS.map((opt) => {
-                  const selected = formData.gracePeriodHours === opt.value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      data-selected={selected}
-                      onClick={() => onGracePeriodChange(opt.value)}
-                      className="cp-tile-option px-3 py-2.5 text-center"
-                    >
-                      <span className="block text-base font-extrabold tabular-nums text-foreground">
-                        {opt.label}
-                      </span>
-                      <span className="block text-[11px] text-muted-foreground">
-                        {opt.detail}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+                <ChevronDown size={16} aria-hidden="true" />
+              </summary>
 
-            {/* Circle Voting Threshold */}
-            <div className="space-y-2.5 rounded-2xl border bg-muted/25 p-4">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-semibold">Circle vote rule</p>
-                <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary tabular-nums">
-                  {formData.votingThreshold}% Yes to pass
-                </span>
+              <div className="space-y-5 border-t bg-card p-4">
+                {/* Extra Time / Grace Period Pills */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="flex items-center gap-1.5 text-sm font-semibold">
+                      <Clock className="h-4 w-4 text-primary" aria-hidden="true" />
+                      {t.gracePeriodLabel}
+                    </p>
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {t.graceHoursDetail(formData.gracePeriodHours)}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={t.gracePeriodLabel}>
+                    {GRACE_PERIOD_OPTIONS.map((opt) => {
+                      const selected = formData.gracePeriodHours === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          data-selected={selected}
+                          onClick={() => {
+                            triggerHaptic("tap");
+                            onGracePeriodChange(opt.value);
+                          }}
+                          className="cp-tile-option cp-tactile-press px-3 py-2.5 text-center"
+                        >
+                          <span className="block text-base font-extrabold tabular-nums text-foreground">
+                            {opt.label}
+                          </span>
+                          <span className="block text-[11px] text-muted-foreground">
+                            {opt.detail}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Circle Voting Threshold */}
+                <div className="space-y-2.5 rounded-2xl border bg-muted/25 p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-semibold">Circle vote rule</p>
+                    <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary tabular-nums">
+                      {formData.votingThreshold}% Yes to pass
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {VOTING_THRESHOLDS.map((item) => {
+                      const selected = formData.votingThreshold === item.value;
+                      return (
+                        <button
+                          key={item.value}
+                          type="button"
+                          data-selected={selected}
+                          onClick={() => {
+                            triggerHaptic("tap");
+                            onThresholdChange(item.value);
+                          }}
+                          className="cp-tile-option cp-tactile-press px-3 py-2.5 text-center"
+                        >
+                          <span className="block text-base font-extrabold tabular-nums text-foreground">
+                            {item.label}
+                          </span>
+                          <span className="block text-[11px] text-muted-foreground">
+                            {item.tag}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Used if members vote to extend a due date, pause, or cancel and refund an open round.
+                  </p>
+                </div>
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {VOTING_THRESHOLDS.map((item) => {
-                  const selected = formData.votingThreshold === item.value;
-                  return (
-                    <button
-                      key={item.value}
-                      type="button"
-                      data-selected={selected}
-                      onClick={() => onThresholdChange(item.value)}
-                      className="cp-tile-option px-3 py-2.5 text-center"
-                    >
-                      <span className="block text-base font-extrabold tabular-nums text-foreground">
-                        {item.label}
-                      </span>
-                      <span className="block text-[11px] text-muted-foreground">
-                        {item.tag}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Used if members vote to extend a due date, pause, or cancel and refund an open round.
-              </p>
-            </div>
+            </details>
           </>
         ) : (
           <>
@@ -615,7 +633,7 @@ export default function SettingsStep({
               </span>
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#b6dcc9]">
-                  {isAdashe ? "Adashe Circle Blueprint" : "Pool Blueprint"}
+                  {isAdashe ? `${t.term} · ${t.privateLabel}` : "Pool Blueprint"}
                 </p>
                 <p className="truncate text-base font-bold text-white">
                   {formData.name.trim() || (isAdashe ? "Untitled Circle" : "Untitled Group")}
@@ -630,23 +648,25 @@ export default function SettingsStep({
           {isAdashe ? (
             <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-white/15 pt-3.5 text-xs sm:grid-cols-4">
               <div>
-                <span className="block text-[#b6dcc9]">Pot per round</span>
+                <span className="block text-[#b6dcc9]">{t.potPerRoundLabel}</span>
                 <span className="mt-0.5 block text-sm font-bold tabular-nums text-white">
                   ₦{adashePot.toLocaleString("en-NG")}
                 </span>
               </div>
               <div>
-                <span className="block text-[#b6dcc9]">Each person pays</span>
+                <span className="block text-[#b6dcc9]">{t.eachPersonPays}</span>
                 <span className="mt-0.5 block text-sm font-bold tabular-nums text-white">
-                  ₦{adasheAmount.toLocaleString("en-NG")} · {adasheMembers} people
+                  ₦{adasheAmount.toLocaleString("en-NG")} · {adasheMembers} {t.peopleWord}
                 </span>
               </div>
               <div>
-                <span className="block text-[#b6dcc9]">Turn order &amp; payout</span>
+                <span className="block text-[#b6dcc9]">{t.turnOrderTitle}</span>
                 <span className="mt-0.5 block text-sm font-semibold text-white">
                   {t.payoutOrderLabel(formData.payoutOrderMode)} ·{" "}
                   <span className="text-[#dbf5b4]">
-                    {formatAdashePayoutFeeLabel(adashePayoutPercent, adashePayoutFeeCap)}
+                    {adashePayoutBreakdown.fee > 0
+                      ? formatAdashePayoutFeeLabel(adashePayoutPercent, adashePayoutFeeCap)
+                      : t.freeWalletPayout}
                   </span>
                 </span>
               </div>
@@ -682,10 +702,10 @@ export default function SettingsStep({
           )}
           {isAdashe && (
             <p className="mt-3 rounded-xl bg-white/10 px-3 py-2 text-[11.5px] text-[#d5f0e3]">
-              Duration: <strong className="text-white">{formatAdasheDuration(adasheMembers, formData.adasheFrequency)}</strong> ({adasheMembers} rounds) · Grace: <strong className="text-white">{formData.gracePeriodHours}h</strong>
+              <strong className="text-white">{formatAdasheDuration(adasheMembers, formData.adasheFrequency)}</strong> ({adasheMembers} rounds) · {t.gracePeriodLabel}: <strong className="text-white">{formData.gracePeriodHours}h</strong>
               {adashePayoutBreakdown.fee > 0 && (
                 <>
-                  {" "}· Turn recipient receives <strong className="text-[#dbf5b4] tabular-nums">₦{adashePayoutBreakdown.net.toLocaleString("en-NG", { maximumFractionDigits: 2 })}</strong> net (after ₦{adashePayoutBreakdown.fee.toLocaleString("en-NG", { maximumFractionDigits: 2 })} fee)
+                  {" "}· {t.winnerGets} <strong className="text-[#dbf5b4] tabular-nums">₦{adashePayoutBreakdown.net.toLocaleString("en-NG", { maximumFractionDigits: 2 })}</strong> {t.netWord} (after ₦{adashePayoutBreakdown.fee.toLocaleString("en-NG", { maximumFractionDigits: 2 })} fee)
                 </>
               )}
             </p>

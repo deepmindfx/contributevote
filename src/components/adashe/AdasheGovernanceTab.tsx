@@ -25,14 +25,22 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import CountdownTimer from "@/components/ui/countdown-timer";
 import {
   AdasheService,
   formatAdasheDuration,
-  formatAdasheFrequency,
-  formatPayoutOrderMode,
   formatProposalTypeLabel,
   getAdasheMemberDisplayName,
   type AdasheCircle,
@@ -48,6 +56,7 @@ import {
   formatAdashePayoutFeeLabel,
 } from "@/services/supabase/pricingService";
 import { useAdasheLanguage } from "@/lib/adasheI18n";
+import { triggerHaptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 
 interface AdasheGovernanceTabProps {
@@ -95,9 +104,16 @@ export function AdasheGovernanceTab({
   const [extendReason, setExtendReason] = useState("");
   const [submittingExtend, setSubmittingExtend] = useState(false);
   const submittingExtendRef = useRef(false);
+  const [pauseConfirmOpen, setPauseConfirmOpen] = useState(false);
   const [submittingPause, setSubmittingPause] = useState(false);
   const submittingPauseRef = useRef(false);
   const [refundOpen, setRefundOpen] = useState(false);
+
+  const closeExtendDialog = () => {
+    setExtendOpen(false);
+    setExtendReason("");
+    setExtraHours(48);
+  };
 
   const isActiveMember = myMembership?.status === "active";
   const completedRoundsCount = cycles.filter((c) => c.status === "paid_out").length;
@@ -115,6 +131,7 @@ export function AdasheGovernanceTab({
 
   const handleVote = async (proposalId: string, approve: boolean) => {
     if (votingRef.current || votingId) return;
+    triggerHaptic("confirm");
     votingRef.current = true;
     setVotingId(proposalId);
     try {
@@ -151,6 +168,7 @@ export function AdasheGovernanceTab({
 
   const handleCreateExtendGrace = async () => {
     if (submittingExtendRef.current || submittingExtend) return;
+    triggerHaptic("confirm");
     submittingExtendRef.current = true;
     setSubmittingExtend(true);
     try {
@@ -165,8 +183,7 @@ export function AdasheGovernanceTab({
         return;
       }
       toast.success("Due date extension vote started!");
-      setExtendOpen(false);
-      setExtendReason("");
+      closeExtendDialog();
       await onRefresh();
     } catch (err: any) {
       toast.error(err?.message || "Couldn’t start due date extension vote.");
@@ -179,13 +196,7 @@ export function AdasheGovernanceTab({
   const handlePauseOrResume = async () => {
     if (submittingPauseRef.current || submittingPause) return;
     const isPaused = circle.circle_status === "paused";
-    const confirmed = window.confirm(
-      isPaused
-        ? "Start a member vote to resume this Adashe circle?"
-        : "Start a member vote to pause this Adashe circle?"
-    );
-    if (!confirmed) return;
-
+    triggerHaptic("confirm");
     submittingPauseRef.current = true;
     setSubmittingPause(true);
     try {
@@ -199,6 +210,7 @@ export function AdasheGovernanceTab({
         toast.error(res.error || "Couldn’t submit proposal.");
         return;
       }
+      setPauseConfirmOpen(false);
       toast.success(isPaused ? "Resume vote opened!" : "Pause vote opened!");
       await onRefresh();
     } catch (err: any) {
@@ -390,7 +402,7 @@ export function AdasheGovernanceTab({
                 type="button"
                 disabled={Boolean(votingId)}
                 onClick={() => handleVote(proposal.id, true)}
-                className="h-11 gap-2 rounded-xl font-bold"
+                className="cp-tactile-press h-11 gap-2 rounded-xl font-bold"
               >
                 <ThumbsUp className="h-4 w-4" />
                 {isSwap ? "Accept Swap" : "Approve"}
@@ -400,7 +412,7 @@ export function AdasheGovernanceTab({
                 variant="outline"
                 disabled={Boolean(votingId)}
                 onClick={() => handleVote(proposal.id, false)}
-                className="h-11 gap-2 rounded-xl border-destructive/35 font-bold text-destructive hover:bg-destructive/10 hover:text-destructive"
+                className="cp-tactile-press h-11 gap-2 rounded-xl border-destructive/35 font-bold text-destructive hover:bg-destructive/10 hover:text-destructive"
               >
                 <ThumbsDown className="h-4 w-4" />
                 Decline
@@ -416,64 +428,69 @@ export function AdasheGovernanceTab({
     );
   };
 
+  const canShowCircleActions =
+    isActiveMember && (circle.circle_status === "active" || circle.circle_status === "paused");
+
+  const circleActionsGrid = (
+    <div className="grid gap-2.5 sm:grid-cols-3">
+      {circle.circle_status === "active" && currentCycle && (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            triggerHaptic("tap");
+            setExtendOpen(true);
+          }}
+          className="cp-tactile-press h-11 justify-start gap-2 rounded-xl px-3.5 text-xs font-bold"
+        >
+          <Clock className="h-4 w-4 shrink-0 text-primary" />
+          Extend Due Date
+        </Button>
+      )}
+      <Button
+        type="button"
+        variant="outline"
+        disabled={submittingPause}
+        onClick={() => {
+          triggerHaptic("tap");
+          setPauseConfirmOpen(true);
+        }}
+        className="cp-tactile-press h-11 justify-start gap-2 rounded-xl px-3.5 text-xs font-bold"
+      >
+        {circle.circle_status === "paused" ? (
+          <>
+            <PlayCircle className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            Resume Circle
+          </>
+        ) : (
+          <>
+            <PauseCircle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            Pause Circle
+          </>
+        )}
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => {
+          triggerHaptic("tap");
+          setRefundOpen(true);
+        }}
+        className="cp-tactile-press h-11 justify-start gap-2 rounded-xl border-destructive/30 px-3.5 text-xs font-bold text-destructive hover:bg-destructive/10 hover:text-destructive"
+      >
+        <RotateCcw className="h-4 w-4 shrink-0" />
+        Cancel &amp; Refund Round
+      </Button>
+    </div>
+  );
+
   return (
     <div className="space-y-5">
-      {/* Quick Member Actions */}
-      {isActiveMember && (circle.circle_status === "active" || circle.circle_status === "paused") && (
-        <Card className="cp-card-native p-5">
-          <h2 className="text-sm font-bold text-foreground">Circle actions</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Any big change needs a fair member vote — nobody can make changes alone.
-          </p>
-          <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
-            {circle.circle_status === "active" && currentCycle && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setExtendOpen(true)}
-                className="h-11 justify-start gap-2 rounded-xl px-3.5 text-xs font-bold"
-              >
-                <Clock className="h-4 w-4 text-primary" />
-                Extend Due Date
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              disabled={submittingPause}
-              onClick={handlePauseOrResume}
-              className="h-11 justify-start gap-2 rounded-xl px-3.5 text-xs font-bold"
-            >
-              {circle.circle_status === "paused" ? (
-                <>
-                  <PlayCircle className="h-4 w-4 text-emerald-600" />
-                  Resume Circle
-                </>
-              ) : (
-                <>
-                  <PauseCircle className="h-4 w-4 text-amber-600" />
-                  Pause Circle
-                </>
-              )}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setRefundOpen(true)}
-              className="h-11 justify-start gap-2 rounded-xl border-destructive/30 px-3.5 text-xs font-bold text-destructive hover:bg-destructive/10 hover:text-destructive"
-            >
-              <RotateCcw className="h-4 w-4" />
-              Cancel &amp; Refund Round
-            </Button>
-          </div>
-        </Card>
-      )}
-
-      {/* Active Votes */}
+      {/* Active Votes (Always First so Ballots are Immediately Visible) */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold text-foreground">
-            Active votes ({pendingProposals.length})
+            {t.openVotesHeading(pendingProposals.length)}
           </h2>
         </div>
 
@@ -494,16 +511,32 @@ export function AdasheGovernanceTab({
         )}
       </div>
 
-      {/* Past Votes */}
-      {pastProposals.length > 0 && (
-        <div className="space-y-3">
-          <h3 className="text-sm font-bold text-foreground">
-            {t.pastVotesHeading(pastProposals.length)}
-          </h3>
-          <div className="space-y-3">
-            {pastProposals.slice(0, 6).map(renderProposalCard)}
-          </div>
-        </div>
+      {/* Circle Actions (Collapsed Under Disclosure When Open Votes Need Attention) */}
+      {canShowCircleActions && (
+        pendingProposals.length > 0 ? (
+          <details className="cp-card-native overflow-hidden">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4">
+              <span>
+                <span className="block text-sm font-bold text-foreground">Circle actions</span>
+                <span className="block text-xs text-muted-foreground">
+                  Extend due date, pause/resume, or cancel &amp; refund via member vote
+                </span>
+              </span>
+              <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+            </summary>
+            <div className="border-t bg-muted/20 p-5">
+              {circleActionsGrid}
+            </div>
+          </details>
+        ) : (
+          <Card className="cp-card-native p-5">
+            <h2 className="text-sm font-bold text-foreground">Circle actions</h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Any big change needs a fair member vote — nobody can make changes alone.
+            </p>
+            <div className="mt-4">{circleActionsGrid}</div>
+          </Card>
+        )
       )}
 
       {/* Collapsible Plain-English Circle Rules */}
@@ -570,8 +603,29 @@ export function AdasheGovernanceTab({
         </div>
       </details>
 
+      {/* Past Votes */}
+      {pastProposals.length > 0 && (
+        <div className="space-y-3">
+          <h3 className="text-sm font-bold text-foreground">
+            {t.pastVotesHeading(pastProposals.length)}
+          </h3>
+          <div className="space-y-3">
+            {pastProposals.slice(0, 6).map(renderProposalCard)}
+          </div>
+        </div>
+      )}
+
       {/* Extend Due Date Dialog */}
-      <Dialog open={extendOpen} onOpenChange={setExtendOpen}>
+      <Dialog
+        open={extendOpen}
+        onOpenChange={(next) => {
+          if (!next) {
+            closeExtendDialog();
+          } else {
+            setExtendOpen(true);
+          }
+        }}
+      >
         <DialogContent className="w-[calc(100%-2rem)] max-w-md rounded-2xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -590,8 +644,11 @@ export function AdasheGovernanceTab({
                   key={opt.hours}
                   type="button"
                   data-selected={extraHours === opt.hours}
-                  onClick={() => setExtraHours(opt.hours)}
-                  className="cp-tile-option px-2.5 py-3 text-center"
+                  onClick={() => {
+                    triggerHaptic("tap");
+                    setExtraHours(opt.hours);
+                  }}
+                  className="cp-tile-option cp-tactile-press px-2.5 py-3 text-center"
                 >
                   <span className="block text-sm font-extrabold text-foreground">{opt.label}</span>
                   <span className="block text-[11px] text-muted-foreground">{opt.detail}</span>
@@ -618,7 +675,7 @@ export function AdasheGovernanceTab({
             <Button
               type="button"
               variant="outline"
-              onClick={() => setExtendOpen(false)}
+              onClick={closeExtendDialog}
               className="h-11 rounded-xl"
             >
               Cancel
@@ -627,13 +684,57 @@ export function AdasheGovernanceTab({
               type="button"
               disabled={submittingExtend}
               onClick={handleCreateExtendGrace}
-              className="h-11 rounded-xl font-bold"
+              className="cp-tactile-press h-11 rounded-xl font-bold"
             >
               {submittingExtend ? "Submitting…" : "Start Extension Vote"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Native Pause / Resume Circle Vote Confirmation */}
+      <AlertDialog
+        open={pauseConfirmOpen}
+        onOpenChange={(next) => {
+          if (!submittingPause) {
+            setPauseConfirmOpen(next);
+          }
+        }}
+      >
+        <AlertDialogContent className="w-[calc(100%-2rem)] max-w-md rounded-2xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {circle.circle_status === "paused"
+                ? "Start a vote to resume this circle?"
+                : "Start a vote to pause this circle?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {circle.circle_status === "paused"
+                ? `This opens a member vote to resume scheduled rounds for “${group.name}”. Rounds only resume once eligible members approve.`
+                : `This opens a member vote to temporarily pause “${group.name}”. Nothing changes until members approve, and the circle can be resumed anytime by vote.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="gap-2 sm:gap-2">
+            <AlertDialogCancel disabled={submittingPause} className="h-11 rounded-xl">
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={submittingPause}
+              onClick={(e) => {
+                e.preventDefault();
+                void handlePauseOrResume();
+              }}
+              className="cp-tactile-press h-11 rounded-xl font-bold"
+            >
+              {submittingPause
+                ? "Submitting…"
+                : circle.circle_status === "paused"
+                  ? "Start Resume Vote"
+                  : "Start Pause Vote"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Cancel & Refund Open Round Dialog */}
       <AdasheRefundDialog

@@ -14,6 +14,7 @@ import {
 import { useGroupCoverState } from "@/hooks/useGroupCoverUrl";
 import { useSupabaseUser } from "@/contexts/SupabaseUserContext";
 import { useSupabaseContribution } from "@/contexts/SupabaseContributionContext";
+import { triggerHaptic } from "@/lib/haptics";
 type Group = Awaited<ReturnType<typeof GroupJoinService.getPublicGroupInfo>>;
 
 const UUID_REGEX =
@@ -27,6 +28,8 @@ export default function JoinGroup() {
   const { refreshContributionData } = useSupabaseContribution();
   const [loaded, setLoaded] = useState<{
     key: string;
+    groupId: string;
+    userId?: string;
     group: Group;
     adashePreview?: AdasheJoinPreview | null;
     failed?: boolean;
@@ -34,8 +37,12 @@ export default function JoinGroup() {
   const [retry, setRetry] = useState(0);
   const key = JSON.stringify([id, retry, isAuthenticated, user?.id]);
   const current = loaded?.key === key ? loaded : undefined;
+  const retainedAdashePreview =
+    loaded?.groupId === id && loaded?.userId === user?.id && loaded?.adashePreview
+      ? loaded.adashePreview
+      : null;
   const group: any = current?.group;
-  const adashePreview = current?.adashePreview ?? null;
+  const adashePreview = current ? (current.adashePreview ?? null) : retainedAdashePreview;
   const { url: shareCoverUrl, loading: shareCoverLoading } = useGroupCoverState(
     group?.privacy === "public" ? group.cover_image_url : null
   );
@@ -57,7 +64,7 @@ export default function JoinGroup() {
         const publicGroup = await GroupJoinService.getPublicGroupInfo(id);
         if (!active) return;
         if (publicGroup) {
-          setLoaded({ key, group: publicGroup, adashePreview: null });
+          setLoaded({ key, groupId: id, userId: user?.id, group: publicGroup, adashePreview: null });
           return;
         }
         // If not a public pool and user is signed in, check private Adashe circle preview
@@ -65,17 +72,19 @@ export default function JoinGroup() {
           const preview = await AdasheService.getAdasheJoinPreview(id);
           if (!active) return;
           if (preview) {
-            setLoaded({ key, group: null, adashePreview: preview });
+            setLoaded({ key, groupId: id, userId: user?.id, group: null, adashePreview: preview });
             return;
           }
         }
-        setLoaded({ key, group: null, adashePreview: null });
+        setLoaded({ key, groupId: id, userId: user?.id, group: null, adashePreview: null });
       } catch {
-        if (active) setLoaded({ key, group: null, adashePreview: null, failed: true });
+        if (active) {
+          setLoaded({ key, groupId: id, userId: user?.id, group: null, adashePreview: null, failed: true });
+        }
       }
     })();
     return () => { active = false; };
-  }, [id, key, isAuthenticated, authLoading]);
+  }, [id, key, isAuthenticated, authLoading, user?.id]);
 
   const join = async () => {
     if (!group || !user || joiningRef.current || joining) return;
@@ -152,6 +161,7 @@ export default function JoinGroup() {
         hideStandardRules={true}
         topContent={
           <AdasheInvitePreviewCard
+            groupId={adashePreview.group_id}
             preview={adashePreview}
             needsBvn={needsBvn}
             onBvnVerified={async () => {
@@ -183,22 +193,25 @@ export default function JoinGroup() {
             </div>
           ) : !isFormingOpen ? (
             <div className="rounded-2xl border bg-[#f5f7f6] p-4 text-center text-sm font-medium text-[#52606d]">
-              {adashePreview.spots_remaining <= 0
-                ? "This Adashe circle is already full."
-                : "This Adashe circle has already started and is no longer accepting new members."}
+              {adashePreview.circle_status === "cancelled"
+                ? "This Adashe circle has been cancelled and is no longer accepting members."
+                : adashePreview.circle_status === "completed"
+                  ? "This Adashe circle has already completed all its rounds."
+                  : adashePreview.spots_remaining <= 0
+                    ? "This Adashe circle is already full."
+                    : "This Adashe circle has already started and is no longer accepting new members."}
             </div>
-          ) : (
+          ) : needsBvn ? null : (
             <button
               type="button"
-              onClick={requestJoinAdashe}
-              disabled={joining || needsBvn}
-              className="cb-btn cb-btn--primary w-full disabled:opacity-50"
+              onClick={() => {
+                triggerHaptic("confirm");
+                void requestJoinAdashe();
+              }}
+              disabled={joining}
+              className="cb-btn cb-btn--primary cp-tactile-press w-full disabled:opacity-50"
             >
-              {joining
-                ? "Sending Request…"
-                : needsBvn
-                  ? "Verify BVN above to request to join"
-                  : "Request to Join Circle"}
+              {joining ? "Sending Request…" : "Request to Join Circle"}
             </button>
           )}
         </div>
@@ -212,6 +225,7 @@ export default function JoinGroup() {
       <GroupJoinPreview
         group={null}
         loading={false}
+        isAdasheInvite={true}
         error="This may be a private Adashe savings circle. Sign in to view the circle details and request to join."
         fallbackAction={
           <Link

@@ -29,22 +29,9 @@ export default function GroupsList() {
     <>
       <div className="mb-3 flex min-h-11 flex-wrap items-center justify-between gap-2">
         <h2 id="groups-heading" className="app-section-title">My groups</h2>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Button
-            asChild
-            size="sm"
-            variant="outline"
-            className="h-9 gap-1.5 rounded-xl border-primary/25 bg-primary/[0.06] px-3 text-xs font-semibold text-primary hover:bg-primary/15 hover:text-primary"
-          >
-            <Link to="/create-group?type=adashe">
-              <Repeat size={14} aria-hidden="true" />
-              Start Adashe
-            </Link>
-          </Button>
-          <Button asChild size="sm" variant="ghost" className="h-9 gap-1 rounded-xl px-2.5 text-primary">
-            <Link to="/all-groups">View all <ChevronRight size={15} aria-hidden="true" /></Link>
-          </Button>
-        </div>
+        <Button asChild size="sm" variant="ghost" className="h-9 gap-1 rounded-xl px-2.5 text-primary">
+          <Link to="/all-groups">View all <ChevronRight size={15} aria-hidden="true" /></Link>
+        </Button>
       </div>
       <Card className="overflow-hidden rounded-[1.35rem]">
         {loading ? (
@@ -114,7 +101,11 @@ export default function GroupsList() {
                   <Link to={`/groups/${group.id}`} className="block p-4 transition-colors hover:bg-muted/45 focus-visible:bg-muted focus-visible:outline-none sm:px-5">
                     <div className="flex min-w-0 items-center gap-3">
                       <span className="relative grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-accent text-primary" aria-hidden="true">
-                        <CategoryIcon category={group.category} size={19} />
+                        {isAdashe ? (
+                          <Repeat size={19} />
+                        ) : (
+                          <CategoryIcon category={group.category} size={19} />
+                        )}
                         {group.cover_image_url && (
                           <GroupCoverImage reference={group.cover_image_url} alt="" loading="lazy" className="absolute inset-0 size-full object-cover"
                             onError={(event) => { event.currentTarget.hidden = true; }} />
@@ -124,9 +115,9 @@ export default function GroupsList() {
                         <div className="flex items-center gap-1.5">
                           <h3 className="truncate text-sm font-semibold">{group.name}</h3>
                           {isAdashe && (
-                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
                               <Repeat className="h-2.5 w-2.5" />
-                              Adashe
+                              Adashe Circle
                             </span>
                           )}
                         </div>

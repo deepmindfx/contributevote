@@ -108,7 +108,7 @@ function readDraft(storageKey?: string): GroupDraft {
     targetAmount: String(saved.targetAmount || ""),
     contributionAmount: savedIsAdashe && !saved.adasheContributionAmount ? "" : String(saved.contributionAmount || ""),
     adasheContributionAmount: sanitizeAdasheAmount(rawAdasheAmount),
-    memberLimit: Math.min(20, Math.max(2, Number(saved.memberLimit) || 5)),
+    memberLimit: Math.min(20, Math.max(2, Math.trunc(Number(saved.memberLimit)) || 5)),
     adasheFrequency:
       saved.adasheFrequency === "weekly" || saved.adasheFrequency === "biweekly" || saved.adasheFrequency === "monthly"
         ? saved.adasheFrequency
@@ -177,6 +177,8 @@ function AccountGroupForm({ owner }: { owner: string }) {
     }
   });
   const prevPreselectAdasheRef = useRef(preselectAdashe);
+  const groupTypeRef = useRef(formData.groupType);
+  groupTypeRef.current = formData.groupType;
   const verifyingBvnRef = useRef(false);
 
   // Sync URL ?type=adashe transitions while mounted (e.g. clicking sidebar "Start Adashe" while on /create-group)
@@ -184,17 +186,15 @@ function AccountGroupForm({ owner }: { owner: string }) {
     const wasPreselected = prevPreselectAdasheRef.current;
     prevPreselectAdasheRef.current = preselectAdashe;
     if (preselectAdashe && !wasPreselected) {
-      setFormData((previous) => {
-        if (previous.groupType !== "adashe") {
-          setStep("goal");
-        }
-        return {
-          ...previous,
-          groupType: "adashe",
-          adasheContributionAmount: sanitizeAdasheAmount(previous.adasheContributionAmount),
-          adasheStartDate: sanitizeAdasheStartDate(previous.adasheStartDate),
-        };
-      });
+      if (groupTypeRef.current !== "adashe") {
+        setStep("goal");
+      }
+      setFormData((previous) => ({
+        ...previous,
+        groupType: "adashe",
+        adasheContributionAmount: sanitizeAdasheAmount(previous.adasheContributionAmount),
+        adasheStartDate: sanitizeAdasheStartDate(previous.adasheStartDate),
+      }));
     }
   }, [preselectAdashe]);
   const [checkingFee, setCheckingFee] = useState(false);
@@ -294,14 +294,21 @@ function AccountGroupForm({ owner }: { owner: string }) {
         freeRemaining:
           typeof eligibility?.adashe_free_remaining === "number"
             ? eligibility.adashe_free_remaining
-            : null,
+            : typeof eligibility?.can_create_free_adashe === "boolean"
+              ? eligibility.can_create_free_adashe
+                ? 1
+                : 0
+              : null,
         freeLimit: Number(eligibility?.adashe_free_limit ?? 1),
         paidFee: Number(eligibility?.adashe_paid_fee ?? 1000),
         payoutPercent: Number(eligibility?.adashe_payout_percent ?? 1),
         payoutFeeCap: Number(eligibility?.adashe_payout_fee_cap ?? 2500),
       });
     }).catch(() => {
-      if (mounted.current && quoteRevision.current === revision) setFreeRemaining(null);
+      if (mounted.current && quoteRevision.current === revision) {
+        setFreeRemaining(null);
+        setAdasheEligibility((prev) => ({ ...prev, freeRemaining: null }));
+      }
     });
     return () => { quoteRevision.current++; };
   }, [accountRestricted, hasVerifiedBvn, owner, refreshCurrentUser, step]);
@@ -445,10 +452,20 @@ function AccountGroupForm({ owner }: { owner: string }) {
             : null;
         const isAdasheDraft = formData.groupType === "adashe";
         const adasheContribution = Number(formData.adasheContributionAmount);
-        const adasheMembers = Math.min(20, Math.max(2, Number(formData.memberLimit) || 5));
-        const adasheStartIso =
-          toSafeIso(formData.adasheStartDate, "T12:00:00") ||
-          new Date(`${addDaysToIso("", 7)}T12:00:00`).toISOString();
+        const adasheMembers = Math.min(20, Math.max(2, Math.trunc(Number(formData.memberLimit)) || 5));
+        const adasheStartIso = (() => {
+          if (formData.adasheStartDate && formData.adasheStartDate === todayIsoDate()) {
+            const noonTs = new Date(`${formData.adasheStartDate}T12:00:00`).getTime();
+            const safeTs = Number.isFinite(noonTs)
+              ? Math.max(Date.now() + 5 * 60_000, noonTs)
+              : Date.now() + 5 * 60_000;
+            return new Date(safeTs).toISOString();
+          }
+          return (
+            toSafeIso(formData.adasheStartDate, "T12:00:00") ||
+            new Date(`${addDaysToIso("", 7)}T12:00:00`).toISOString()
+          );
+        })();
         attempt = {
           owner,
           groupType: isAdasheDraft ? "adashe" : "standard",
@@ -826,8 +843,12 @@ function AccountGroupForm({ owner }: { owner: string }) {
       {creating && !pinDialogOpen && (
         <BrandLoader
           variant="overlay"
-          message="Creating your group pool"
-          submessage="Configuring your pool rules and opening your group workspace…"
+          message={activePinIsAdashe ? "Creating your Adashe circle" : "Creating your group pool"}
+          submessage={
+            activePinIsAdashe
+              ? "Setting up your private circle rules and opening your workspace…"
+              : "Configuring your pool rules and opening your group workspace…"
+          }
         />
       )}
 
@@ -886,7 +907,7 @@ function AccountGroupForm({ owner }: { owner: string }) {
                 </span>
               )}
             </div>
-            <StepIndicator currentStep={stepNumber} />
+            <StepIndicator currentStep={stepNumber} isAdashe={isAdasheMode} />
           </div>
           {step === "goal" ? (
             <DetailsStep
