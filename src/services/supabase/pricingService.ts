@@ -40,6 +40,12 @@ export const FLW_NIP_COSTS = {
   large: 53.75,
 } as const;
 
+export const FLW_NIP_EX_VAT_COSTS = {
+  small: 10.0,
+  medium: 25.0,
+  large: 50.0,
+} as const;
+
 export const RECOMMENDED_SCALE_PRICING = {
   bank_transfer_fees_enabled: true,
   bank_transfer_threshold: 5000,

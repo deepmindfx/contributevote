@@ -209,16 +209,14 @@ function buildStrategyInsights(data: RevenueProfitAnalytics): StrategyInsight[] 
     canAdjustInPricing: true,
   });
 
-  // 6. Bulk Transfer B2B Payroll Markup
+  // 6. Bulk Transfer B2B Payroll Markup (ex-VAT fee vs ex-VAT NIP ₦10 / ₦25 / ₦50 — matching platform_fee_ledger)
   const bulkSmall = Number(ps.bulk_small_fee ?? 25);
   const bulkMed = Number(ps.bulk_medium_fee ?? 45);
   const bulkLarge = Number(ps.bulk_large_fee ?? 75);
-  const bulkVatMult = 1 + Number(ps.bulk_vat_percent ?? 7.5) / 100;
-  const bulkMinProfit = Math.min(
-    bulkSmall * bulkVatMult - 10.75,
-    bulkMed * bulkVatMult - 26.88,
-    bulkLarge * bulkVatMult - 53.75
-  );
+  const bulkSmallProfit = bulkSmall - 10;
+  const bulkMedProfit = bulkMed - 25;
+  const bulkLargeProfit = bulkLarge - 50;
+  const bulkMinProfit = Math.min(bulkSmallProfit, bulkMedProfit, bulkLargeProfit);
   const hasBulkMarkup = bulkMinProfit >= 10;
   insights.push({
     id: "bulk-payroll",
@@ -227,14 +225,14 @@ function buildStrategyInsights(data: RevenueProfitAnalytics): StrategyInsight[] 
       ? "Scale SME Payroll Batches on Healthy Per-Recipient Margin"
       : "Add SME Payroll Markup to Bulk Transfers",
     diagnosis: hasBulkMarkup
-      ? `${ue.bulk_transfer_batches} authorized batches disbursed ${naira.format(ue.bulk_transfer_volume)} across ${ue.bulk_transfer_recipients} recipients. Bulk tiers (₦${bulkSmall} / ₦${bulkMed} / ₦${bulkLarge} + ${Number(ps.bulk_vat_percent ?? 7.5)}% VAT) earn +₦${(bulkSmall * bulkVatMult - 10.75).toFixed(2)} / +₦${(bulkMed * bulkVatMult - 26.88).toFixed(2)} / +₦${(bulkLarge * bulkVatMult - 53.75).toFixed(2)} net profit per recipient.`
+      ? `${ue.bulk_transfer_batches} authorized batches disbursed ${naira.format(ue.bulk_transfer_volume)} across ${ue.bulk_transfer_recipients} recipients. Bulk tiers (₦${bulkSmall} / ₦${bulkMed} / ₦${bulkLarge} + ${Number(ps.bulk_vat_percent ?? 7.5)}% VAT) earn +₦${bulkSmallProfit.toFixed(2)} / +₦${bulkMedProfit.toFixed(2)} / +₦${bulkLargeProfit.toFixed(2)} ex-VAT net profit per recipient.`
       : `${ue.bulk_transfer_batches} authorized batches disbursed ${naira.format(ue.bulk_transfer_volume)} across ${ue.bulk_transfer_recipients} recipients in this period. Current bulk fees (₦${bulkSmall} / ₦${bulkMed} / ₦${bulkLarge} + VAT) sit almost flat at Flutterwave NIP cost.`,
     recommendation: hasBulkMarkup
       ? `Promote Bulk Transfers to SMEs, churches, and cooperatives with recurring monthly payroll templates, scheduled runs, and branded PDF payout receipts to multiply recipient volume.`
-      : `Apply the SME Markup Preset (₦25 / ₦45 / ₦75 + 7.5% VAT) under Bulk Transfers to earn +₦16–₦27 net profit per recipient while staying cheaper than manual bank fees.`,
+      : `Apply the SME Markup Preset (₦25 / ₦45 / ₦75 + 7.5% VAT) under Bulk Transfers to earn +₦15–₦25 ex-VAT net profit per recipient while staying cheaper than manual bank fees.`,
     estimatedUpside: hasBulkMarkup
-      ? "₦16k–₦27k net profit per 1,000 monthly payroll recipients"
-      : "+₦16–₦27 net profit/recipient (40–55% net margin on SME payouts)",
+      ? "₦15k–₦25k net profit per 1,000 monthly payroll recipients"
+      : "+₦15–₦25 ex-VAT net profit/recipient (33–60% net margin on SME payouts)",
   });
 
   return insights;

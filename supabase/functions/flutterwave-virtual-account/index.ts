@@ -151,7 +151,7 @@ Deno.serve(async (req: Request) => {
         return json({ success: false, error: 'Select a valid group.' }, 400);
       }
       const { data: group } = await supabaseAdmin.from('contribution_groups')
-        .select('name, status, archived, group_type, account_number, bank_name, account_reference').eq('id', groupId).eq('creator_id', user.id).maybeSingle();
+        .select('name, status, archived, group_type, account_number, account_name, bank_name, account_reference').eq('id', groupId).eq('creator_id', user.id).maybeSingle();
       if (!group || group.archived || (group.status ?? 'active') !== 'active') {
         return json({ success: false, error: 'Only the owner of an active group can create its bank account.' }, 403);
       }
@@ -162,7 +162,10 @@ Deno.serve(async (req: Request) => {
         }, 400);
       }
       if (isAccountNumber(group.account_number)) return json({ success: true, data: {
-        account_number: group.account_number, bank_name: group.bank_name, order_ref: group.account_reference,
+        account_number: group.account_number,
+        account_name: group.account_name || formatAccountNarration(group.name, 'Group'),
+        bank_name: group.bank_name,
+        order_ref: group.account_reference,
       } });
       groupTarget = groupId;
       txRef = `GROUP_${groupId}_VA`;
@@ -204,7 +207,7 @@ Deno.serve(async (req: Request) => {
         }
       }
       return json({ success: true, account: existing, bonusAmount: 0, bvn_last4: (profile.bvn || requestedBvn).slice(-4) || undefined, data: {
-        account_number: primary.accountNumber, bank_name: primary.bankName,
+        account_number: primary.accountNumber, account_name: existing.accountName || primary.accountName, bank_name: primary.bankName,
         flw_ref: existing.flwRef, order_ref: existing.orderRef, account_reference: existing.accountReference,
       } });
     }
@@ -378,7 +381,7 @@ Deno.serve(async (req: Request) => {
     }
     const account = completed.account;
     return json({ success: true, ...completed, data: {
-      account_number: account.accountNumber, bank_name: account.bankName,
+      account_number: account.accountNumber, account_name: account.accountName, bank_name: account.bankName,
       flw_ref: account.flwRef, order_ref: account.orderRef, account_reference: account.accountReference,
     } });
   } catch {

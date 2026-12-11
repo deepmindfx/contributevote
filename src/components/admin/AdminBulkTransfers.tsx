@@ -12,7 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { BulkTransferDetails, bulkMoney, bulkStatus } from "@/components/wallet/BulkTransferDetails";
 import { getBulkTransferBatch, getBulkTransferHistory, getBulkTransferSettings, runBulkTransfer, saveBulkTransferSettings } from "@/services/supabase/bulkTransferService";
 import type { BulkTransferSettings } from "@/services/supabase/bulkTransferService";
-import { FLW_NIP_COSTS, RECOMMENDED_BULK_MARKUP_PRESET, naira } from "@/services/supabase/pricingService";
+import { FLW_NIP_EX_VAT_COSTS, RECOMMENDED_BULK_MARKUP_PRESET, naira } from "@/services/supabase/pricingService";
 import { useSupabaseUser } from "@/contexts/SupabaseUserContext";
 import { cn } from "@/lib/utils";
 
@@ -35,10 +35,10 @@ const fields: readonly (readonly [BulkNumericKey, string, string, number, number
   ["vat_percent", "VAT on transfer fees (%)", "0.01", 0, 100],
 ];
 
-const TIER_NIP_MAP: Partial<Record<BulkNumericKey, number>> = {
-  small_fee: FLW_NIP_COSTS.small,
-  medium_fee: FLW_NIP_COSTS.medium,
-  large_fee: FLW_NIP_COSTS.large,
+const TIER_NIP_EX_VAT_MAP: Partial<Record<BulkNumericKey, number>> = {
+  small_fee: FLW_NIP_EX_VAT_COSTS.small,
+  medium_fee: FLW_NIP_EX_VAT_COSTS.medium,
+  large_fee: FLW_NIP_EX_VAT_COSTS.large,
 };
 
 function BulkPricing({ settings, onSaved }: { settings: BulkTransferSettings; onSaved: () => Promise<unknown> }) {
@@ -104,7 +104,7 @@ function BulkPricing({ settings, onSaved }: { settings: BulkTransferSettings; on
         <div>
           <h2 className="text-lg font-semibold">Bulk pricing and limits</h2>
           <p className="text-sm text-muted-foreground">
-            Fees apply per recipient. VAT applies to the fee. Compare each tier’s live net profit against Flutterwave NIP costs (₦10.75 / ₦26.88 / ₦53.75).
+            Fees apply per recipient (ex-VAT). VAT is remitted separately. Live net profit compares each ex-VAT fee against Flutterwave’s ex-VAT NIP cost (₦10 / ₦25 / ₦50).
           </p>
         </div>
         <Button type="button" variant="outline" size="sm" onClick={loadSmePreset} disabled={busy} className="gap-1.5">
@@ -114,7 +114,7 @@ function BulkPricing({ settings, onSaved }: { settings: BulkTransferSettings; on
       </div>
       {presetLoaded && (
         <div className="rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-foreground">
-          SME Markup Preset loaded (+₦16.13 / +₦21.50 / +₦26.88 net profit per recipient). Click{" "}
+          SME Markup Preset loaded (+₦15.00 / +₦20.00 / +₦25.00 ex-VAT net profit per recipient). Click{" "}
           <strong>Save bulk transfer settings</strong> below to apply live.
         </div>
       )}
@@ -125,11 +125,11 @@ function BulkPricing({ settings, onSaved }: { settings: BulkTransferSettings; on
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           {fields.map(([name, label, step, min, max]) => {
-            const nipCost = TIER_NIP_MAP[name];
+            const nipExVatCost = TIER_NIP_EX_VAT_MAP[name];
             const baseFee = Number(values[name]);
             const validFee = Number.isFinite(baseFee) && baseFee >= 0;
             const totalCharged = validFee ? Math.round(baseFee * (1 + vatRate) * 100) / 100 : 0;
-            const netProfit = nipCost !== undefined && validFee ? Math.round((totalCharged - nipCost) * 100) / 100 : null;
+            const netProfit = nipExVatCost !== undefined && validFee ? Math.round((baseFee - nipExVatCost) * 100) / 100 : null;
             return (
               <div key={name} className="space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -166,9 +166,9 @@ function BulkPricing({ settings, onSaved }: { settings: BulkTransferSettings; on
                   step={step}
                   disabled={busy}
                 />
-                {nipCost !== undefined && validFee && (
+                {nipExVatCost !== undefined && validFee && (
                   <p className="text-[11px] text-muted-foreground tabular-nums">
-                    Charged {naira.format(totalCharged)} incl. VAT − {naira.format(nipCost)} NIP cost
+                    Sender pays {naira.format(totalCharged)} incl. VAT · Fee {naira.format(baseFee)} − {naira.format(nipExVatCost)} ex-VAT NIP
                   </p>
                 )}
               </div>

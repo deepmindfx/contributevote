@@ -996,17 +996,17 @@ export function AdasheHowItWorksVideo({
               {/* CollectiPay Deep Ink BVN Security Shield SLAM */}
               {scene1ShieldLocked && (
                 <div className="cp-exp-shield-slam absolute inset-x-2 top-1/2 z-20 -translate-y-1/2 sm:inset-x-6">
-                  <div className="relative overflow-visible rounded-2xl border-2 border-[#059669] bg-[#071913] p-3.5 text-center shadow-[0_22px_48px_-14px_rgba(7,25,19,0.55)] sm:p-4">
+                  <div className="relative overflow-visible rounded-2xl border-2 border-[#86efac]/75 bg-[#071913] p-3.5 text-center shadow-[0_22px_48px_-14px_rgba(7,25,19,0.55)] sm:p-4">
                     <div className="cp-exp-shockwave" aria-hidden="true" />
                     <Sparkles
                       size={18}
                       aria-hidden="true"
-                      className="cp-exp-spark-pop absolute -left-2.5 -top-2.5 text-[#059669]"
+                      className="cp-exp-spark-pop absolute -left-2.5 -top-2.5 text-[#dbf5b4]"
                     />
                     <Sparkles
                       size={16}
                       aria-hidden="true"
-                      className="cp-exp-spark-pop absolute -bottom-2 -right-2 text-[#10b981]"
+                      className="cp-exp-spark-pop absolute -bottom-2 -right-2 text-[#86efac]"
                     />
                     <div className="flex items-center justify-center gap-2.5">
                       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#059669] text-white shadow-md">
@@ -1253,7 +1253,7 @@ export function AdasheHowItWorksVideo({
                     key={`pot-${scene4PaidCount}`}
                     className={`cp-exp-pot-core relative flex w-full max-w-[176px] flex-col items-center rounded-2xl border-2 px-2.5 py-3 text-center sm:px-3 sm:py-4 ${
                       scene4PayoutTriggered
-                        ? "is-bursting border-[#059669] bg-[#071913] text-white"
+                        ? "is-bursting border-[#86efac]/75 bg-[#071913] text-white"
                         : "is-pulsing border-[#059669]/30 bg-white text-[#0f1729] shadow-sm"
                     }`}
                   >
@@ -1262,12 +1262,12 @@ export function AdasheHowItWorksVideo({
                         <Sparkles
                           size={16}
                           aria-hidden="true"
-                          className="cp-exp-spark-pop absolute -left-2 -top-2 text-[#059669]"
+                          className="cp-exp-spark-pop absolute -left-2 -top-2 text-[#dbf5b4]"
                         />
                         <Sparkles
                           size={15}
                           aria-hidden="true"
-                          className="cp-exp-spark-pop absolute -right-2 -top-1 text-[#10b981]"
+                          className="cp-exp-spark-pop absolute -right-2 -top-1 text-[#86efac]"
                         />
                       </>
                     )}

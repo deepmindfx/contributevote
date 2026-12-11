@@ -23,6 +23,7 @@ import { AdminProfitAnalytics } from "@/components/admin/AdminProfitAnalytics";
 import { getBulkTransferSettings } from "@/services/supabase/bulkTransferService";
 import {
   FLW_NIP_COSTS,
+  FLW_NIP_EX_VAT_COSTS,
   RECOMMENDED_BULK_MARKUP_PRESET,
   RECOMMENDED_SCALE_PRICING,
   computeAdashePayoutFee,
@@ -119,15 +120,16 @@ function simulateMonthlyEconomics(cfg: SimScenarioInput, vol: SimVolumes) {
   const b1 = bulkRecs * 0.20;
   const b2 = bulkRecs * 0.50;
   const b3 = bulkRecs * 0.30;
-  const vatMult = 1 + Math.max(0, cfg.bulkVatPercent) / 100;
+  // Bulk transfers record ex-VAT fee in platform_fee_ledger while VAT is remitted separately,
+  // matching admin_revenue_profit_analytics (ex-VAT NIP: ₦10 / ₦25 / ₦50).
   const bulkRev =
-    b1 * Math.max(0, cfg.bulkSmallFee) * vatMult +
-    b2 * Math.max(0, cfg.bulkMediumFee) * vatMult +
-    b3 * Math.max(0, cfg.bulkLargeFee) * vatMult;
+    b1 * Math.max(0, cfg.bulkSmallFee) +
+    b2 * Math.max(0, cfg.bulkMediumFee) +
+    b3 * Math.max(0, cfg.bulkLargeFee);
   const bulkNipCost =
-    b1 * FLW_NIP_COSTS.small +
-    b2 * FLW_NIP_COSTS.medium +
-    b3 * FLW_NIP_COSTS.large;
+    b1 * FLW_NIP_EX_VAT_COSTS.small +
+    b2 * FLW_NIP_EX_VAT_COSTS.medium +
+    b3 * FLW_NIP_EX_VAT_COSTS.large;
 
   const grossRevenue = Math.round((bankRev + groupRev + adasheRev + bulkRev) * 100) / 100;
   const estNipCost = Math.round((bankNipCost + bulkNipCost) * 100) / 100;
@@ -673,7 +675,7 @@ export function AdminPricingRevenue() {
               <div className="rounded-xl border bg-background p-3 text-xs">
                 <p className="font-semibold text-foreground">4. Bulk SME Payroll Markup</p>
                 <p className="mt-1 leading-relaxed text-muted-foreground">
-                  Use <strong>₦25 / ₦45 / ₦75 + 7.5% VAT</strong> under Bulk Transfers (+₦16.13 / +₦21.50 / +₦26.88 net profit per recipient above NIP cost).
+                  Use <strong>₦25 / ₦45 / ₦75 + 7.5% VAT</strong> under Bulk Transfers (+₦15.00 / +₦20.00 / +₦25.00 ex-VAT net profit per recipient above NIP cost).
                 </p>
               </div>
             </div>

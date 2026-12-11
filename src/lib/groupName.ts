@@ -45,21 +45,34 @@ export function cleanGroupNameInput(raw: string): string {
 
 /**
  * Returns the clean ASCII bank-safe version sent to Flutterwave / NIBSS
- * (strips emojis/non-ASCII symbols and trims cleanly at a word boundary).
+ * ("<Group Title> - CollectiPay", stripping emojis/non-ASCII symbols and
+ * trimming cleanly at a word boundary within 46 total characters).
  */
 export function toBankAccountGroupName(raw: string, fallback = "CollectiPay Group"): string {
+  const suffix = " - CollectiPay";
+  const maxLabelLength = 32;
   let cleaned = normalizeGroupName(raw)
     .replace(/[^A-Za-z0-9 '&.,-]/g, " ")
     .replace(/\s+/g, " ")
+    .replace(/^[\s&.,-]+|[\s&.,-]+$/g, "")
     .trim();
-  if (cleaned.length > GROUP_NAME_MAX_LENGTH) {
-    const sliced = cleaned.slice(0, GROUP_NAME_MAX_LENGTH);
+  let prev = "";
+  while (cleaned !== prev) {
+    prev = cleaned;
+    cleaned = cleaned
+      .replace(/^collectipay(?=$|[\s&.,-])/i, "")
+      .replace(/(?:^|[\s&.,-])collectipay$/i, "")
+      .replace(/^[\s&.,-]+|[\s&.,-]+$/g, "")
+      .trim();
+  }
+  if (cleaned.length > maxLabelLength) {
+    const sliced = cleaned.slice(0, maxLabelLength);
     const lastSpace = sliced.lastIndexOf(" ");
-    cleaned = (lastSpace >= 15 ? sliced.slice(0, lastSpace) : sliced)
+    cleaned = (lastSpace >= 16 ? sliced.slice(0, lastSpace) : sliced)
       .replace(/[\s&.,-]+$/, "")
       .trim();
   }
-  return cleaned.length >= GROUP_NAME_MIN_LENGTH ? cleaned : fallback;
+  return cleaned.length >= 2 ? `${cleaned}${suffix}` : fallback;
 }
 
 export function hasGroupNameEmoji(raw: string): boolean {

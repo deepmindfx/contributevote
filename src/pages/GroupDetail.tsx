@@ -289,7 +289,7 @@ export default function GroupDetail() {
   const accountNumber = [group.account_number, group.bank_details?.accountNumber]
     .find((value): value is string => typeof value === 'string' && /^\d{10}$/.test(value));
   const bankName = group.bank_name || group.account_details?.bank_name || group.account_details?.bankName || group.bank_details?.bankName;
-  const accountName = group.account_name || group.account_details?.accountName || group.bank_details?.accountName || group.name;
+  const accountName = group.account_name || group.account_details?.account_name || group.account_details?.accountName || group.bank_details?.accountName || group.name;
   const canManage = isCreator || isPlatformAdmin;
 
   return (
