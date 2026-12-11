@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -32,10 +32,35 @@ export function RefundRequestsCard({
   const [requests, setRequests] = useState<GroupRefundRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [votingOn, setVotingOn] = useState<string | null>(null);
+  const actionInFlightRef = useRef(false);
+  const requestSeqRef = useRef(0);
+  const mountedRef = useRef(true);
   const { user } = useSupabaseUser();
 
   useEffect(() => {
-    loadRequests();
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      requestSeqRef.current += 1;
+    };
+  }, []);
+
+  const loadRequests = useCallback(async (isInitial = false) => {
+    const seq = ++requestSeqRef.current;
+    if (isInitial) setLoading(true);
+    try {
+      const data = await WalletContributionService.getGroupRefundRequests(groupId);
+      if (!mountedRef.current || seq !== requestSeqRef.current) return;
+      setRequests(data);
+    } finally {
+      if (mountedRef.current && seq === requestSeqRef.current) {
+        setLoading(false);
+      }
+    }
+  }, [groupId]);
+
+  useEffect(() => {
+    void loadRequests(true);
 
     // Set up real-time subscription for refund requests
     const channel = supabase
@@ -48,33 +73,27 @@ export function RefundRequestsCard({
           table: 'group_refund_requests',
           filter: `group_id=eq.${groupId}`,
         },
-        (payload) => {
-          console.log('Refund request update:', payload);
-          // Reload requests when any change occurs
-          loadRequests();
+        () => {
+          // Reload requests in the background without flashing full loader
+          void loadRequests(false);
         }
       )
       .subscribe();
 
     return () => {
+      requestSeqRef.current += 1;
       supabase.removeChannel(channel);
     };
-  }, [groupId]);
-
-  const loadRequests = async () => {
-    setLoading(true);
-    const data = await WalletContributionService.getGroupRefundRequests(groupId);
-    setRequests(data);
-    setLoading(false);
-  };
+  }, [groupId, loadRequests]);
 
   const handleVote = async (requestId: string, vote: 'for' | 'against') => {
     if (!user) {
       toast.error('Please login to vote');
       return;
     }
-    if (votingOn) return;
+    if (actionInFlightRef.current || votingOn) return;
 
+    actionInFlightRef.current = true;
     const previousRequests = requests;
     setVotingOn(requestId);
 
@@ -102,14 +121,28 @@ export function RefundRequestsCard({
     try {
       const ok = await WalletContributionService.voteOnRefund(requestId, user.id, vote);
       if (!ok) {
-        setRequests(previousRequests);
+        if (mountedRef.current) setRequests(previousRequests);
       } else {
-        await loadRequests();
+        await loadRequests(false);
       }
     } catch {
-      setRequests(previousRequests);
+      if (mountedRef.current) setRequests(previousRequests);
     } finally {
-      setVotingOn(null);
+      actionInFlightRef.current = false;
+      if (mountedRef.current) setVotingOn(null);
+    }
+  };
+
+  const handleRetrySettlement = async (requestId: string) => {
+    if (actionInFlightRef.current || votingOn) return;
+    actionInFlightRef.current = true;
+    setVotingOn(requestId);
+    try {
+      await WalletContributionService.processRefund(requestId);
+      await loadRequests(false);
+    } finally {
+      actionInFlightRef.current = false;
+      if (mountedRef.current) setVotingOn(null);
     }
   };
 
@@ -251,12 +284,17 @@ export function RefundRequestsCard({
               {request.status === 'approved' && (
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm text-muted-foreground">Approved. Wallet credits are pending.</p>
-                  {canRetryRefund && <Button type="button" variant="outline" size="sm" disabled={!!votingOn} onClick={async () => {
-                    setVotingOn(request.id);
-                    await WalletContributionService.processRefund(request.id);
-                    await loadRequests();
-                    setVotingOn(null);
-                  }}>Retry settlement</Button>}
+                  {canRetryRefund && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!!votingOn}
+                      onClick={() => void handleRetrySettlement(request.id)}
+                    >
+                      Retry settlement
+                    </Button>
+                  )}
                   {canRetryRefund && <p className="w-full text-xs text-muted-foreground">Link any outstanding bank contributions under Manage before retrying.</p>}
                 </div>
               )}

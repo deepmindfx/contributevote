@@ -114,6 +114,8 @@ export default function GroupDetail() {
   const userBvn = user?.bvn ?? null;
   const coverInputRef = useRef<HTMLInputElement>(null);
   const uploadingCoverRef = useRef(false);
+  const archivingRef = useRef(false);
+  const creatingAccountRef = useRef(false);
   const mountedRef = useRef(true);
   const activeGroupIdRef = useRef(group?.id);
   activeGroupIdRef.current = group?.id;
@@ -171,23 +173,30 @@ export default function GroupDetail() {
   };
 
   const handleArchive = async () => {
+    if (archivingRef.current || !group?.id || !user?.id) return;
     if (!confirm('Are you sure you want to archive this group? It will be hidden from the main list.')) return;
 
+    archivingRef.current = true;
     setIsArchiving(true);
     try {
       await archiveGroup(group.id, user.id);
       toast.success('Group archived successfully');
       await refreshContributionData(true);
-      navigate('/dashboard');
+      if (mountedRef.current) navigate('/dashboard');
     } catch (error) {
       console.error('Error archiving group:', error);
       toast.error(error instanceof Error ? error.message : 'Failed to archive group');
     } finally {
-      setIsArchiving(false);
+      archivingRef.current = false;
+      if (mountedRef.current) setIsArchiving(false);
     }
   };
 
   const handleSetupBankAccount = async (bvn: string) => {
+    if (creatingAccountRef.current || !group?.id) return;
+    const targetGroupId = group.id;
+    const targetGroupName = group.name;
+    creatingAccountRef.current = true;
     setIsCreatingAccount(true);
     setBankSetupFeedback(undefined);
     try {
@@ -197,43 +206,52 @@ export default function GroupDetail() {
         return;
       }
 
-      const accountData = await createGroupVirtualAccount(group.id, cleanBvn);
+      const accountData = await createGroupVirtualAccount(targetGroupId, cleanBvn);
 
       if (accountData.success && accountData.responseBody) {
         toast.success('Bank account created successfully.');
-        setShowBvnDialog(false);
+        if (mountedRef.current) setShowBvnDialog(false);
         void refreshCurrentUser();
-        updateCachedGroup({
-          account_number: accountData.responseBody.account_number,
-          account_name: accountData.responseBody.account_name || toBankAccountGroupName(group.name),
-          bank_name: accountData.responseBody.bank_name || null,
-          account_reference: accountData.responseBody.order_ref || accountData.responseBody.flw_ref,
-          account_details: accountData.responseBody,
-        });
+        if (mountedRef.current && activeGroupIdRef.current === targetGroupId) {
+          updateCachedGroup({
+            account_number: accountData.responseBody.account_number,
+            account_name: accountData.responseBody.account_name || toBankAccountGroupName(targetGroupName),
+            bank_name: accountData.responseBody.bank_name || null,
+            account_reference: accountData.responseBody.order_ref || accountData.responseBody.flw_ref,
+            account_details: accountData.responseBody,
+          });
+        }
         await refreshContributionData(true);
-      } else {
-        setBankSetupFeedback({ groupId: group.id, message: accountData.message || 'Failed to create bank account', needsReview: accountData.needsReview });
+      } else if (mountedRef.current && activeGroupIdRef.current === targetGroupId) {
+        setBankSetupFeedback({ groupId: targetGroupId, message: accountData.message || 'Failed to create bank account', needsReview: accountData.needsReview });
       }
     } catch (error) {
       console.error('Error creating virtual account:', error);
       toast.error('Failed to create bank account. Please try again.');
     } finally {
-      setIsCreatingAccount(false);
+      creatingAccountRef.current = false;
+      if (mountedRef.current) setIsCreatingAccount(false);
     }
   };
 
   const handleUnarchive = async () => {
+    if (archivingRef.current || !group?.id || !user?.id) return;
+    const targetGroupId = group.id;
+    archivingRef.current = true;
     setIsArchiving(true);
     try {
-      await unarchiveGroup(group.id, user.id);
+      await unarchiveGroup(targetGroupId, user.id);
       toast.success('Group unarchived successfully');
-      updateCachedGroup({ archived: false });
+      if (mountedRef.current && activeGroupIdRef.current === targetGroupId) {
+        updateCachedGroup({ archived: false });
+      }
       await refreshContributionData(true);
     } catch (error) {
       console.error('Error unarchiving group:', error);
       toast.error(error instanceof Error ? error.message : 'Failed to unarchive group');
     } finally {
-      setIsArchiving(false);
+      archivingRef.current = false;
+      if (mountedRef.current) setIsArchiving(false);
     }
   };
 

@@ -41,14 +41,17 @@ const ContributePage = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
+    let active = true;
+
     const loadGroup = async () => {
       if (!id) {
-        setFetching(false);
+        if (active) setFetching(false);
         return;
       }
 
       const found = contributions.find((c) => c.id === id);
       if (found) {
+        if (!active) return;
         setContribution(found);
         if (initializedAmountForIdRef.current !== found.id) {
           initializedAmountForIdRef.current = found.id;
@@ -62,6 +65,7 @@ const ContributePage = () => {
 
       try {
         const fetched = await ContributionService.getContributionGroupById(id);
+        if (!active) return;
         if (fetched) {
           setContribution(fetched);
           if (initializedAmountForIdRef.current !== fetched.id) {
@@ -70,15 +74,20 @@ const ContributePage = () => {
               setAmount(Number(fetched.contribution_amount));
             }
           }
+        } else {
+          setContribution(null);
         }
       } catch (error) {
-        console.error("Error loading group:", error);
+        if (active) console.error("Error loading group:", error);
       } finally {
-        setFetching(false);
+        if (active) setFetching(false);
       }
     };
 
-    loadGroup();
+    void loadGroup();
+    return () => {
+      active = false;
+    };
   }, [id, contributions]);
 
   const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {

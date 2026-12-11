@@ -236,6 +236,29 @@ export default function TransferForm() {
     };
   }, [account, bankCode, key, verificationRetry, verification?.key, verification?.name]);
 
+  // Serialize beneficiary preference mutations against the latest preferences ref
+  // so rapidly starring/nicknaming/hiding multiple recipients never clobbers earlier writes.
+  const latestPreferencesRef = useRef<any>(user?.preferences);
+  latestPreferencesRef.current = user?.preferences;
+  const beneficiaryMutationQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  const runSerializedBeneficiaryMutation = (
+    buildAction: (currentPreferences: any) => Record<string, unknown>
+  ) => {
+    const task = beneficiaryMutationQueueRef.current.then(async () => {
+      const patch = buildAction(latestPreferencesRef.current);
+      await updateProfile({ preferences: patch as any });
+      latestPreferencesRef.current = {
+        ...(latestPreferencesRef.current && typeof latestPreferencesRef.current === "object"
+          ? latestPreferencesRef.current
+          : {}),
+        ...patch,
+      };
+    });
+    beneficiaryMutationQueueRef.current = task.catch(() => undefined);
+    return task;
+  };
+
   const handleToggleFavorite = async (item: {
     accountNumber: string;
     bankCode: string;
@@ -247,19 +270,20 @@ export default function TransferForm() {
     if (!user) return;
     const nextFavorite = !item.favorite;
     try {
-      const patch = buildBeneficiaryPreferencePatch(user.preferences, {
-        type: "upsert",
-        item: {
-          key: beneficiaryKey(item.bankCode, item.accountNumber),
-          accountNumber: item.accountNumber,
-          bankCode: item.bankCode,
-          bankName: item.bankName,
-          accountName: item.accountName,
-          nickname: item.nickname,
-          favorite: nextFavorite,
-        },
-      });
-      await updateProfile({ preferences: patch as any });
+      await runSerializedBeneficiaryMutation((prefs) =>
+        buildBeneficiaryPreferencePatch(prefs, {
+          type: "upsert",
+          item: {
+            key: beneficiaryKey(item.bankCode, item.accountNumber),
+            accountNumber: item.accountNumber,
+            bankCode: item.bankCode,
+            bankName: item.bankName,
+            accountName: item.accountName,
+            nickname: item.nickname,
+            favorite: nextFavorite,
+          },
+        })
+      );
       toast.success(nextFavorite ? "Added to favorites" : "Removed from favorites");
     } catch {
       toast.error("Couldn’t update favorite right now");
@@ -277,30 +301,32 @@ export default function TransferForm() {
     nickname: string
   ) => {
     if (!user) throw new Error("No user logged in");
-    const patch = buildBeneficiaryPreferencePatch(user.preferences, {
-      type: "upsert",
-      item: {
-        key: beneficiaryKey(item.bankCode, item.accountNumber),
-        accountNumber: item.accountNumber,
-        bankCode: item.bankCode,
-        bankName: item.bankName,
-        accountName: item.accountName,
-        nickname: nickname || undefined,
-        favorite: item.favorite || Boolean(nickname),
-      },
-    });
-    await updateProfile({ preferences: patch as any });
+    await runSerializedBeneficiaryMutation((prefs) =>
+      buildBeneficiaryPreferencePatch(prefs, {
+        type: "upsert",
+        item: {
+          key: beneficiaryKey(item.bankCode, item.accountNumber),
+          accountNumber: item.accountNumber,
+          bankCode: item.bankCode,
+          bankName: item.bankName,
+          accountName: item.accountName,
+          nickname: nickname || undefined,
+          favorite: item.favorite || Boolean(nickname),
+        },
+      })
+    );
     toast.success(nickname ? `Saved nickname “${nickname}”` : "Nickname cleared");
   };
 
   const handleHideRecent = async (item: TransferBeneficiary) => {
     if (!user) return;
     try {
-      const patch = buildBeneficiaryPreferencePatch(user.preferences, {
-        type: "hide",
-        key: item.key,
-      });
-      await updateProfile({ preferences: patch as any });
+      await runSerializedBeneficiaryMutation((prefs) =>
+        buildBeneficiaryPreferencePatch(prefs, {
+          type: "hide",
+          key: item.key,
+        })
+      );
       toast.success("Removed from recent recipients");
     } catch {
       toast.error("Couldn’t remove recipient");

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { RefreshCw, Wallet, XCircle, CheckCircle2, Clock, History } from 'lucide-react';
@@ -27,71 +27,83 @@ interface GroupActivityTimelineProps {
 export function GroupActivityTimeline({ groupId }: GroupActivityTimelineProps) {
   const [activities, setActivities] = useState<ActivityEvent[]>([]);
   const [loading, setLoading] = useState(true);
+  const requestSeqRef = useRef(0);
 
   useEffect(() => {
-    loadActivities();
+    let active = true;
+    const seq = ++requestSeqRef.current;
+
+    const loadActivities = async () => {
+      try {
+        setLoading(true);
+
+        const [{ data: withdrawals }, { data: refunds }] = await Promise.all([
+          supabase
+            .from('withdrawal_requests')
+            .select('id, amount, purpose, status, created_at, updated_at, requester:profiles(name)')
+            .eq('contribution_id', groupId)
+            .order('created_at', { ascending: false })
+            .limit(30),
+          supabase
+            .from('group_refund_requests')
+            .select('id, reason, refund_type, partial_percentage, status, created_at, executed_at, requester:profiles(name)')
+            .eq('group_id', groupId)
+            .order('created_at', { ascending: false })
+            .limit(30)
+        ]);
+
+        if (!active || seq !== requestSeqRef.current) return;
+
+        const withdrawalEvents: ActivityEvent[] = (withdrawals || []).map(item => ({
+          id: `withdrawal-${item.id}`,
+          type: 'withdrawal',
+          title: `Withdrawal of ₦${Number(item.amount).toLocaleString()}`,
+          description: item.purpose || 'No description provided',
+          amount: item.amount,
+          status: item.status,
+          actor: item.requester?.name || 'Group Admin',
+          createdAt: item.created_at,
+          metadata: {
+            updatedAt: item.updated_at
+          }
+        }));
+
+        const refundEvents: ActivityEvent[] = (refunds || []).map(item => ({
+          id: `refund-${item.id}`,
+          type: 'refund',
+          title: item.refund_type === 'partial'
+            ? `Partial Refund (${item.partial_percentage}%)`
+            : 'Full Group Refund',
+          description: item.reason,
+          status: item.status,
+          actor: item.requester?.name || 'Group Admin',
+          createdAt: item.created_at,
+          metadata: {
+            partialPercentage: item.partial_percentage,
+            executedAt: item.executed_at
+          }
+        }));
+
+        const combined = [...withdrawalEvents, ...refundEvents].sort(
+          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        );
+
+        setActivities(combined);
+      } catch (error) {
+        if (active) console.error('Error loading group activities:', error);
+      } finally {
+        if (active && seq === requestSeqRef.current) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void loadActivities();
+    return () => {
+      active = false;
+      requestSeqRef.current += 1;
+    };
   }, [groupId]);
-
-  const loadActivities = async () => {
-    try {
-      setLoading(true);
-
-      const [{ data: withdrawals }, { data: refunds }] = await Promise.all([
-        supabase
-          .from('withdrawal_requests')
-          .select('id, amount, purpose, status, created_at, updated_at, requester:profiles(name)')
-          .eq('contribution_id', groupId)
-          .order('created_at', { ascending: false })
-          .limit(30),
-        supabase
-          .from('group_refund_requests')
-          .select('id, reason, refund_type, partial_percentage, status, created_at, executed_at, requester:profiles(name)')
-          .eq('group_id', groupId)
-          .order('created_at', { ascending: false })
-          .limit(30)
-      ]);
-
-      const withdrawalEvents: ActivityEvent[] = (withdrawals || []).map(item => ({
-        id: `withdrawal-${item.id}`,
-        type: 'withdrawal',
-        title: `Withdrawal of ₦${Number(item.amount).toLocaleString()}`,
-        description: item.purpose || 'No description provided',
-        amount: item.amount,
-        status: item.status,
-        actor: item.requester?.name || 'Group Admin',
-        createdAt: item.created_at,
-        metadata: {
-          updatedAt: item.updated_at
-        }
-      }));
-
-      const refundEvents: ActivityEvent[] = (refunds || []).map(item => ({
-        id: `refund-${item.id}`,
-        type: 'refund',
-        title: item.refund_type === 'partial'
-          ? `Partial Refund (${item.partial_percentage}%)`
-          : 'Full Group Refund',
-        description: item.reason,
-        status: item.status,
-        actor: item.requester?.name || 'Group Admin',
-        createdAt: item.created_at,
-        metadata: {
-          partialPercentage: item.partial_percentage,
-          executedAt: item.executed_at
-        }
-      }));
-
-      const combined = [...withdrawalEvents, ...refundEvents].sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      );
-
-      setActivities(combined);
-    } catch (error) {
-      console.error('Error loading group activities:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const getStatusBadge = (status: string) => {
     switch (status) {

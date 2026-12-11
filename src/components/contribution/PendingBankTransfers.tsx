@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Copy, Landmark, RefreshCw, Search, ShieldAlert, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -30,6 +30,7 @@ export function PendingBankTransfers({
   const [payments, setPayments] = useState<Transfer[]>();
   const [accounts, setAccounts] = useState<Record<string, string>>({});
   const [assigning, setAssigning] = useState<string>();
+  const assigningRef = useRef(false);
   const [copiedId, setCopiedId] = useState<string>();
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -97,7 +98,8 @@ export function PendingBankTransfers({
 
   const assign = async (paymentId: string) => {
     const account = accounts[paymentId]?.trim();
-    if (assigning || !account) return;
+    if (assigningRef.current || assigning || !account) return;
+    assigningRef.current = true;
     setAssigning(paymentId);
     try {
       await GroupContributionService.verifyBankTransfer(paymentId, account);
@@ -116,6 +118,7 @@ export function PendingBankTransfers({
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn’t link this transfer.");
     } finally {
+      assigningRef.current = false;
       setAssigning(undefined);
     }
   };

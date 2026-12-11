@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   BarChart3,
@@ -45,13 +45,26 @@ export function GroupWithdrawalVotesCard({
   const [eligibleVoters, setEligibleVoters] = useState(0);
   const [loading, setLoading] = useState(true);
   const [votingId, setVotingId] = useState<string | null>(null);
+  const votingRef = useRef(false);
+  const requestSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      requestSeqRef.current += 1;
+    };
+  }, []);
 
   const approvalThreshold =
     votingThreshold && votingThreshold >= 50 && votingThreshold <= 100
       ? Math.round(votingThreshold)
       : 60;
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (isInitial = false) => {
+    const seq = ++requestSeqRef.current;
+    if (isInitial) setLoading(true);
     try {
       const [reqs, votersRes] = await Promise.all([
         getWithdrawalRequests(groupId),
@@ -62,15 +75,18 @@ export function GroupWithdrawalVotesCard({
           .eq("has_voting_rights", true)
           .not("user_id", "is", null),
       ]);
+      if (!mountedRef.current || seq !== requestSeqRef.current) return;
       setRequests(reqs);
       setEligibleVoters(votersRes.count || 0);
     } finally {
-      setLoading(false);
+      if (mountedRef.current && seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [groupId]);
 
   useEffect(() => {
-    void loadData();
+    void loadData(true);
 
     const channel = supabase
       .channel(`group_withdrawal_votes_${groupId}`)
@@ -83,12 +99,13 @@ export function GroupWithdrawalVotesCard({
           filter: `contribution_id=eq.${groupId}`,
         },
         () => {
-          void loadData();
+          void loadData(false);
         }
       )
       .subscribe();
 
     return () => {
+      requestSeqRef.current += 1;
       supabase.removeChannel(channel);
     };
   }, [groupId, loadData]);
@@ -98,6 +115,8 @@ export function GroupWithdrawalVotesCard({
       toast.error("Please sign in to vote");
       return;
     }
+    if (votingRef.current || votingId) return;
+    votingRef.current = true;
     setVotingId(withdrawalId);
     try {
       const res = await voteOnWithdrawal(withdrawalId, approve);
@@ -127,9 +146,10 @@ export function GroupWithdrawalVotesCard({
         toast.success("Vote recorded");
       }
 
-      await Promise.allSettled([loadData(), refreshCurrentUser(), onVoteComplete?.()]);
+      await Promise.allSettled([loadData(false), refreshCurrentUser(), onVoteComplete?.()]);
     } finally {
-      setVotingId(null);
+      votingRef.current = false;
+      if (mountedRef.current) setVotingId(null);
     }
   };
 

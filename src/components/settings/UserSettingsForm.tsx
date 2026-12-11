@@ -95,6 +95,11 @@ const UserSettingsForm = () => {
   const [isCompressingPhoto, setIsCompressingPhoto] = useState(false);
   const [isSavingPhoto, setIsSavingPhoto] = useState(false);
   const photoSaveInFlight = useRef(false);
+  const photoSelectionSeq = useRef(0);
+  const savingSettingsRef = useRef(false);
+  const savingPinRef = useRef(false);
+  const changingPasswordRef = useRef(false);
+  const verifyingBvnRef = useRef(false);
   const [photoCompressionMeta, setPhotoCompressionMeta] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
 
@@ -167,11 +172,13 @@ const UserSettingsForm = () => {
     : null;
 
   const handleVerifyBvn = async () => {
+    if (verifyingBvnRef.current || isVerifyingBvn) return;
     const clean = bvnInput.replace(/\D/g, "");
     if (clean.length !== 11) {
       toast.error("Please enter a valid 11-digit BVN");
       return;
     }
+    verifyingBvnRef.current = true;
     setIsVerifyingBvn(true);
     try {
       const res = await saveUserBvn(clean);
@@ -185,6 +192,7 @@ const UserSettingsForm = () => {
     } catch (error: any) {
       toast.error(error?.message || "Failed to verify BVN");
     } finally {
+      verifyingBvnRef.current = false;
       setIsVerifyingBvn(false);
     }
   };
@@ -212,8 +220,10 @@ const UserSettingsForm = () => {
 
   const handleProfileImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
+    const seq = ++photoSelectionSeq.current;
     setIsCompressingPhoto(true);
     try {
       const compressed = await compressProfileImage(file, {
@@ -222,6 +232,7 @@ const UserSettingsForm = () => {
         targetMaxBytes: 180 * 1024,
       });
 
+      if (seq !== photoSelectionSeq.current) return;
       setPreviewImage(compressed.dataUrl);
 
       if (compressed.originalBytes > compressed.compressedBytes) {
@@ -231,10 +242,13 @@ const UserSettingsForm = () => {
         setPhotoCompressionMeta(`${formatByteSize(compressed.compressedBytes)} (HD)`);
       }
     } catch (error: any) {
-      toast.error(error?.message || "Could not process the selected photo.");
+      if (seq === photoSelectionSeq.current) {
+        toast.error(error?.message || "Could not process the selected photo.");
+      }
     } finally {
-      setIsCompressingPhoto(false);
-      e.target.value = "";
+      if (seq === photoSelectionSeq.current) {
+        setIsCompressingPhoto(false);
+      }
     }
   };
 
@@ -263,6 +277,7 @@ const UserSettingsForm = () => {
   };
 
   const handlePasswordChange = async () => {
+    if (changingPasswordRef.current || isChangingPassword) return;
     const issue = passwordIssue(newPassword);
     if (issue) {
       toast.error(issue);
@@ -273,6 +288,7 @@ const UserSettingsForm = () => {
       return;
     }
 
+    changingPasswordRef.current = true;
     setIsChangingPassword(true);
     try {
       const { error } = await supabase.auth.updateUser({ password: newPassword });
@@ -284,12 +300,14 @@ const UserSettingsForm = () => {
     } catch (error: any) {
       toast.error(error?.message || "Failed to update password");
     } finally {
+      changingPasswordRef.current = false;
       setIsChangingPassword(false);
     }
   };
 
   async function savePin() {
-    if (isSavingPin || newPin.length !== 4 || newPin !== confirmPin || (hasSavedPin && currentPin.length !== 4)) return;
+    if (savingPinRef.current || isSavingPin || newPin.length !== 4 || newPin !== confirmPin || (hasSavedPin && currentPin.length !== 4)) return;
+    savingPinRef.current = true;
     setIsSavingPin(true);
     try {
       const { data, error } = await supabase.rpc("set_user_transaction_pin", {
@@ -306,12 +324,15 @@ const UserSettingsForm = () => {
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn’t save your PIN.");
     } finally {
+      savingPinRef.current = false;
       setIsSavingPin(false);
     }
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingSettingsRef.current || isLoading) return;
+    savingSettingsRef.current = true;
     setIsLoading(true);
 
     try {
@@ -341,6 +362,7 @@ const UserSettingsForm = () => {
       console.error("Error updating profile:", error);
       toast.error(error?.message || "Failed to update settings");
     } finally {
+      savingSettingsRef.current = false;
       setIsLoading(false);
     }
   };
