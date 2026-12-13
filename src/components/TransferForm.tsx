@@ -34,7 +34,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import BrandLoader from "@/components/ui/BrandLoader";
 import CollectiPayReceipt from "@/components/receipt/CollectiPayReceipt";
-import { PinCodeBoxes, PinKeypad, PinVisibilityToggle } from "@/components/security/PinKeypad";
 import { TransactionPinDialog } from "@/components/security/TransactionPinDialog";
 import { BankPicker } from "@/components/wallet/BankPicker";
 import { BankMonogram, BeneficiariesPanel } from "@/components/wallet/BeneficiariesPanel";
@@ -123,9 +122,7 @@ export default function TransferForm() {
   const [nicknameDialogOpen, setNicknameDialogOpen] = useState(false);
 
   const [sending, setSending] = useState(false);
-  const [pin, setPin] = useState("");
-  const [showPin, setShowPin] = useState(false);
-  const [setupPinOpen, setSetupPinOpen] = useState(false);
+  const [pinDialogOpen, setPinDialogOpen] = useState(false);
   const [error, setError] = useState("");
   const sendInFlight = useRef(false);
 
@@ -171,7 +168,7 @@ export default function TransferForm() {
 
   useEffect(() => {
     if (stage !== "review") {
-      setShowPin(false);
+      setPinDialogOpen(false);
     } else {
       const activeEl = document.activeElement as HTMLElement | null;
       if (
@@ -409,7 +406,7 @@ export default function TransferForm() {
   };
 
   const backToAmount = () => {
-    setPin("");
+    setPinDialogOpen(false);
     setError("");
     setReview(null);
   };
@@ -423,7 +420,6 @@ export default function TransferForm() {
 
     sendInFlight.current = true;
     setSending(true);
-    setPin("");
     setError("");
     let submitted = false;
     try {
@@ -476,12 +472,6 @@ export default function TransferForm() {
       sendInFlight.current = false;
       setSending(false);
     }
-  };
-
-  const confirmTransfer = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!review || sendInFlight.current || !pinConfigured || !/^\d{4}$/.test(pin)) return;
-    await executeTransfer(pin);
   };
 
   const historyHeaderLink = (
@@ -639,7 +629,7 @@ export default function TransferForm() {
                 setReview(null);
                 setAmount("");
                 setNote("");
-                setPin("");
+                setPinDialogOpen(false);
                 setError("");
                 setStep("amount");
               }}
@@ -843,108 +833,56 @@ export default function TransferForm() {
               </p>
             )}
 
-            <div className="mt-5 border-t border-border/70 pt-5">
-              {pinConfigured ? (
-                <form onSubmit={confirmTransfer} className="space-y-4">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <Label className="flex items-center gap-2 text-sm font-semibold">
-                        <Lock size={15} className="text-primary" aria-hidden="true" />
-                        Enter 4-Digit PIN to Pay
-                      </Label>
-                      <PinVisibilityToggle
-                        showPin={showPin}
-                        onToggle={() => setShowPin((v) => !v)}
-                        disabled={sending}
-                      />
-                    </div>
-                    <div className="flex justify-center">
-                      <PinCodeBoxes
-                        value={pin}
-                        showPin={showPin}
-                        disabled={sending}
-                        hasError={Boolean(error)}
-                        label="Transaction PIN"
-                      />
-                    </div>
-                    <PinKeypad
-                      value={pin}
-                      onChange={(val) => {
-                        setPin(val);
-                        setError("");
-                      }}
-                      disabled={sending}
-                      listenKeyboard={!setupPinOpen}
-                      onSubmit={() => {
-                        if (pin.length === 4 && !sending) {
-                          void executeTransfer(pin);
-                        }
-                      }}
-                    />
-                  </div>
-                  <div className="grid grid-cols-[auto_1fr] gap-2.5">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={sending}
-                      onClick={backToAmount}
-                      className="h-12 rounded-xl px-4 font-semibold"
-                    >
-                      Recheck
-                    </Button>
-                    <Button
-                      type="submit"
-                      disabled={sending || pin.length !== 4}
-                      className="h-12 w-full rounded-xl font-bold"
-                    >
-                      Pay {money(reviewTotal)}
-                    </Button>
-                  </div>
-                </form>
-              ) : (
-                <div className="space-y-2.5">
-                  <div className="grid grid-cols-[auto_1fr] gap-2.5">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={sending}
-                      onClick={backToAmount}
-                      className="h-12 rounded-xl px-4 font-semibold"
-                    >
-                      Recheck
-                    </Button>
-                    <Button
-                      type="button"
-                      className="h-12 w-full rounded-xl font-bold"
-                      onClick={() => setSetupPinOpen(true)}
-                    >
-                      Set PIN &amp; Pay {money(reviewTotal)}
-                    </Button>
-                  </div>
+            <div className="mt-5 border-t border-border/70 pt-4">
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-[auto_1fr] gap-2.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={sending}
+                    onClick={backToAmount}
+                    className="h-12 rounded-xl px-4 font-semibold"
+                  >
+                    Recheck
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={sending}
+                    className="h-12 w-full gap-2 rounded-xl font-bold"
+                    onClick={() => {
+                      setError("");
+                      setPinDialogOpen(true);
+                    }}
+                  >
+                    <Lock size={15} aria-hidden="true" />
+                    {pinConfigured ? `Pay ${money(reviewTotal)}` : `Set PIN & Pay ${money(reviewTotal)}`}
+                  </Button>
+                </div>
+                {!pinConfigured && (
                   <Button
                     type="button"
                     variant="ghost"
-                    className="h-10 w-full text-xs text-muted-foreground"
+                    className="h-9 w-full text-xs text-muted-foreground"
                     onClick={() => navigate("/settings?tab=security")}
                   >
                     Or open Security Settings
                   </Button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </Card>
         </div>
 
         <TransactionPinDialog
-          open={setupPinOpen}
-          onOpenChange={setSetupPinOpen}
+          open={pinDialogOpen}
+          onOpenChange={setPinDialogOpen}
           title="Authorize Bank Transfer"
-          description={`Confirm sending ${money(review.amount)} to ${review.recipient}.`}
-          amount={review.amount}
+          description={`Confirm sending ${money(review.amount)} to ${review.recipient}${fee > 0 ? ` (incl. ${money(fee)} fee)` : ""}.`}
+          amount={reviewTotal}
           confirmLabel={`Pay ${money(reviewTotal)}`}
           pending={sending}
           onVerified={async (verifiedPin) => {
-            setSetupPinOpen(false);
+            setPinDialogOpen(false);
             await executeTransfer(verifiedPin);
           }}
         />

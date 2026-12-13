@@ -10,7 +10,7 @@ import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { PinCodeBoxes, PinKeypad, PinVisibilityToggle } from "@/components/security/PinKeypad";
+import { TransactionPinDialog } from "@/components/security/TransactionPinDialog";
 import { WalletFlow } from "@/components/wallet/WalletFlow";
 import { useSupabaseUser } from "@/contexts/SupabaseUserContext";
 import { useSupabaseContribution } from "@/contexts/SupabaseContributionContext";
@@ -128,8 +128,7 @@ function AccountSavings({ owner }: { owner: string }) {
   const [checkingQuote, setCheckingQuote] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
-  const [pin, setPin] = useState("");
-  const [showPin, setShowPin] = useState(false);
+  const [pinDialogOpen, setPinDialogOpen] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const [reviewedTermsFor, setReviewedTermsFor] = useState<string | null>(null);
   const [actionError, setActionError] = useState("");
@@ -180,8 +179,7 @@ function AccountSavings({ owner }: { owner: string }) {
     setPendingConfirmation(false);
     setQuote(null);
     setShowReview(false);
-    setPin("");
-    setShowPin(false);
+    setPinDialogOpen(false);
     setAccepted(false);
     setReviewedTermsFor(null);
     setActionError("");
@@ -224,16 +222,17 @@ function AccountSavings({ owner }: { owner: string }) {
     } finally { quoteGuard.current = false; setCheckingQuote(false); }
   };
 
-  const confirmLock = async () => {
+  const confirmLock = async (verifiedPin: string) => {
     if (!quote || (!pendingConfirmation && Date.parse(quote.expires_at) <= now) || !termsLink(quote.terms_url) ||
-        reviewedTermsFor !== quote.id || !accepted || !/^\d{4}$/.test(pin) || commitGuard.current) return;
+        reviewedTermsFor !== quote.id || !accepted || !/^\d{4}$/.test(verifiedPin) || commitGuard.current) return;
     commitGuard.current = true;
     setCommitting(true);
     setActionError("");
     try {
       setPendingConfirmation(true);
       try { sessionStorage.setItem("collectipay-savings-quote:" + owner, JSON.stringify(quote)); } catch { /* Storage may be unavailable. */ }
-      const status = await openSavings(quote, true, pin);
+      const status = await openSavings(quote, true, verifiedPin);
+      setPinDialogOpen(false);
       clearSavedQuote();
       setAmount("");
       toast.success(status === "active" ? "Your savings are locked."
@@ -243,6 +242,7 @@ function AccountSavings({ owner }: { owner: string }) {
     } catch (error) {
       if (error instanceof SavingsConfirmationRejected) {
         if (error.code === "stale_quote") {
+          setPinDialogOpen(false);
           clearSavedQuote();
           toast.error(error.message);
           void query.refetch();
@@ -251,18 +251,22 @@ function AccountSavings({ owner }: { owner: string }) {
         try { sessionStorage.removeItem("collectipay-savings-quote:" + owner); } catch { /* Storage may be unavailable. */ }
         setPendingConfirmation(false);
       }
-      setPin("");
-      setActionError(error instanceof Error ? error.message : "Couldn’t confirm the lock. Retry this quote.");
+      const message = error instanceof Error ? error.message : "Couldn’t confirm the lock. Retry this quote.";
+      setActionError(message);
       void query.refetch();
+      throw new Error(message);
     } finally {
       commitGuard.current = false;
       setCommitting(false);
     }
   };
 
-  const confirm = async (event: FormEvent<HTMLFormElement>) => {
+  const confirm = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    await confirmLock();
+    if (!quote || (!pendingConfirmation && Date.parse(quote.expires_at) <= now) || !termsLink(quote.terms_url) ||
+        reviewedTermsFor !== quote.id || !accepted || committing) return;
+    setActionError("");
+    setPinDialogOpen(true);
   };
 
   const withdraw = async (id: string) => {
@@ -363,7 +367,7 @@ function AccountSavings({ owner }: { owner: string }) {
           {query.hasNextPage && <Button variant="outline" className="h-11 w-full" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>Load older savings</Button>}
         </>}
       </div>
-      <Dialog open={showReview && Boolean(quote)} onOpenChange={(open) => { if (!committing) { setShowReview(open); if (!open) setShowPin(false); } }}>
+      <Dialog open={showReview && Boolean(quote) && !pinDialogOpen} onOpenChange={(open) => { if (!committing && !pinDialogOpen) { setShowReview(open); } }}>
         {quote && <DialogContent className="w-[calc(100%-1.5rem)] max-w-lg max-h-[88dvh] overflow-y-auto rounded-2xl">
           <DialogHeader><DialogTitle>Review your savings lock</DialogTitle><DialogDescription>Check the amount and maturity time.</DialogDescription></DialogHeader>
           <form className="space-y-4" onSubmit={confirm}>
@@ -392,46 +396,29 @@ function AccountSavings({ owner }: { owner: string }) {
               <span>I accept the Ice Vault terms and agree to lock this amount until the maturity time shown above.</span>
             </label>
             {approvedTerms && reviewedTermsFor !== quote.id && <p className="text-xs text-muted-foreground">Open the terms to enable the checkbox.</p>}
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <Label>Transaction PIN</Label>
-                <PinVisibilityToggle
-                  showPin={showPin}
-                  onToggle={() => setShowPin((v) => !v)}
-                  disabled={committing}
-                />
-              </div>
-              <div className="flex justify-center">
-                <PinCodeBoxes
-                  value={pin}
-                  showPin={showPin}
-                  disabled={committing}
-                  hasError={Boolean(actionError)}
-                  compact
-                  label="Transaction PIN"
-                />
-              </div>
-              <PinKeypad
-                value={pin}
-                onChange={(val) => {
-                  setPin(val);
-                  setActionError("");
-                }}
-                disabled={committing}
-                compact
-                listenKeyboard={showReview && Boolean(quote)}
-                onSubmit={() => void confirmLock()}
-              />
-            </div>
             {actionError && <p className="text-sm text-destructive" role="alert">{actionError}</p>}
             {quoteExpired && <p className="text-sm text-muted-foreground">{pendingConfirmation ? "Check this submission before starting another lock." : "This quote expired. Return to the form to request a new quote."}</p>}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={pendingConfirmation ? () => setShowReview(false) : clearSavedQuote} disabled={committing}>Close review</Button>
-              <Button type="submit" disabled={committing || !accepted || !approvedTerms || reviewedTermsFor !== quote.id || pin.length !== 4 || (quoteExpired && !pendingConfirmation)}>{committing ? "Confirming…" : pendingConfirmation ? "Retry confirmation" : "Confirm lock"}</Button>
+              <Button type="submit" disabled={committing || !accepted || !approvedTerms || reviewedTermsFor !== quote.id || (quoteExpired && !pendingConfirmation)}>{committing ? "Confirming…" : pendingConfirmation ? "Retry confirmation" : "Confirm lock"}</Button>
             </DialogFooter>
           </form>
         </DialogContent>}
       </Dialog>
+
+      <TransactionPinDialog
+        open={pinDialogOpen && Boolean(quote)}
+        onOpenChange={(open) => {
+          if (!committing) setPinDialogOpen(open);
+        }}
+        title="Authorize Ice Vault Lock"
+        description={quote ? `Enter your 4-digit Transaction PIN to lock ${naira.format(quote.amount)} until ${ngDate.format(new Date(quote.maturity_at))}.` : undefined}
+        amount={quote?.amount}
+        confirmLabel={pendingConfirmation ? "Retry confirmation" : "Confirm lock"}
+        pending={committing}
+        verifyInAction={true}
+        onVerified={confirmLock}
+      />
     </WalletFlow>
   );
 }
