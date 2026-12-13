@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Archive,
@@ -41,6 +41,7 @@ import {
   type PenaltyType,
 } from "@/services/supabase/adminComplianceService";
 import { cn } from "@/lib/utils";
+import { PinCodeBoxes, PinKeypad, PinVisibilityToggle } from "@/components/security/PinKeypad";
 import { AdminEntityPicker, type AdminEntity } from "./AdminEntityPicker";
 
 const QUICK_AMOUNTS = [1000, 5000, 10000, 25000, 50000];
@@ -73,6 +74,9 @@ export const WalletAdjustDialog: React.FC<WalletAdjustDialogProps> = ({
   const [reason, setReason] = useState("");
   const [caseReference, setCaseReference] = useState("");
   const [pin, setPin] = useState("");
+  const [showPin, setShowPin] = useState(false);
+  const [keypadOpen, setKeypadOpen] = useState(false);
+  const submitInFlight = useRef(false);
 
   useEffect(() => {
     if (open) {
@@ -80,6 +84,8 @@ export const WalletAdjustDialog: React.FC<WalletAdjustDialogProps> = ({
       setReason("");
       setCaseReference("");
       setPin("");
+      setShowPin(false);
+      setKeypadOpen(false);
     }
   }, [open, user?.id]);
 
@@ -90,19 +96,25 @@ export const WalletAdjustDialog: React.FC<WalletAdjustDialogProps> = ({
     /^[a-z0-9][a-z0-9._-]{5,79}$/i.test(caseReference.trim()) && reason.trim().length >= 8 && /^\d{4}$/.test(pin);
 
   const submit = async () => {
-    if (!user || !canSubmit || pending) return;
-    await onConfirm({
-      userId: user.id,
-      amount: numericAmount,
-      reason: reason.trim(),
-      caseReference: caseReference.trim(),
-      pin,
-    });
-    setPin("");
+    if (!user || !canSubmit || pending || submitInFlight.current) return;
+    submitInFlight.current = true;
+    setKeypadOpen(false);
+    try {
+      await onConfirm({
+        userId: user.id,
+        amount: numericAmount,
+        reason: reason.trim(),
+        caseReference: caseReference.trim(),
+        pin,
+      });
+      setPin("");
+    } finally {
+      submitInFlight.current = false;
+    }
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => { if (!pending && !submitInFlight.current) onOpenChange(next); }}>
       <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto rounded-2xl">
         <DialogHeader>
           <DialogTitle>Request a wallet debit</DialogTitle>
@@ -128,6 +140,7 @@ export const WalletAdjustDialog: React.FC<WalletAdjustDialogProps> = ({
                 inputMode="decimal"
                 placeholder="10000"
                 value={amount}
+                onFocus={() => setKeypadOpen(false)}
                 onChange={(e) => setAmount(e.target.value)}
                 className="h-11 rounded-xl pl-8 font-semibold tabular-nums"
               />
@@ -158,19 +171,59 @@ export const WalletAdjustDialog: React.FC<WalletAdjustDialogProps> = ({
               placeholder="e.g. Duplicate credit reversal"
               value={reason}
               maxLength={400}
+              onFocus={() => setKeypadOpen(false)}
               onChange={(e) => setReason(e.target.value)}
               className="h-11 rounded-xl"
             />
           </div>
           <div className="space-y-2">
             <Label htmlFor="admin-wallet-case">Case reference</Label>
-            <Input id="admin-wallet-case" value={caseReference} maxLength={80} onChange={(e) => setCaseReference(e.target.value)} placeholder="e.g. CP-4821" />
+            <Input id="admin-wallet-case" value={caseReference} maxLength={80} onFocus={() => setKeypadOpen(false)} onChange={(e) => setCaseReference(e.target.value)} placeholder="e.g. CP-4821" />
             <p className="text-xs text-muted-foreground">Use the same reference when retrying this request.</p>
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="admin-wallet-pin">Your transaction PIN</Label>
-            <Input id="admin-wallet-pin" type="password" inputMode="numeric" autoComplete="off" maxLength={4}
-              value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <Label>Your transaction PIN</Label>
+              <PinVisibilityToggle
+                showPin={showPin}
+                onToggle={() => setShowPin((v) => !v)}
+                disabled={pending}
+              />
+            </div>
+            <div className="flex flex-col items-center space-y-2">
+              <PinCodeBoxes
+                value={pin}
+                showPin={showPin}
+                active={keypadOpen}
+                disabled={pending}
+                compact
+                label="Your transaction PIN"
+                onSelect={() => setKeypadOpen(true)}
+              />
+              {!keypadOpen && (
+                <button
+                  type="button"
+                  onClick={() => setKeypadOpen(true)}
+                  className="text-xs font-medium text-primary hover:underline"
+                >
+                  Tap to open PIN keypad
+                </button>
+              )}
+            </div>
+            {keypadOpen && (
+              <PinKeypad
+                value={pin}
+                onChange={setPin}
+                disabled={pending}
+                compact
+                listenKeyboard={open && keypadOpen}
+                onSubmit={() => {
+                  if (canSubmit && !pending) {
+                    void submit();
+                  }
+                }}
+              />
+            )}
           </div>
         </div>
 

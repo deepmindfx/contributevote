@@ -40,6 +40,8 @@ import {
   UserCheck,
 } from "lucide-react";
 import { hasTransactionPin } from "@/lib/transactionPin";
+import { PinCodeBoxes, PinKeypad, PinVisibilityToggle } from "@/components/security/PinKeypad";
+import { triggerHaptic } from "@/lib/haptics";
 import { compressProfileImage, formatByteSize } from "@/lib/imageCompression";
 import { cn } from "@/lib/utils";
 import { applyAppearance, usesDarkMode } from "@/lib/appearance";
@@ -90,6 +92,8 @@ const UserSettingsForm = () => {
   const [currentPin, setCurrentPin] = useState("");
   const [newPin, setNewPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
+  const [activePinField, setActivePinField] = useState<"current" | "new" | "confirm" | null>(null);
+  const [showPinFields, setShowPinFields] = useState(false);
   const [isSavingPin, setIsSavingPin] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isCompressingPhoto, setIsCompressingPhoto] = useState(false);
@@ -117,6 +121,13 @@ const UserSettingsForm = () => {
     const requestedTab = resolveSettingsTab(searchParams.get("tab"));
     setActiveTab((current) => (current === requestedTab ? current : requestedTab));
   }, [searchParams]);
+
+  useEffect(() => {
+    if (activeTab !== "security") {
+      setActivePinField(null);
+      setShowPinFields(false);
+    }
+  }, [activeTab]);
 
   useEffect(() => {
     if (location.hash !== "#device-notifications") return;
@@ -581,24 +592,118 @@ const UserSettingsForm = () => {
             </div>
 
             <div className="cp-card-native space-y-4 p-4 sm:p-5">
-              <div>
-                <h2 className="text-base font-bold">Transaction PIN</h2>
-                <p className="text-xs text-muted-foreground">Use this PIN when sending money, contributing or withdrawing.</p>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold">Transaction PIN</h2>
+                  <p className="text-xs text-muted-foreground">
+                    Tap any PIN box below to enter digits with the CollectiPay keypad.
+                  </p>
+                </div>
+                <PinVisibilityToggle
+                  showPin={showPinFields}
+                  onToggle={() => setShowPinFields((v) => !v)}
+                  disabled={isSavingPin}
+                />
               </div>
               <div className="grid gap-3 sm:grid-cols-3">
                 {[
-                  ...(hasSavedPin ? [{ id: "current-pin", label: "Current PIN", value: currentPin, update: setCurrentPin }] : []),
-                  { id: "new-pin", label: "New PIN", value: newPin, update: setNewPin },
-                  { id: "confirm-pin", label: "Confirm PIN", value: confirmPin, update: setConfirmPin },
-                ].map(({ id, label, value, update }) => (
-                  <div key={id} className="space-y-2">
-                    <Label htmlFor={id}>{label}</Label>
-                    <Input id={id} type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={value}
-                      className="h-11 rounded-xl" onChange={(event) => update(event.target.value.replace(/\D/g, ""))} disabled={isSavingPin} />
+                  ...(hasSavedPin ? [{ key: "current" as const, label: "Current PIN", value: currentPin }] : []),
+                  { key: "new" as const, label: "New PIN", value: newPin },
+                  { key: "confirm" as const, label: "Confirm PIN", value: confirmPin },
+                ].map(({ key, label, value }) => (
+                  <div
+                    key={key}
+                    className={cn(
+                      "flex flex-col items-center space-y-2 rounded-2xl border p-3 transition-colors",
+                      activePinField === key
+                        ? "border-primary/60 bg-accent/30"
+                        : "border-border/70 bg-muted/20"
+                    )}
+                  >
+                    <Label className="text-xs font-semibold">{label}</Label>
+                    <PinCodeBoxes
+                      value={value}
+                      showPin={showPinFields}
+                      active={activePinField === key}
+                      disabled={isSavingPin}
+                      compact
+                      label={label}
+                      onSelect={() => setActivePinField(key)}
+                    />
                   </div>
                 ))}
               </div>
-              <Button type="button" onClick={() => void savePin()} disabled={isSavingPin || newPin.length !== 4 || newPin !== confirmPin || (hasSavedPin && currentPin.length !== 4)}>
+              {activePinField && (
+                <div className="mx-auto max-w-sm space-y-2">
+                  <div className="flex items-center justify-between px-1 text-xs">
+                    <span className="font-semibold text-primary">
+                      Entering:{" "}
+                      {activePinField === "current"
+                        ? "Current PIN"
+                        : activePinField === "new"
+                        ? "New PIN"
+                        : "Confirm PIN"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActivePinField(null)}
+                      className="font-medium text-muted-foreground hover:text-foreground"
+                    >
+                      Hide keypad
+                    </button>
+                  </div>
+                  <PinKeypad
+                    value={
+                      activePinField === "current"
+                        ? currentPin
+                        : activePinField === "new"
+                        ? newPin
+                        : confirmPin
+                    }
+                    onChange={(val) => {
+                      if (activePinField === "current") {
+                        setCurrentPin(val);
+                        if (val.length === 4) {
+                          triggerHaptic("step");
+                          setActivePinField("new");
+                        }
+                      } else if (activePinField === "new") {
+                        setNewPin(val);
+                        if (val.length === 4) {
+                          triggerHaptic("step");
+                          setActivePinField("confirm");
+                        }
+                      } else {
+                        setConfirmPin(val);
+                      }
+                    }}
+                    disabled={isSavingPin}
+                    compact
+                    listenKeyboard={activeTab === "security" && activePinField !== null}
+                    onSubmit={() => {
+                      const canSavePin =
+                        !isSavingPin &&
+                        newPin.length === 4 &&
+                        newPin === confirmPin &&
+                        (!hasSavedPin || currentPin.length === 4);
+                      if (canSavePin) {
+                        setActivePinField(null);
+                        setShowPinFields(false);
+                        void savePin();
+                      }
+                    }}
+                  />
+                </div>
+              )}
+              <Button
+                type="button"
+                onClick={() => {
+                  setActivePinField(null);
+                  setShowPinFields(false);
+                  void savePin();
+                }}
+                disabled={isSavingPin || newPin.length !== 4 || newPin !== confirmPin || (hasSavedPin && currentPin.length !== 4)}
+              >
                 {isSavingPin ? "Saving PIN…" : hasSavedPin ? "Change PIN" : "Set PIN"}
               </Button>
             </div>

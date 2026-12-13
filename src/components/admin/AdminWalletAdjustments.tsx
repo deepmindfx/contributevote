@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PinCodeBoxes, PinKeypad, PinVisibilityToggle } from "@/components/security/PinKeypad";
 import { AdminComplianceService } from "@/services/supabase/adminComplianceService";
 import { AdminPageControls, useAdminRecordPage } from "./AdminRecordPage";
 
@@ -30,14 +30,19 @@ export function AdminWalletAdjustments({ adminId, onSettled }: {
   const [showHistory, setShowHistory] = useState(false);
   const [review, setReview] = useState<{ request: Adjustment; approve: boolean }>();
   const [pin, setPin] = useState("");
+  const [showPin, setShowPin] = useState(false);
   const [busy, setBusy] = useState(false);
+  const decideInFlight = useRef(false);
+  const keypadRef = useRef<HTMLDivElement | null>(null);
   const requests = useAdminRecordPage<Adjustment>(adminId, showHistory ? "wallet_history" : "wallet_pending");
   const openReview = (request: Adjustment, approve: boolean) => {
     setPin("");
+    setShowPin(false);
     setReview({ request, approve });
   };
   const decide = async () => {
-    if (!review || pin.length !== 4 || busy) return;
+    if (!review || pin.length !== 4 || busy || decideInFlight.current) return;
+    decideInFlight.current = true;
     setBusy(true);
     try {
       const result = await AdminComplianceService.decideWalletAdjustment(review.request.id, review.approve, pin);
@@ -48,6 +53,7 @@ export function AdminWalletAdjustments({ adminId, onSettled }: {
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not record the decision.");
     } finally {
+      decideInFlight.current = false;
       setPin("");
       setBusy(false);
     }
@@ -89,8 +95,14 @@ export function AdminWalletAdjustments({ adminId, onSettled }: {
         ))}
       </div>
       <AdminPageControls listing={requests} label="wallet adjustments" />
-      <Dialog open={Boolean(review)} onOpenChange={(open) => { if (!open && !busy) { setReview(undefined); setPin(""); } }}>
-        <DialogContent className="w-[calc(100%-1.5rem)] max-w-md rounded-2xl">
+      <Dialog open={Boolean(review)} onOpenChange={(open) => { if (!open && !busy && !decideInFlight.current) { setReview(undefined); setPin(""); setShowPin(false); } }}>
+        <DialogContent
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            keypadRef.current?.focus({ preventScroll: true });
+          }}
+          className="w-[calc(100%-1.5rem)] max-w-md rounded-2xl"
+        >
           <DialogHeader>
             <DialogTitle>{review?.approve ? "Approve wallet adjustment" : "Reject wallet adjustment"}</DialogTitle>
             {review && <DialogDescription>
@@ -98,10 +110,37 @@ export function AdminWalletAdjustments({ adminId, onSettled }: {
             </DialogDescription>}
           </DialogHeader>
           <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void decide(); }}>
-            <div className="space-y-2">
-              <Label htmlFor="wallet-review-pin">Your transaction PIN</Label>
-              <Input id="wallet-review-pin" type="password" inputMode="numeric" autoComplete="off" maxLength={4}
-                value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, ""))} disabled={busy} />
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <Label>Your transaction PIN</Label>
+                <PinVisibilityToggle
+                  showPin={showPin}
+                  onToggle={() => setShowPin((v) => !v)}
+                  disabled={busy}
+                />
+              </div>
+              <div className="flex justify-center">
+                <PinCodeBoxes
+                  value={pin}
+                  showPin={showPin}
+                  disabled={busy}
+                  compact
+                  label="Your transaction PIN"
+                />
+              </div>
+              <PinKeypad
+                ref={keypadRef}
+                value={pin}
+                onChange={setPin}
+                disabled={busy}
+                compact
+                listenKeyboard={Boolean(review)}
+                onSubmit={() => {
+                  if (!busy && pin.length === 4) {
+                    void decide();
+                  }
+                }}
+              />
             </div>
             <DialogFooter>
               <Button type="submit" disabled={busy || pin.length !== 4} variant={review?.approve ? "default" : "destructive"}>

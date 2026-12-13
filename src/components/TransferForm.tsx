@@ -9,8 +9,6 @@ import {
   ArrowRight,
   Check,
   ChevronRight,
-  Eye,
-  EyeOff,
   History,
   Loader2,
   Lock,
@@ -33,10 +31,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Label } from "@/components/ui/label";
 import BrandLoader from "@/components/ui/BrandLoader";
 import CollectiPayReceipt from "@/components/receipt/CollectiPayReceipt";
+import { PinCodeBoxes, PinKeypad, PinVisibilityToggle } from "@/components/security/PinKeypad";
 import { TransactionPinDialog } from "@/components/security/TransactionPinDialog";
 import { BankPicker } from "@/components/wallet/BankPicker";
 import { BankMonogram, BeneficiariesPanel } from "@/components/wallet/BeneficiariesPanel";
@@ -170,6 +168,23 @@ export default function TransferForm() {
   );
 
   const stage = receipt ? "receipt" : review ? "review" : step;
+
+  useEffect(() => {
+    if (stage !== "review") {
+      setShowPin(false);
+    } else {
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (
+        activeEl &&
+        (activeEl.tagName === "INPUT" ||
+          activeEl.tagName === "TEXTAREA" ||
+          activeEl.tagName === "SELECT" ||
+          activeEl.isContentEditable)
+      ) {
+        activeEl.blur();
+      }
+    }
+  }, [stage]);
   const bankCode = bank?.code;
   const key = bankCode && account.length === 10 ? `${bankCode}/${account}` : "";
   const verified = key && verification?.key === key ? verification : undefined;
@@ -831,50 +846,41 @@ export default function TransferForm() {
             <div className="mt-5 border-t border-border/70 pt-5">
               {pinConfigured ? (
                 <form onSubmit={confirmTransfer} className="space-y-4">
-                  <div className="space-y-2.5">
+                  <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <Label className="flex items-center gap-2 text-sm font-semibold">
                         <Lock size={15} className="text-primary" aria-hidden="true" />
                         Enter 4-Digit PIN to Pay
                       </Label>
-                      <button
-                        type="button"
-                        onClick={() => setShowPin((v) => !v)}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
-                      >
-                        {showPin ? <EyeOff size={14} /> : <Eye size={14} />}
-                        {showPin ? "Hide" : "Show"}
-                      </button>
+                      <PinVisibilityToggle
+                        showPin={showPin}
+                        onToggle={() => setShowPin((v) => !v)}
+                        disabled={sending}
+                      />
                     </div>
                     <div className="flex justify-center">
-                      <InputOTP
-                        maxLength={4}
-                        aria-label="Transaction PIN"
-                        autoComplete="off"
+                      <PinCodeBoxes
                         value={pin}
+                        showPin={showPin}
                         disabled={sending}
-                        inputMode="numeric"
-                        onChange={(val) => {
-                          setPin(val.replace(/\D/g, "").slice(0, 4));
-                          setError("");
-                        }}
-                      >
-                        <InputOTPGroup className="gap-2.5">
-                          {[0, 1, 2, 3].map((idx) => (
-                            <InputOTPSlot
-                              key={idx}
-                              index={idx}
-                              className={cn(
-                                "h-12 w-12 rounded-xl border text-lg font-bold",
-                                !showPin &&
-                                  pin[idx] &&
-                                  "text-transparent after:absolute after:h-2.5 after:w-2.5 after:rounded-full after:bg-foreground"
-                              )}
-                            />
-                          ))}
-                        </InputOTPGroup>
-                      </InputOTP>
+                        hasError={Boolean(error)}
+                        label="Transaction PIN"
+                      />
                     </div>
+                    <PinKeypad
+                      value={pin}
+                      onChange={(val) => {
+                        setPin(val);
+                        setError("");
+                      }}
+                      disabled={sending}
+                      listenKeyboard={!setupPinOpen}
+                      onSubmit={() => {
+                        if (pin.length === 4 && !sending) {
+                          void executeTransfer(pin);
+                        }
+                      }}
+                    />
                   </div>
                   <div className="grid grid-cols-[auto_1fr] gap-2.5">
                     <Button

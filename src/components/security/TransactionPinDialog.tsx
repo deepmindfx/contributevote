@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Eye, EyeOff, KeyRound, Lock, ShieldCheck } from "lucide-react";
+import { Check, KeyRound, Lock, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -9,11 +9,16 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
+import {
+  PinCodeBoxes,
+  PinKeypad,
+  PinVisibilityToggle,
+} from "@/components/security/PinKeypad";
 import { useSupabaseUser } from "@/contexts/SupabaseUserContext";
 import { supabase } from "@/integrations/supabase/client";
-import { cn } from "@/lib/utils";
 import { hasTransactionPin } from "@/lib/transactionPin";
+import { triggerHaptic } from "@/lib/haptics";
+import { cn } from "@/lib/utils";
 
 interface TransactionPinDialogProps {
   open: boolean;
@@ -44,15 +49,28 @@ export function TransactionPinDialog({
 
   const [pin, setPin] = useState("");
   const [confirmNewPin, setConfirmNewPin] = useState("");
+  const [activeCreateField, setActiveCreateField] = useState<"new" | "confirm">("new");
   const [showPin, setShowPin] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
+  const keypadRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (open) {
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (
+        activeEl &&
+        (activeEl.tagName === "INPUT" ||
+          activeEl.tagName === "TEXTAREA" ||
+          activeEl.tagName === "SELECT" ||
+          activeEl.isContentEditable)
+      ) {
+        activeEl.blur();
+      }
       setPin("");
       setConfirmNewPin("");
+      setActiveCreateField("new");
       setError("");
       setShowPin(false);
     }
@@ -60,21 +78,26 @@ export function TransactionPinDialog({
 
   const busy = pending || submitting;
 
-  const handleCreateAndAuthorize = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitCreateAndAuthorize = async () => {
     if (submittingRef.current || busy) return;
     if (!/^\d{4}$/.test(pin)) {
+      triggerHaptic("error");
       setError("Enter a 4-digit numeric PIN.");
+      setActiveCreateField("new");
       return;
     }
     if (pin !== confirmNewPin) {
-      setError("PINs do not match. Re-enter both fields.");
+      triggerHaptic("error");
+      setError("PINs do not match. Re-enter your confirmation PIN.");
+      setConfirmNewPin("");
+      setActiveCreateField("confirm");
       return;
     }
 
     submittingRef.current = true;
     setSubmitting(true);
     setError("");
+    let pinSaved = false;
     try {
       const { data, error: rpcErr } = await (supabase as any).rpc("set_user_transaction_pin", {
         p_new_pin: pin,
@@ -82,25 +105,45 @@ export function TransactionPinDialog({
       });
 
       if (rpcErr || !data?.success) {
+        triggerHaptic("error");
+        setPin("");
+        setConfirmNewPin("");
+        setActiveCreateField("new");
         setError(data?.error || rpcErr?.message || "Could not save your PIN.");
         return;
       }
 
+      pinSaved = true;
+      triggerHaptic("success");
       await refreshCurrentUser();
       toast.success("4-digit Transaction PIN created!");
       await onVerified(pin);
     } catch (err: any) {
-      setError(err?.message || "Failed to save PIN.");
+      triggerHaptic("error");
+      if (pinSaved) {
+        setPin("");
+        setError(err?.message || "PIN saved, but the action could not be completed. Try again.");
+      } else {
+        setPin("");
+        setConfirmNewPin("");
+        setActiveCreateField("new");
+        setError(err?.message || "Failed to save PIN.");
+      }
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
-  const handleVerifyAndProceed = async (e: React.FormEvent) => {
+  const handleCreateAndAuthorize = async (e: React.FormEvent) => {
     e.preventDefault();
+    await submitCreateAndAuthorize();
+  };
+
+  const submitVerifyAndProceed = async () => {
     if (submittingRef.current || busy) return;
     if (!/^\d{4}$/.test(pin)) {
+      triggerHaptic("error");
       setError("Enter your 4-digit Transaction PIN.");
       return;
     }
@@ -112,13 +155,16 @@ export function TransactionPinDialog({
       if (!verifyInAction) {
         const { data, error: rpcErr } = await (supabase as any).rpc("verify_user_transaction_pin", { p_pin: pin });
         if (rpcErr || !data?.success) {
+          triggerHaptic("error");
           setError(data?.error || rpcErr?.message || "Incorrect 4-digit Transaction PIN.");
           setPin("");
           return;
         }
       }
+      triggerHaptic("confirm");
       await onVerified(pin);
     } catch (err: any) {
+      triggerHaptic("error");
       setError(err?.message || "Could not verify PIN.");
       setPin("");
     } finally {
@@ -127,14 +173,38 @@ export function TransactionPinDialog({
     }
   };
 
+  const handleVerifyAndProceed = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitVerifyAndProceed();
+  };
+
+  const handleCreateKeypadChange = (nextVal: string) => {
+    setError("");
+    if (activeCreateField === "new") {
+      setPin(nextVal);
+      if (nextVal.length === 4) {
+        triggerHaptic("step");
+        setActiveCreateField("confirm");
+      }
+    } else {
+      setConfirmNewPin(nextVal);
+    }
+  };
+
   return (
-    <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
-      <DialogContent className="w-[calc(100%-1.5rem)] max-w-sm rounded-2xl p-6">
-        <DialogHeader className="text-center sm:text-center">
-          <div className="mx-auto mb-2 grid h-12 w-12 place-items-center rounded-2xl bg-accent text-primary">
+    <Dialog open={open} onOpenChange={(next) => !busy && !submittingRef.current && onOpenChange(next)}>
+      <DialogContent
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          keypadRef.current?.focus({ preventScroll: true });
+        }}
+        className="gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-sm sm:gap-3.5 sm:p-6"
+      >
+        <DialogHeader className="space-y-1 pr-0 text-center sm:text-center">
+          <div className="mx-auto mb-1 grid h-10 w-10 place-items-center rounded-2xl bg-accent text-primary sm:h-11 sm:w-11">
             {hasSavedPin ? <Lock className="h-5 w-5" /> : <KeyRound className="h-5 w-5" />}
           </div>
-          <DialogTitle className="text-lg font-bold tracking-tight">
+          <DialogTitle className="text-base font-bold tracking-tight sm:text-lg">
             {hasSavedPin ? title : "Create your 4-digit PIN"}
           </DialogTitle>
           <DialogDescription className="text-xs leading-relaxed">
@@ -145,54 +215,31 @@ export function TransactionPinDialog({
         </DialogHeader>
 
         {typeof amount === "number" && amount > 0 && (
-          <div className="rounded-2xl border bg-accent/45 px-4 py-3 text-center">
+          <div className="rounded-2xl border bg-accent/45 px-4 py-2 text-center">
             <span className="block text-[11px] font-medium text-muted-foreground">
               Authorizing amount
             </span>
-            <span className="text-xl font-extrabold tracking-tight text-foreground tabular-nums">
+            <span className="text-lg font-extrabold tracking-tight text-foreground tabular-nums sm:text-xl">
               ₦{amount.toLocaleString("en-NG", { maximumFractionDigits: 2 })}
             </span>
           </div>
         )}
 
         {hasSavedPin ? (
-          <form onSubmit={handleVerifyAndProceed} className="space-y-4 pt-1">
-            <div className="flex flex-col items-center space-y-3">
-              <InputOTP
-                maxLength={4}
+          <form onSubmit={handleVerifyAndProceed} className="space-y-3">
+            <div className="flex flex-col items-center space-y-1.5">
+              <PinCodeBoxes
                 value={pin}
-                onChange={(val) => {
-                  setPin(val.replace(/\D/g, "").slice(0, 4));
-                  setError("");
-                }}
-                inputMode="numeric"
+                showPin={showPin}
                 disabled={busy}
-                autoFocus
-              >
-                <InputOTPGroup className="gap-2.5">
-                  {[0, 1, 2, 3].map((idx) => (
-                    <InputOTPSlot
-                      key={idx}
-                      index={idx}
-                      className={cn(
-                        "h-12 w-12 rounded-xl border text-xl font-bold sm:h-14 sm:w-14",
-                        !showPin &&
-                          pin[idx] &&
-                          "text-transparent after:absolute after:h-3 after:w-3 after:rounded-full after:bg-foreground"
-                      )}
-                    />
-                  ))}
-                </InputOTPGroup>
-              </InputOTP>
-
-              <button
-                type="button"
-                onClick={() => setShowPin((v) => !v)}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
-              >
-                {showPin ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                {showPin ? "Hide PIN" : "Show PIN"}
-              </button>
+                hasError={Boolean(error)}
+                label="Transaction PIN"
+              />
+              <PinVisibilityToggle
+                showPin={showPin}
+                onToggle={() => setShowPin((v) => !v)}
+                disabled={busy}
+              />
             </div>
 
             {error && (
@@ -201,7 +248,20 @@ export function TransactionPinDialog({
               </p>
             )}
 
-            <div className="grid grid-cols-2 gap-2 pt-1">
+            <PinKeypad
+              ref={keypadRef}
+              value={pin}
+              onChange={(val) => {
+                setPin(val);
+                setError("");
+              }}
+              disabled={busy}
+              compact
+              listenKeyboard={open}
+              onSubmit={() => void submitVerifyAndProceed()}
+            />
+
+            <div className="grid grid-cols-2 gap-2 pt-0.5">
               <Button
                 type="button"
                 variant="outline"
@@ -221,75 +281,63 @@ export function TransactionPinDialog({
             </div>
           </form>
         ) : (
-          <form onSubmit={handleCreateAndAuthorize} className="space-y-4 pt-1">
-            <div className="flex flex-col items-center space-y-3">
-              <div className="space-y-1.5 text-center">
-                <span className="text-xs font-semibold text-foreground">Choose 4-digit PIN</span>
-                <InputOTP
-                  maxLength={4}
-                  value={pin}
-                  onChange={(val) => {
-                    setPin(val.replace(/\D/g, "").slice(0, 4));
-                    setError("");
-                  }}
-                  inputMode="numeric"
-                  disabled={busy}
-                  autoFocus
-                >
-                  <InputOTPGroup className="gap-2">
-                    {[0, 1, 2, 3].map((idx) => (
-                      <InputOTPSlot
-                        key={idx}
-                        index={idx}
-                        className={cn(
-                          "h-12 w-12 rounded-xl border text-lg font-bold",
-                          !showPin &&
-                            pin[idx] &&
-                            "text-transparent after:absolute after:h-2.5 after:w-2.5 after:rounded-full after:bg-foreground"
-                        )}
-                      />
-                    ))}
-                  </InputOTPGroup>
-                </InputOTP>
-              </div>
-
-              <div className="space-y-1.5 text-center">
-                <span className="text-xs font-semibold text-foreground">Confirm PIN</span>
-                <InputOTP
-                  maxLength={4}
-                  value={confirmNewPin}
-                  onChange={(val) => {
-                    setConfirmNewPin(val.replace(/\D/g, "").slice(0, 4));
-                    setError("");
-                  }}
-                  inputMode="numeric"
-                  disabled={busy}
-                >
-                  <InputOTPGroup className="gap-2">
-                    {[0, 1, 2, 3].map((idx) => (
-                      <InputOTPSlot
-                        key={idx}
-                        index={idx}
-                        className={cn(
-                          "h-12 w-12 rounded-xl border text-lg font-bold",
-                          !showPin &&
-                            confirmNewPin[idx] &&
-                            "text-transparent after:absolute after:h-2.5 after:w-2.5 after:rounded-full after:bg-foreground"
-                        )}
-                      />
-                    ))}
-                  </InputOTPGroup>
-                </InputOTP>
-              </div>
-
+          <form onSubmit={handleCreateAndAuthorize} className="space-y-3">
+            {/* Compact 2-step selector so the entire create-PIN flow fits without scrolling on mobile */}
+            <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-muted/60 p-1">
               <button
                 type="button"
-                onClick={() => setShowPin((v) => !v)}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                disabled={busy}
+                onClick={() => {
+                  triggerHaptic("tap");
+                  setActiveCreateField("new");
+                }}
+                className={cn(
+                  "flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-colors",
+                  activeCreateField === "new"
+                    ? "bg-card text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
               >
-                {showPin ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                {showPin ? "Hide digits" : "Show digits"}
+                {pin.length === 4 && (
+                  <Check className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                )}
+                1. New PIN
               </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  triggerHaptic("tap");
+                  setActiveCreateField("confirm");
+                }}
+                className={cn(
+                  "flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-colors",
+                  activeCreateField === "confirm"
+                    ? "bg-card text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {confirmNewPin.length === 4 && (
+                  <Check className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                )}
+                2. Confirm PIN
+              </button>
+            </div>
+
+            <div className="flex flex-col items-center space-y-1.5">
+              <PinCodeBoxes
+                value={activeCreateField === "new" ? pin : confirmNewPin}
+                showPin={showPin}
+                active
+                disabled={busy}
+                hasError={Boolean(error)}
+                label={activeCreateField === "new" ? "New 4-digit PIN" : "Confirm 4-digit PIN"}
+              />
+              <PinVisibilityToggle
+                showPin={showPin}
+                onToggle={() => setShowPin((v) => !v)}
+                disabled={busy}
+              />
             </div>
 
             {error && (
@@ -297,6 +345,20 @@ export function TransactionPinDialog({
                 {error}
               </p>
             )}
+
+            <PinKeypad
+              ref={keypadRef}
+              value={activeCreateField === "new" ? pin : confirmNewPin}
+              onChange={handleCreateKeypadChange}
+              disabled={busy}
+              compact
+              listenKeyboard={open}
+              onSubmit={() => {
+                if (pin.length === 4 && confirmNewPin.length === 4) {
+                  void submitCreateAndAuthorize();
+                }
+              }}
+            />
 
             <Button
               type="submit"
